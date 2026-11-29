@@ -13,10 +13,10 @@ Gunshots (trimmed to the shot, high-passed, faded, peak-normalised, MP3):
 From **The Free Firearm Sound Library** — CC0.
 https://opengameart.org/content/the-free-firearm-sound-library
 
-Footsteps (step_01..06.mp3: StoneL1, StoneR1, StoneL2, StoneR2, StoneL3, StoneR3;
-high/low-passed, faded, mono MP3): **Fantozzi's Footsteps (Grass/Sand & Stone)**
-— CC0, sliced from freesound.org user Fantozzi's pack 10338.
-https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+Footsteps (step_01..06.mp3 from 01..06-footstep.ogg: shoes on a subway's
+concrete and tile floor; leading silence trimmed, high/low-passed, a little
+low end added, loudness-matched, mono MP3): **Footsteps** — CC0.
+https://opengameart.org/content/footsteps-0
 
 Blasts and the orbital laser (mono MP3) from **Sci-Fi Sounds** by Kenney — CC0.
 https://opengameart.org/content/sci-fi-sounds (www.kenney.nl)
