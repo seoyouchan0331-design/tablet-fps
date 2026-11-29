@@ -15,7 +15,7 @@
  *   a screen flash and camera shake when it is close
  *
  * API (pooled: nothing is allocated per blast):
- *   burst(position, { radius, power, tint, sparks, flash, smoke })
+ *   burst(position, { radius, power, tint, sparks, flash, smoke, ring })
  *   scorch(x, y, z, radius, life)
  *   arcs(position, radius, n)    lightning crackling round a point (the laser's foot)
  *   star(position, size)         a hard star flare (the laser's strike)
@@ -108,7 +108,7 @@ export class BlastSystem {
   }
 
   /** A blast at `p`. radius (m), power (1 = a grenade), tint (multiplies the fireball's colours; white = as drawn). */
-  burst(p, { radius = 3.5, power = 1, tint = 0xffffff, sparks = true, flash = true, smoke = true } = {}) {
+  burst(p, { radius = 3.5, power = 1, tint = 0xffffff, sparks = true, flash = true, smoke = true, ring = true } = {}) {
     const b = this.blasts[this._bi++ % POOL];
     b.pos.set(p.x, p.y, p.z);
     b.t = 0;
@@ -135,7 +135,8 @@ export class BlastSystem {
       sm.s.visible = smoke;
     }
     b.ring.position.set(b.pos.x, this._groundY(b.pos) + 0.08, b.pos.z);
-    b.ring.visible = true;
+    b.ring.visible = ring;
+    b.ringOn = ring;
     for (const s of b.sparks) {
       s.m.visible = sparks;
       if (!sparks) continue;
@@ -241,7 +242,7 @@ export class BlastSystem {
       }
       // the shockwave along the ground
       const w = Math.min(1, t / 0.45);
-      b.ring.visible = w < 1;
+      b.ring.visible = b.ringOn && w < 1;
       b.ring.scale.setScalar(R * (0.4 + 2.6 * w));
       b.ring.material.opacity = 0.9 * (1 - w);
       for (const s of b.sparks) {

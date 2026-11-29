@@ -89,7 +89,7 @@ export class OrbitalSystem {
     this.orb.add(orb, col);
     this.orb.visible = false;
     this._orbMesh = orb;
-    // the beam: a core and a wide halo from high in the sky to its foot, a burning ring on the ground
+    // the beam: a core and a wide halo from high in the sky to its foot (the ground ring and disc stay hidden)
     const ringGeo = geo(new THREE.RingGeometry(BEAM.radius - 0.25, BEAM.radius, 48));
     ringGeo.rotateX(-Math.PI / 2);
     const discGeo = geo(new THREE.CircleGeometry(BEAM.radius, 48));
@@ -326,23 +326,13 @@ export class OrbitalSystem {
       core.position.y = bottom + len / 2;
       halo.scale.set(1 + 0.08 * Math.sin(this._clock * 11), Math.max(0.01, len), 1 + 0.08 * Math.sin(this._clock * 11));
       halo.position.y = bottom + len / 2;
-      ring.visible = disc.visible = drop >= 1;
-      ring.position.y = 0.08;
-      ring.rotation.y += dt * 3;
-      disc.position.y = 0.05;
-      disc.material.opacity = 0.22 + 0.1 * Math.sin(this._clock * 20);
-      // rings of light sliding down the beam
-      rings.forEach((r, i) => {
-        const v = (this._clock * 0.9 + i / rings.length) % 1;
-        r.position.y = 18 * (1 - v);
-        r.scale.setScalar(BEAM.radius * (0.55 + 0.5 * v));
-        r.material.opacity = 0.7 * v * (drop >= 1 ? 1 : 0);
-      });
+      ring.visible = disc.visible = false; // just the pillar: no rings on the ground or down the beam
+      for (const r of rings) r.visible = false;
       const blast = ctx.peek('blast');
       const foot = this._tmpFoot.set(s.beam[0], s.beam[1], s.beam[2]);
       if (drop >= 1 && !this._struck) {
         this._struck = true;
-        blast?.burst(foot, { radius: BEAM.radius * 1.3, power: 2.4, tint: 0xffb0a0 });
+        blast?.burst(foot, { radius: BEAM.radius * 1.3, power: 2.4, tint: 0xffb0a0, ring: false });
         blast?.star(foot, 16);
         blast?.arcs(foot, BEAM.radius, 4);
         blast?.scorch(foot.x, foot.y, foot.z, BEAM.radius * 0.9, 16);
@@ -354,7 +344,7 @@ export class OrbitalSystem {
         if (this._sparkT <= 0) {
           this._sparkT = 0.12;
           this._jit.set(foot.x + (Math.sin(this._clock * 13.1) * BEAM.radius) * 0.5, foot.y + 0.3, foot.z + (Math.cos(this._clock * 9.7) * BEAM.radius) * 0.5);
-          blast?.burst(this._jit, { radius: 1.6, power: 0.5, tint: 0xffc0b0, flash: false, smoke: false, sparks: false });
+          blast?.burst(this._jit, { radius: 1.6, power: 0.5, tint: 0xffc0b0, flash: false, smoke: false, sparks: false, ring: false });
           blast?.arcs(foot, BEAM.radius, 2);
         }
         if (this._lastScorch && this._lastScorch.distanceTo(foot) > 1.2) {
