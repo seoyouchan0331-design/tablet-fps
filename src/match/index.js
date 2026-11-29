@@ -648,6 +648,7 @@ export class MatchSystem {
     });
     const mv = player?.movement;
     this._killcam = mv ? { t: 0, from: { yaw: mv.yaw, pitch: mv.pitch }, fallback: from } : null;
+    this.ctx.peek('opponent')?.avatar?.markKiller?.(3);
   }
 
   _stepKillcam(dt) {

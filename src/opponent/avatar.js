@@ -324,6 +324,7 @@ export class Avatar {
   /** Advance animation; ground speed is measured from setPose() motion. */
   tick(dt) {
     this._tickShield();
+    this._tickKillMark();
     if (dt <= 0) return;
     const dx = this.position.x - this._prev.x;
     const dz = this.position.z - this._prev.z;
@@ -574,6 +575,38 @@ export class Avatar {
     }
     // pulses, and flickers in its last half second
     this._shieldMesh.material.opacity = left < 0.5 ? (Math.floor(left * 20) % 2 ? 0.3 : 0.08) : 0.2 + 0.08 * Math.sin(left * 12);
+  }
+
+  /**
+   * Killcam: a red marker over the one who killed you, seen through walls,
+   * for `seconds` (your view swings to it meanwhile).
+   */
+  markKiller(seconds) {
+    if (!this._killMark) {
+      const g = new THREE.ConeGeometry(0.16, 0.34, 4);
+      g.rotateX(Math.PI); // point down at them
+      const m = new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false });
+      this._killMark = new THREE.Mesh(g, m);
+      this._killMark.renderOrder = 10;
+      this._killMark.frustumCulled = false;
+      this.root.add(this._killMark);
+      this._owned.push(m);
+    }
+    this.killMarkUntil = performance.now() / 1000 + seconds;
+    this._killMark.visible = true;
+  }
+
+  _tickKillMark() {
+    const k = this._killMark;
+    if (!k?.visible) return;
+    const left = (this.killMarkUntil ?? 0) - performance.now() / 1000;
+    if (left <= 0 || !this.root.visible) {
+      k.visible = false;
+      return;
+    }
+    const t = performance.now() / 1000;
+    k.position.y = (this.headY ?? 1.6) + 0.55 + 0.08 * Math.sin(t * 6);
+    k.rotation.y = t * 2.5;
   }
 
   get shielded() {

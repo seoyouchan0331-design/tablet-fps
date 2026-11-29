@@ -22,6 +22,7 @@ import { makeRoomCode } from '../net/roomcode.js';
 import { smoothRtt } from '../net/ice.js';
 import { validateHit } from '../match/validate.js';
 import { ClockSync } from '../match/interp.js';
+import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor, HILL } from './rules.js';
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
@@ -1077,7 +1078,13 @@ export class PartySystem {
         player?.setControlEnabled?.(false);
         this._deadUntil = performance.now() / 1000 + 3;
         if (ev.killer === ev.victim) ui?.banner?.show(ev.weapon === 'fall' ? 'You fell' : 'You died', '');
-        else ui?.banner?.show(`Killed by ${playerName(ev.killer)}`, String(ev.weapon ?? '').toUpperCase());
+        else {
+          ui?.banner?.show(`Killed by ${playerName(ev.killer)}`, String(ev.weapon ?? '').toUpperCase());
+          // killcam: swing the view to the killer and mark them while I wait to respawn
+          const mv = player?.movement;
+          this._killcam = mv ? { t: 0, from: { yaw: mv.yaw, pitch: mv.pitch }, killer: ev.killer } : null;
+          ctx.peek('opponent')?.get(ev.killer)?.avatar?.markKiller?.(3);
+        }
       }
     } else if (ev.type === 'respawn') {
       this.alive[ev.id] = true;
@@ -1087,6 +1094,7 @@ export class PartySystem {
       else ui?.banner?.show('Protected', `${PROTECT_S} s`);
       if (ev.id === this.me) {
         this._deadUntil = null;
+        this._killcam = null;
         this.ui.hideBoard();
         const s = ev.spawn;
         if (s) player?.respawnAt(s.x, s.z, s.yaw, s.y);
@@ -1443,6 +1451,20 @@ export class PartySystem {
     }
   }
 
+  /** While I'm dead: ease the view onto my killer and follow them. */
+  _stepKillcam(dt) {
+    const kc = this._killcam;
+    const player = this.ctx.peek('player');
+    if (!kc || this._deadUntil == null || !player?.movement) return;
+    kc.t += dt;
+    const av = this.ctx.peek('opponent')?.get(kc.killer)?.avatar;
+    if (!av?.root?.visible) return;
+    const p = av.position;
+    const a = killcamAngles(player.eyePosition, { x: p.x, y: p.y + (av.headY ?? 1.5) * 0.85, z: p.z }, kc.from, kc.t / 0.6);
+    player.movement.yaw = a.yaw;
+    player.movement.pitch = a.pitch;
+  }
+
   update(dt, ctx) {
     this._heartbeat();
     if (this.host && this.link && this.phase === 'lobby') {
@@ -1454,6 +1476,7 @@ export class PartySystem {
       }
     }
     if (this.phase !== 'match') return;
+    this._stepKillcam(ctx.time.dt || dt);
     const nades = ctx.peek('grenades');
     if (nades) nades.enabled = this.live && this.alive[this.me] !== false;
     const raw = ctx.time.raw;

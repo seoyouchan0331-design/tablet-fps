@@ -112,6 +112,22 @@ const lean = await p.evaluate(async () => {
 console.log('lean', JSON.stringify(lean));
 if (!(lean.s1 - lean.s0 > 0.2)) fail('a leaning robot should move its head hitbox to its side');
 if (!(lean.latched > 0.3) || lean.latchedIn !== 1 || lean.offIn !== 0) fail('touch lean should latch on a tap and release on the next');
+// killcam: killed by a bot -> my view swings to it and a red marker sits over it
+const kc = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const P = e.peek('party');
+  const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false).id;
+  const av = e.peek('opponent').get(id).avatar;
+  const pl = e.peek('player');
+  pl.movement.yaw += Math.PI; // look away first
+  P.hp[P.me] = 0; P._hostEvents(P.rules.kill(id, P.me).map((x) => (x.type === 'kill' ? { ...x, weapon: 'rifle', headshot: false } : x)));
+  await new Promise((r) => setTimeout(r, 1200));
+  const eye = pl.eyePosition, q = av.position;
+  const want = Math.atan2(-(q.x - eye.x), -(q.z - eye.z));
+  const d = Math.abs(((pl.movement.yaw - want + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
+  return { cam: !!P._killcam, off: +d.toFixed(3), mark: !!av._killMark?.visible };
+});
+console.log('killcam', JSON.stringify(kc));
+if (!kc.cam || kc.off > 0.15 || !kc.mark) fail('party killcam should turn to the killer and mark them');
 // my grenade at a bot's feet: the host's blast hurts it (and I get a hit marker)
 const botHit = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party');
