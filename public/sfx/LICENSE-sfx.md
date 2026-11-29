@@ -13,10 +13,22 @@ Gunshots (trimmed to the shot, high-passed, faded, peak-normalised, MP3):
 From **The Free Firearm Sound Library** — CC0.
 https://opengameart.org/content/the-free-firearm-sound-library
 
-Footsteps (step_*.mp3, filtered and converted to MP3):
-stone01.ogg, wood01-03.ogg from **[kdd] Different steps on wood, stone,
-leaves, gravel and mud** — CC0.
-https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+Footsteps (step_01..06.mp3: StoneL1, StoneR1, StoneL2, StoneR2, StoneL3, StoneR3;
+high/low-passed, faded, mono MP3): **Fantozzi's Footsteps (Grass/Sand & Stone)**
+— CC0, sliced from freesound.org user Fantozzi's pack 10338.
+https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+
+Blasts and the orbital laser (mono MP3) from **Sci-Fi Sounds** by Kenney — CC0.
+https://opengameart.org/content/sci-fi-sounds (www.kenney.nl)
+
+| file | source |
+|---|---|
+| boom_low.mp3 | lowFrequency_explosion_000.ogg |
+| boom_crunch.mp3, boom_crunch2.mp3 | explosionCrunch_004.ogg, explosionCrunch_002.ogg |
+| laser_fire.mp3 | laserLarge_000.ogg |
+| laser_roar.mp3 | thrusterFire_000.ogg |
+| laser_hum.mp3 | forceField_000.ogg |
+| laser_impact.mp3 | lowFrequency_explosion_001.ogg |
 
 Kill / headshot sounds (public/sfx/ui, trimmed, faded, normalised, mono MP3):
 
