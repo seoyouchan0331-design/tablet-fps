@@ -24,6 +24,7 @@ import { PlayerSystem } from './player/index.js';
 import { WeaponSystem } from './weapons/index.js';
 import { GrenadeSystem } from './weapons/grenades.js';
 import { FxSystem } from './fx/index.js';
+import { BlastSystem } from './fx/blast.js';
 import { UiSystem } from './ui/index.js';
 import { DuelAudioSystem } from './audio/duel.js';
 
@@ -82,6 +83,7 @@ engine
   .add(WeaponSystem)
   .add(GrenadeSystem)
   .add(FxSystem)
+  .add(BlastSystem)
   .add(UiSystem)
   .add(DuelAudioSystem)
   .add(StatsSystem)

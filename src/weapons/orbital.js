@@ -34,6 +34,7 @@ export function burns(b, q) {
   return Math.hypot(q.x - b[0], q.z - b[2]) <= BEAM.radius && q.y > b[1] - 2.0 && q.y < b[1] + 3.0;
 }
 
+const BEAM_DROP = 0.25; // seconds for the beam to fall out of the sky
 const SKY = { height: 44, back: 14, pan: 30, stick: 16 }; // the sky view: metres up and behind, pan per radian / per second
 
 const CSS = `
@@ -74,7 +75,7 @@ export class OrbitalSystem {
     root.name = 'orbital';
     ctx.scene.add(root);
     const red = (this._red = new THREE.MeshBasicMaterial({ color: 0xff5a3c, toneMapped: false, side: THREE.DoubleSide }));
-    const glow = (this._glowMat = new THREE.MeshBasicMaterial({ color: 0xff7a5c, transparent: true, opacity: 0.25, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+    const glow = (this._glowMat = new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
     this._white = new THREE.MeshBasicMaterial({ color: 0xfff0e8, toneMapped: false });
     this._aimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, toneMapped: false, side: THREE.DoubleSide });
     // the pickup: an orb in a column of light
@@ -94,12 +95,19 @@ export class OrbitalSystem {
     const discGeo = geo(new THREE.CircleGeometry(BEAM.radius, 48));
     discGeo.rotateX(-Math.PI / 2);
     this.beam = new THREE.Group();
-    const core = new THREE.Mesh(geo(new THREE.CylinderGeometry(0.9, 0.9, 1, 20, 1, true)), this._white);
+    const core = new THREE.Mesh(geo(new THREE.CylinderGeometry(1.2, 1.2, 1, 20, 1, true)), this._white);
     const halo = new THREE.Mesh(geo(new THREE.CylinderGeometry(BEAM.radius * 0.8, BEAM.radius, 1, 32, 1, true)), glow);
     const ring = new THREE.Mesh(ringGeo, red);
     const disc = new THREE.Mesh(discGeo, glow);
-    this._beamParts = { core, halo, ring, disc };
+    const rings = [0, 1, 2, 3].map(() => {
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+      this.beam.add(r);
+      return r;
+    });
+    this._beamParts = { core, halo, ring, disc, rings };
     this.beam.add(core, halo, ring, disc);
+    this._tmpFoot = new THREE.Vector3();
+    this._jit = new THREE.Vector3();
     this.beam.visible = false;
     // my target ring in the sky view (drawn over everything)
     this.aim = new THREE.Group();
@@ -307,17 +315,57 @@ export class OrbitalSystem {
     this.beam.visible = !!s.beam;
     if (s.beam) {
       const H = 120;
-      const { core, halo, ring, disc } = this._beamParts;
+      const { core, halo, ring, disc, rings } = this._beamParts;
+      // the strike: the beam drops out of the sky in a quarter second, then lands
+      const age = (this._beamAge = (this._beamAge ?? -1) < 0 ? 0 : this._beamAge + dt);
+      const drop = Math.min(1, age / BEAM_DROP);
+      const len = H * drop, bottom = H - len;
       this.beam.position.set(s.beam[0], s.beam[1], s.beam[2]);
-      const pulse = 1 + Math.sin(this._clock * 30) * 0.12;
-      core.scale.set(pulse, H, pulse);
-      core.position.y = H / 2;
-      halo.scale.set(1, H, 1);
-      halo.position.y = H / 2;
+      const pulse = 1 + Math.sin(this._clock * 34) * 0.14;
+      core.scale.set(pulse, Math.max(0.01, len), pulse);
+      core.position.y = bottom + len / 2;
+      halo.scale.set(1 + 0.08 * Math.sin(this._clock * 11), Math.max(0.01, len), 1 + 0.08 * Math.sin(this._clock * 11));
+      halo.position.y = bottom + len / 2;
+      ring.visible = disc.visible = drop >= 1;
       ring.position.y = 0.08;
-      ring.rotation.y += dt * 2;
+      ring.rotation.y += dt * 3;
       disc.position.y = 0.05;
-      disc.material.opacity = 0.25;
+      disc.material.opacity = 0.22 + 0.1 * Math.sin(this._clock * 20);
+      // rings of light sliding down the beam
+      rings.forEach((r, i) => {
+        const v = (this._clock * 0.9 + i / rings.length) % 1;
+        r.position.y = 18 * (1 - v);
+        r.scale.setScalar(BEAM.radius * (0.55 + 0.5 * v));
+        r.material.opacity = 0.7 * v * (drop >= 1 ? 1 : 0);
+      });
+      const blast = ctx.peek('blast');
+      const foot = this._tmpFoot.set(s.beam[0], s.beam[1], s.beam[2]);
+      if (drop >= 1 && !this._struck) {
+        this._struck = true;
+        blast?.burst(foot, { radius: BEAM.radius * 1.3, power: 2.4, color: 0xff4a2a });
+        blast?.scorch(foot.x, foot.y, foot.z, BEAM.radius * 0.9, 16);
+        this._lastScorch = foot.clone();
+      }
+      if (this._struck) {
+        // the foot boils: small blasts and sparks, and a scorched trail where it passes
+        this._sparkT = (this._sparkT ?? 0) - dt;
+        if (this._sparkT <= 0) {
+          this._sparkT = 0.12;
+          this._jit.set(foot.x + (Math.sin(this._clock * 13.1) * BEAM.radius) * 0.5, foot.y + 0.3, foot.z + (Math.cos(this._clock * 9.7) * BEAM.radius) * 0.5);
+          blast?.burst(this._jit, { radius: 1.4, power: 0.5, color: 0xff6a3a, flash: false });
+        }
+        if (this._lastScorch && this._lastScorch.distanceTo(foot) > 1.2) {
+          blast?.scorch(foot.x, foot.y, foot.z, BEAM.radius * 0.7, 14);
+          this._lastScorch.copy(foot);
+        }
+        // the ground shakes near it
+        const cam = ctx.camera.position;
+        const d = Math.hypot(cam.x - foot.x, cam.z - foot.z);
+        if (d < 18 && this.mode === 'none') ctx.peek('player')?.addTrauma?.(Math.min(0.5, (1 - d / 18) * 0.06));
+      }
+    } else {
+      this._beamAge = -1;
+      this._struck = false;
     }
     this.aim.visible = this.mode !== 'none';
     if (this.aim.visible) this.aim.position.set(this.reticle.x, this.reticle.y + 0.1, this.reticle.z);

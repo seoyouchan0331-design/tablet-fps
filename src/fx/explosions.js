@@ -89,9 +89,9 @@ export function explode(fx, o) {
     s.gravity = 0.9;
     s.rot = rng.float() * TWO_PI;
     s.spin = rng.signed() * 0.9;
-    s.r0 = 0.1; s.g0 = 0.095; s.b0 = 0.09;
-    s.r1 = 0.19; s.g1 = 0.185; s.b1 = 0.18;
-    s.alpha = rng.range(0.55, 0.85);
+    s.r0 = 0.26; s.g0 = 0.245; s.b0 = 0.23; // sooty grey, not black: it reads as smoke on a bright map
+    s.r1 = 0.5; s.g1 = 0.49; s.b1 = 0.48;
+    s.alpha = rng.range(0.45, 0.7);
     s.alphaCurve = 1.5;
     s.soft = 0.7;
     s.turb = R * 0.06; s.turbFreq = 1.1; s.seed = rng.float();

@@ -24,7 +24,10 @@ import { KILL_PACKS, killRate, killLevel, synthKill, synthHitTick, synthHeadDing
 
 /** Recorded files per weapon id (public/sfx). */
 const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'shotgun', sniper: 'sniper' };
-const STEP_FILES = ['step_stone01', 'step_wood01', 'step_wood02', 'step_wood03'];
+// boots on stone, left and right alternating (played in this order)
+const STEP_FILES = ['step_01', 'step_02', 'step_03', 'step_04', 'step_05', 'step_06'];
+/** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
+const FX_FILES = ['boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
@@ -57,12 +60,13 @@ export class DuelAudioSystem {
     this._raw = {
       shots: Object.fromEntries(Object.entries(SHOT_FILES).map(([id, f]) => [id, get(f)])),
       steps: STEP_FILES.map(get),
+      fx: Object.fromEntries(FX_FILES.map((f) => [f, get(f)])),
       ui: Object.fromEntries(
         Object.values(KILL_PACKS).flatMap((p) => Object.values(p.files ?? {})).map((f) => [f, get(`ui/${f}`)])
       ),
     };
     this.killPack = ctx.settings?.killSound in KILL_PACKS ? ctx.settings.killSound : 'neon';
-    this._files = { shots: {}, steps: [], ui: {} };
+    this._files = { shots: {}, steps: [], ui: {}, fx: {} };
     this._offs = [
       ctx.events.on('weapon:fire', (e) => this._onFire(e)),
       ctx.events.on('explosion', (e) => this._onBlast(e)),
@@ -158,18 +162,27 @@ export class DuelAudioSystem {
         if (b) this._files.shots[id] = b;
       });
     }
-    (this._raw?.steps ?? []).forEach((p) =>
+    // steps keep their order (left, right, left...): fill the slots as they decode
+    (this._raw?.steps ?? []).forEach((p, i) =>
       dec(p).then((b) => {
-        if (b) this._files.steps.push(b);
+        if (!b) return;
+        this._stepSlots ??= [];
+        this._stepSlots[i] = b;
+        this._files.steps = this._stepSlots.filter(Boolean);
       })
     );
+    for (const [name, p] of Object.entries(this._raw?.fx ?? {})) {
+      dec(p).then((b) => {
+        if (b) this._files.fx[name] = b;
+      });
+    }
   }
 
   /**
    * One buffer, optionally placed in the world. `at` null = on the listener.
    * Distant sounds get quieter, panned to their side, and slightly duller.
    */
-  _voice(buffer, at, gain, rate = 1) {
+  _voice(buffer, at, gain, rate = 1, reach = 9) {
     const actx = this.actx;
     if (!actx || actx.state === 'closed') return;
     const src = actx.createBufferSource();
@@ -183,7 +196,7 @@ export class DuelAudioSystem {
       const e = cam.matrixWorld.elements;
       const dx = at.x - e[12], dy = at.y - e[13], dz = at.z - e[14];
       const d = Math.hypot(dx, dy, dz);
-      level *= 1 / (1 + d / 9);
+      level *= 1 / (1 + d / reach);
       // listener's right vector is matrix column 0
       const side = d > 1e-3 ? (dx * e[0] + dy * e[1] + dz * e[2]) / d : 0;
       const pan = actx.createStereoPanner?.();
@@ -203,6 +216,7 @@ export class DuelAudioSystem {
     g.gain.value = level;
     node.connect(g).connect(this.master);
     src.start();
+    return { src, g };
   }
 
   _onFire(e) {
@@ -222,12 +236,67 @@ export class DuelAudioSystem {
     else this._voice(buf, null, level, rate);
   }
 
-  /** A grenade: the shotgun and sniper recordings an octave down, layered, at the blast. */
+  /**
+   * A grenade: a crunching blast over a low boom that carries far (the low
+   * end barely fades with distance). Falls back to the gunshot recordings
+   * pitched down until the files decode.
+   */
   _onBlast(e) {
     if (!this.running || !e?.position) return;
+    const fx = this._files.fx;
+    if (fx.boom_crunch) {
+      this._n++;
+      const crunch = this._n % 2 ? fx.boom_crunch : fx.boom_crunch2 ?? fx.boom_crunch;
+      this._voice(crunch, e.position, 1.3, 0.9 + ((this._n * 0.37) % 1) * 0.12, 14);
+      if (fx.boom_low) this._voice(fx.boom_low, e.position, 1.5, 0.85, 40);
+      return;
+    }
     const sg = this._files.shots.shotgun, sn = this._files.shots.sniper;
     if (sg) this._voice(sg, e.position, 1.25, 0.45);
     if (sn) this._voice(sn, e.position, 0.9, 0.5);
+  }
+
+  /** The orbital laser: a hum while aiming from the sky; a strike, then a roar that follows the beam. */
+  _laser(dt) {
+    const orb = this.ctx.peek('orbital');
+    const fx = this._files.fx;
+    if (!orb || !fx.laser_roar) return;
+    // aiming hum (mine, head-locked)
+    const aiming = orb.mode === 'aim';
+    if (aiming && !this._hum && fx.laser_hum) {
+      this._hum = this._voice(fx.laser_hum, null, 0.35, 0.8);
+      this._hum.src.loop = true;
+    } else if (!aiming && this._hum) {
+      this._stop(this._hum, 0.2);
+      this._hum = null;
+    }
+    const beam = orb.state.beam;
+    if (beam && !this._roar) {
+      const at = { x: beam[0], y: beam[1] + 2, z: beam[2] };
+      if (fx.laser_fire) this._voice(fx.laser_fire, at, 1.6, 0.55, 40);
+      if (fx.laser_impact) this._voice(fx.laser_impact, at, 1.8, 0.8, 45);
+      this._roar = this._voice(fx.laser_roar, at, 1.2, 0.75, 30);
+      this._roar.src.loop = true;
+      this._roarAt = at;
+    } else if (!beam && this._roar) {
+      this._stop(this._roar, 0.4);
+      this._roar = null;
+    } else if (beam && this._roar) {
+      // follow the foot: distance level (panning stays where it struck: close enough)
+      const e = this.ctx.camera.matrixWorld.elements;
+      const d = Math.hypot(beam[0] - e[12], beam[1] - e[13], beam[2] - e[14]);
+      this._roar.g.gain.setTargetAtTime(1.2 / (1 + d / 30), this.actx.currentTime, 0.1);
+    }
+  }
+
+  _stop(v, fade) {
+    try {
+      const t = this.actx.currentTime;
+      v.g.gain.setTargetAtTime(0, t, fade / 3);
+      v.src.stop(t + fade);
+    } catch {
+      /* already stopped */
+    }
   }
 
   /** Pick the kill-sound pack (settings); unknown ids fall back to neon. */
@@ -272,8 +341,9 @@ export class DuelAudioSystem {
   }
 
   /** Other players' footsteps from how far each avatar has moved on the ground. */
-  update() {
+  update(dt) {
     if (!this.running) return;
+    this._laser(dt);
     const others = this.ctx.peek('opponent')?.others ?? [];
     const steps = this._oppSteps ?? (this._oppSteps = new Map());
     for (const r of others) {
