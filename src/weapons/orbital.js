@@ -342,7 +342,9 @@ export class OrbitalSystem {
       const foot = this._tmpFoot.set(s.beam[0], s.beam[1], s.beam[2]);
       if (drop >= 1 && !this._struck) {
         this._struck = true;
-        blast?.burst(foot, { radius: BEAM.radius * 1.3, power: 2.4, color: 0xff4a2a });
+        blast?.burst(foot, { radius: BEAM.radius * 1.3, power: 2.4, tint: 0xffb0a0 });
+        blast?.star(foot, 16);
+        blast?.arcs(foot, BEAM.radius, 4);
         blast?.scorch(foot.x, foot.y, foot.z, BEAM.radius * 0.9, 16);
         this._lastScorch = foot.clone();
       }
@@ -352,7 +354,8 @@ export class OrbitalSystem {
         if (this._sparkT <= 0) {
           this._sparkT = 0.12;
           this._jit.set(foot.x + (Math.sin(this._clock * 13.1) * BEAM.radius) * 0.5, foot.y + 0.3, foot.z + (Math.cos(this._clock * 9.7) * BEAM.radius) * 0.5);
-          blast?.burst(this._jit, { radius: 1.4, power: 0.5, color: 0xff6a3a, flash: false });
+          blast?.burst(this._jit, { radius: 1.6, power: 0.5, tint: 0xffc0b0, flash: false, smoke: false, sparks: false });
+          blast?.arcs(foot, BEAM.radius, 2);
         }
         if (this._lastScorch && this._lastScorch.distanceTo(foot) > 1.2) {
           blast?.scorch(foot.x, foot.y, foot.z, BEAM.radius * 0.7, 14);

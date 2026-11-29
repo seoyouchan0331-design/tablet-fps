@@ -1,26 +1,35 @@
 /**
- * BlastSystem — explosions that read on a tablet.
+ * BlastSystem — explosions that read on a tablet, built from sprites
+ * (Kenney Particle Pack and Smoke Particle Assets, CC0: public/fx).
  *
- * The particle explosion (fx/explosions.js) is built for the full renderer:
- * on the bright tablet renderer its flash and fireball wash out and only the
- * smoke is left. This adds what sells a blast there, with plain meshes from a
- * pool (no lights: a new light would recompile every shader):
+ * The particle explosion (fx/explosions.js) is built for the full renderer;
+ * on the bright tablet renderer it washes out to a dark smudge, so this
+ * system draws what sells a blast there:
  *
- *   a white-hot core and an orange fireball that swell and fade in ~0.35 s
- *   a shockwave ring racing out along the ground, and a fading dome
+ *   a bright flash, then a fireball of turning explosion puffs that swell
+ *   and burn out in ~0.7 s
+ *   grey smoke rising and spreading for a few seconds
+ *   a shockwave ring racing out along the ground
  *   sparks thrown out and falling
  *   a scorch mark left on the ground
  *   a screen flash and camera shake when it is close
  *
- * `burst(position, { radius, power, color })` is the API (grenades through
- * the 'explosion' event; the orbital laser calls it for its strike and the
- * sparks at its foot). `scorch(x, y, z, r)` leaves a mark.
+ * API (pooled: nothing is allocated per blast):
+ *   burst(position, { radius, power, tint, sparks, flash, smoke })
+ *   scorch(x, y, z, radius, life)
+ *   arcs(position, radius, n)    lightning crackling round a point (the laser's foot)
+ *   star(position, size)         a hard star flare (the laser's strike)
+ * Normal blending throughout: on a bright scene, added light is just white.
  */
 import * as THREE from 'three';
 
 const POOL = 6;
-const SPARKS = 28;
+const FIRE = 6;
+const SMOKE = 5;
+const SPARKS = 24;
 const SCORCH = 40;
+const ARCS = 12;
+const TEX = ['explosion00', 'explosion03', 'explosion06', 'flash00', 'flash03', 'whitePuff05', 'whitePuff15', 'scorch_01', 'circle_03', 'spark_05', 'spark_06', 'star_06'];
 
 export class BlastSystem {
   static id = 'blast';
@@ -31,50 +40,53 @@ export class BlastSystem {
     this.root = new THREE.Group();
     this.root.name = 'blasts';
     ctx.scene.add(this.root);
-    // normal blending, not additive: the tablet's scene is bright, and added light on white is just white
-    const add = (opts) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, ...opts });
-    this._geo = {
-      ball: new THREE.IcosahedronGeometry(1, 2),
-      ring: new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2),
-      spark: new THREE.BoxGeometry(0.06, 0.06, 0.5),
-      disc: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2),
+    // textures (a missing file only leaves that layer blank)
+    const base = (import.meta.env && import.meta.env.BASE_URL) || './';
+    const loader = new THREE.TextureLoader();
+    this.tex = {};
+    for (const n of TEX) {
+      const t = loader.load(`${base}fx/${n}.png`, undefined, undefined, () => {});
+      t.colorSpace = THREE.SRGBColorSpace;
+      this.tex[n] = t;
+    }
+    this._plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this._sparkGeo = new THREE.BoxGeometry(0.05, 0.05, 0.45);
+    const sprite = (map, color = 0xffffff, order = 11) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false }));
+      s.visible = false;
+      s.renderOrder = order; // over the particle smoke
+      this.root.add(s);
+      return s;
     };
+    const flat = (map, color, order = 10) => {
+      const m = new THREE.Mesh(this._plane, new THREE.MeshBasicMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.visible = false;
+      m.renderOrder = order;
+      this.root.add(m);
+      return m;
+    };
+    const fires = [this.tex.explosion00, this.tex.explosion03, this.tex.explosion06];
     this.blasts = [];
     for (let i = 0; i < POOL; i++) {
-      const core = new THREE.Mesh(this._geo.ball, add({ color: 0xffe066 }));
-      const fire = new THREE.Mesh(this._geo.ball, add({ color: 0xff7a2a }));
-      const ring = new THREE.Mesh(this._geo.ring, add({ color: 0xff8a3a, side: THREE.DoubleSide }));
-      const dome = new THREE.Mesh(this._geo.ball, add({ color: 0xffb27a, side: THREE.BackSide }));
-      const sparks = [];
-      for (let k = 0; k < SPARKS; k++) {
-        const m = new THREE.Mesh(this._geo.spark, add({ color: 0xff9a2a }));
-        m.renderOrder = 12;
-        m.visible = false;
-        sparks.push({ m, v: new THREE.Vector3() });
-        this.root.add(m);
-      }
-      // over the smoke particles (drawn after them in the transparent pass)
-      core.renderOrder = 12;
-      fire.renderOrder = 11;
-      ring.renderOrder = dome.renderOrder = 10;
-      for (const m of [core, fire, ring, dome]) {
-        m.visible = false;
-        m.frustumCulled = false;
-        this.root.add(m);
-      }
-      this.blasts.push({ core, fire, ring, dome, sparks, t: 99, life: 1, R: 3, power: 1, pos: new THREE.Vector3(), color: new THREE.Color(0xff7a2a) });
+      this.blasts.push({
+        flash: sprite(this.tex.flash00, 0xffffff, 13),
+        fire: Array.from({ length: FIRE }, (_, k) => ({ s: sprite(fires[k % 3], 0xffffff, 12), o: new THREE.Vector3(), spin: 0 })),
+        smoke: Array.from({ length: SMOKE }, (_, k) => ({ s: sprite(k % 2 ? this.tex.whitePuff05 : this.tex.whitePuff15, 0x9aa0a8, 10), o: new THREE.Vector3(), spin: 0 })),
+        ring: flat(this.tex.circle_03, 0xffa25a, 10),
+        sparks: Array.from({ length: SPARKS }, () => {
+          const m = new THREE.Mesh(this._sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffa83a, transparent: true, depthWrite: false, toneMapped: false }));
+          m.visible = false;
+          m.renderOrder = 12;
+          this.root.add(m);
+          return { m, v: new THREE.Vector3() };
+        }),
+        t: 99, life: 1, R: 3, power: 1, smokeOn: true, pos: new THREE.Vector3(), tint: new THREE.Color(),
+      });
     }
-    // scorch marks: dark discs on the ground, fading over a while
-    this._scorchMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    this.scorches = [];
-    for (let i = 0; i < SCORCH; i++) {
-      const m = new THREE.Mesh(this._geo.disc, this._scorchMat.clone());
-      m.visible = false;
-      this.root.add(m);
-      this.scorches.push({ m, t: 0, life: 1 });
-    }
-    this._si = 0;
-    this._bi = 0;
+    this.scorches = Array.from({ length: SCORCH }, () => ({ m: flat(this.tex.scorch_01, 0x15110d, 9), t: 0, life: 1 }));
+    this.arcList = Array.from({ length: ARCS }, (_, k) => ({ s: sprite(k % 2 ? this.tex.spark_05 : this.tex.spark_06, 0xffd2c4, 13), t: 0, life: 0 }));
+    this.stars = Array.from({ length: 3 }, () => ({ s: sprite(this.tex.star_06, 0xffe8d8, 14), t: 0, life: 0, size: 1 }));
+    this._si = this._bi = this._ai = this._ti = 0;
     this._seed = 1;
     // the screen flash
     this.flash = document.createElement('div');
@@ -82,12 +94,11 @@ export class BlastSystem {
     document.body.appendChild(this.flash);
     this._flash = 0;
     this._tmp = new THREE.Vector3();
-    this._hot = new THREE.Color(0xffe27a); // the fireball starts yellow-white, cools to its colour
     this._off = ctx.events.on('explosion', (e) => {
       if (!e?.position) return;
       const r = e.radius ?? 3.5;
       this.burst(e.position, { radius: r, power: 1 });
-      this.scorch(e.position.x, e.position.y, e.position.z, r * 0.55);
+      this.scorch(e.position.x, e.position.y, e.position.z, r * 0.75);
     });
   }
 
@@ -96,20 +107,35 @@ export class BlastSystem {
     return this._seed / 2147483647;
   }
 
-  /** A blast at `p`: radius (m), power (1 = grenade), color (fireball). */
-  burst(p, { radius = 3.5, power = 1, color = 0xff7a2a, sparks = true, flash = true } = {}) {
+  /** A blast at `p`. radius (m), power (1 = a grenade), tint (multiplies the fireball's colours; white = as drawn). */
+  burst(p, { radius = 3.5, power = 1, tint = 0xffffff, sparks = true, flash = true, smoke = true } = {}) {
     const b = this.blasts[this._bi++ % POOL];
     b.pos.set(p.x, p.y, p.z);
     b.t = 0;
     b.R = radius;
     b.power = power;
-    b.life = 0.7 + 0.25 * power;
-    b.color.set(color);
-    for (const m of [b.core, b.fire, b.ring, b.dome]) {
-      m.position.copy(b.pos);
-      m.visible = true;
+    b.life = smoke ? 3.2 : 0.9;
+    b.smokeOn = smoke;
+    b.tint.set(tint);
+    b.flash.position.copy(b.pos);
+    b.flash.material.rotation = this._rand() * Math.PI * 2;
+    b.flash.visible = flash || power >= 1;
+    for (const f of b.fire) {
+      f.o.set((this._rand() - 0.5) * radius * 0.6, this._rand() * radius * 0.35, (this._rand() - 0.5) * radius * 0.6);
+      f.spin = (this._rand() - 0.5) * 2;
+      f.s.material.rotation = this._rand() * Math.PI * 2;
+      f.s.material.color.copy(b.tint);
+      f.s.visible = true;
     }
-    b.ring.position.y = this._groundY(b.pos) + 0.06;
+    for (const sm of b.smoke) {
+      sm.o.set((this._rand() - 0.5) * radius * 0.8, this._rand() * radius * 0.3, (this._rand() - 0.5) * radius * 0.8);
+      sm.spin = (this._rand() - 0.5) * 0.6;
+      sm.s.material.rotation = this._rand() * Math.PI * 2;
+      sm.s.material.opacity = 0;
+      sm.s.visible = smoke;
+    }
+    b.ring.position.set(b.pos.x, this._groundY(b.pos) + 0.08, b.pos.z);
+    b.ring.visible = true;
     for (const s of b.sparks) {
       s.m.visible = sparks;
       if (!sparks) continue;
@@ -131,16 +157,42 @@ export class BlastSystem {
     }
   }
 
-  /** A scorch mark (a dark disc on whatever is under the point). */
-  scorch(x, y, z, r, life = 10) {
+  /** A scorch mark on whatever is under the point. */
+  scorch(x, y, z, r, life = 12) {
     const s = this.scorches[this._si++ % SCORCH];
     this._tmp.set(x, y, z);
-    s.m.position.set(x, this._groundY(this._tmp) + 0.02, z);
+    s.m.position.set(x, this._groundY(this._tmp) + 0.03, z);
     s.m.scale.setScalar(r);
     s.m.rotation.y = this._rand() * Math.PI;
     s.m.visible = true;
     s.t = 0;
     s.life = life;
+  }
+
+  /** Lightning crackling round a point: a few arcs, each a flicker long. */
+  arcs(p, radius = 3, n = 2) {
+    for (let k = 0; k < n; k++) {
+      const a = this.arcList[this._ai++ % ARCS];
+      const ang = this._rand() * Math.PI * 2, r = radius * (0.3 + 0.7 * this._rand());
+      const h = 2 + this._rand() * 2.5;
+      a.s.position.set(p.x + Math.cos(ang) * r, p.y + h / 2, p.z + Math.sin(ang) * r);
+      a.s.scale.set(h * 0.8, h, 1);
+      a.s.material.rotation = (this._rand() - 0.5) * 0.8;
+      a.s.material.opacity = 1;
+      a.s.visible = true;
+      a.t = 0;
+      a.life = 0.07 + this._rand() * 0.08;
+    }
+  }
+
+  /** A hard star flare. */
+  star(p, size = 10) {
+    const st = this.stars[this._ti++ % this.stars.length];
+    st.s.position.set(p.x, p.y + 1, p.z);
+    st.s.visible = true;
+    st.t = 0;
+    st.life = 0.35;
+    st.size = size;
   }
 
   _groundY(p) {
@@ -153,34 +205,52 @@ export class BlastSystem {
     for (const b of this.blasts) {
       if (b.t > b.life) continue;
       b.t += dt;
-      const u = b.t / b.life;
-      if (u >= 1) {
-        for (const m of [b.core, b.fire, b.ring, b.dome]) m.visible = false;
+      const t = b.t, R = b.R;
+      if (t >= b.life) {
+        b.flash.visible = b.ring.visible = false;
+        for (const f of b.fire) f.s.visible = false;
+        for (const sm of b.smoke) sm.s.visible = false;
         for (const s of b.sparks) s.m.visible = false;
         continue;
       }
-      const R = b.R;
-      // core: a white-hot flash, gone in a tenth of a second
-      const c = Math.min(1, b.t / 0.1);
-      b.core.scale.setScalar(R * (0.25 + 0.45 * c));
-      b.core.material.opacity = Math.max(0, 1 - b.t / 0.14);
-      // fireball: swells fast, fades by ~0.4 s
-      const f = 1 - Math.pow(1 - Math.min(1, b.t / 0.2), 3);
-      b.fire.scale.setScalar(R * (0.4 + 0.75 * f));
-      b.fire.material.opacity = Math.max(0, 0.95 * (1 - Math.pow(b.t / 0.6, 2)));
-      b.fire.material.color.lerpColors(this._hot, b.color, Math.min(1, b.t / 0.25));
-      // shockwave ring along the ground, and a fading dome
-      const w = Math.min(1, b.t / 0.4);
-      b.ring.scale.setScalar(R * (0.4 + 2.4 * w));
-      b.ring.material.opacity = Math.max(0, 0.9 * (1 - w));
-      b.dome.scale.setScalar(R * (0.5 + 1.3 * w));
-      b.dome.material.opacity = Math.max(0, 0.35 * (1 - w));
+      // the flash: big and white, gone in ~0.15 s
+      if (b.flash.visible) {
+        b.flash.scale.setScalar(R * (1.6 + 2.2 * Math.min(1, t / 0.08)));
+        b.flash.material.opacity = Math.max(0, 1 - t / 0.16);
+        if (t > 0.16) b.flash.visible = false;
+      }
+      // the fireball: puffs swell, rise a little, turn, and burn out by ~0.75 s
+      const g = 1 - Math.pow(1 - Math.min(1, t / 0.3), 3);
+      for (const f of b.fire) {
+        if (!f.s.visible) continue;
+        f.s.position.set(b.pos.x + f.o.x * (1 + g), b.pos.y + f.o.y + t * 1.4, b.pos.z + f.o.z * (1 + g));
+        f.s.scale.setScalar(R * (0.55 + 1.05 * g));
+        f.s.material.rotation += f.spin * dt;
+        f.s.material.opacity = t < 0.3 ? 1 : Math.max(0, 1 - (t - 0.3) / 0.45);
+        if (t > 0.8) f.s.visible = false;
+      }
+      // smoke: rises and spreads behind the fire, fades over a few seconds
+      if (b.smokeOn) {
+        const u = Math.max(0, (t - 0.12) / (b.life - 0.12));
+        for (const sm of b.smoke) {
+          sm.s.position.set(b.pos.x + sm.o.x * (1 + u), b.pos.y + sm.o.y + 0.4 + u * 3.2, b.pos.z + sm.o.z * (1 + u));
+          sm.s.scale.setScalar(R * (0.9 + 1.6 * u));
+          sm.s.material.rotation += sm.spin * dt;
+          sm.s.material.opacity = t < 0.12 ? 0 : 0.7 * Math.min(1, (t - 0.12) / 0.25) * (1 - u);
+        }
+      }
+      // the shockwave along the ground
+      const w = Math.min(1, t / 0.45);
+      b.ring.visible = w < 1;
+      b.ring.scale.setScalar(R * (0.4 + 2.6 * w));
+      b.ring.material.opacity = 0.9 * (1 - w);
       for (const s of b.sparks) {
         if (!s.m.visible) continue;
         s.v.y -= 18 * dt;
         s.m.position.addScaledVector(s.v, dt);
         s.m.lookAt(s.m.position.x + s.v.x, s.m.position.y + s.v.y, s.m.position.z + s.v.z);
-        s.m.material.opacity = Math.max(0, 1 - u * 1.2);
+        s.m.material.opacity = Math.max(0, 1 - t / 0.9);
+        if (t > 0.9) s.m.visible = false;
       }
     }
     for (const s of this.scorches) {
@@ -188,7 +258,24 @@ export class BlastSystem {
       s.t += dt;
       const k = s.t / s.life;
       if (k >= 1) s.m.visible = false;
-      else s.m.material.opacity = 0.55 * (1 - k * k);
+      else s.m.material.opacity = 0.85 * (1 - k * k);
+    }
+    for (const a of this.arcList) {
+      if (!a.s.visible) continue;
+      a.t += dt;
+      if (a.t >= a.life) a.s.visible = false;
+      else a.s.material.opacity = 1 - a.t / a.life;
+    }
+    for (const st of this.stars) {
+      if (!st.s.visible) continue;
+      st.t += dt;
+      const k = st.t / st.life;
+      if (k >= 1) st.s.visible = false;
+      else {
+        st.s.scale.setScalar(st.size * (0.6 + 0.6 * k));
+        st.s.material.opacity = 1 - k;
+        st.s.material.rotation += dt * 0.8;
+      }
     }
     if (this._flash > 0.001) {
       this.flash.style.opacity = this._flash.toFixed(3);
@@ -200,6 +287,8 @@ export class BlastSystem {
     this._off?.();
     this.ctx.scene.remove(this.root);
     this.flash.remove();
-    for (const g of Object.values(this._geo)) g.dispose();
+    this._plane.dispose();
+    this._sparkGeo.dispose();
+    for (const t of Object.values(this.tex)) t.dispose();
   }
 }

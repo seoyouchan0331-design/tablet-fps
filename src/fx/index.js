@@ -496,6 +496,9 @@ export class FxSystem {
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */
   explosion(e) {
+    // on the tablet renderer this particle blast washes out to a dark smudge:
+    // the sprite blast (fx/blast.js) draws it there instead
+    if (this.ctx.config.q?.lite && this.ctx.peek('blast')) return;
     this.now = this.ctx.time.elapsed;
     explode(this, e);
   }
