@@ -56,6 +56,11 @@ if (params.get('fast') === '1') {
   config.q.shadowMapSize = 512;
 }
 
+// `?norender=1` — logic tests (walking routes, party rules, the laser): the
+// game runs as usual but draws only one frame a second. On a machine without
+// a GPU, drawing is most of the cost. Never set by players.
+if (params.get('norender') === '1') config.norender = true;
+
 // Per-device player settings: key bindings, touch layout, touch look speed.
 const settings = capture ? null : loadSettings();
 if (settings) {

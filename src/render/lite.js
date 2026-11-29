@@ -212,6 +212,7 @@ export class LiteRenderSystem {
   render(ctx) {
     const r = this.renderer;
     this.frame++;
+    if (ctx.config.norender && this.frame % 60 !== 1) return; // logic tests: a frame a second is plenty
     if (this.dynres) {
       const raw = ctx.time.raw;
       const dt = raw - this._lastRaw;
