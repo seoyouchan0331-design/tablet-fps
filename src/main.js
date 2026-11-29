@@ -57,6 +57,24 @@ addEventListener('unhandledrejection', (e) => {
   if (/dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(String(e.reason?.message ?? e.reason))) reloadForNewBuild();
 });
 globalThis.__reloadForNewBuild = reloadForNewBuild;
+
+// Installable app (PWA): the service worker caches the game so the home-screen
+// app opens fast, and keeps old builds' chunks so a stale page still loads.
+// Not in tests (webdriver), inside a frame (claude.ai artifact) or over plain http.
+const installable = !navigator.webdriver && window.top === window && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
+if (installable) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// Android Chrome offers an install prompt; keep it for the lobby's INSTALL APP button.
+globalThis.__install = { prompt: null, standalone: matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true };
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  globalThis.__install.prompt = e;
+  globalThis.__install.changed?.();
+});
+addEventListener('appinstalled', () => {
+  globalThis.__install.prompt = null;
+  globalThis.__install.standalone = true;
+  globalThis.__install.changed?.();
+});
 const capture = params.get('capture') === '1';
 // Deterministic shutter for the pixel gate: the engine does not schedule its own
 // frames, the driver advances exactly N of them through window.__PUMP__. Opt-in,

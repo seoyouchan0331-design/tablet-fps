@@ -94,6 +94,27 @@ export class Lobby {
     return b;
   }
 
+  // INSTALL APP: Android Chrome's own install prompt, or, on iPhone/iPad
+  // Safari (no prompt there), how to add it to the home screen.
+  _installButton(row) {
+    const inst = globalThis.__install;
+    if (!inst || inst.standalone || window.top !== window) return;
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const b = this._btn(row, 'INSTALL APP', 'install', async () => {
+      if (inst.prompt) {
+        inst.prompt.prompt();
+        await inst.prompt.userChoice.catch(() => null);
+        inst.prompt = null;
+        b.hidden = true;
+        return;
+      }
+      const tip = this.root.querySelector('.err');
+      if (tip) tip.textContent = ios ? 'Safari: Share → Add to Home Screen (공유 → 홈 화면에 추가)' : 'Browser menu → Install app / Add to Home screen (메뉴 → 앱 설치)';
+    });
+    b.hidden = !inst.prompt && !ios;
+    inst.changed = () => { b.hidden = inst.standalone || (!inst.prompt && !ios); };
+  }
+
   hide() {
     this.root.hidden = true;
     this.open = false;
@@ -109,6 +130,7 @@ export class Lobby {
     this._btn(row, 'JOIN', 'join', () => this.showJoin());
     this._btn(row, 'VS BOTS', 'bots', () => this.on.bots?.());
     this._btn(row, 'PRACTICE', 'practice', () => this.on.practice());
+    this._installButton(row);
     el('div', 'err', this.root, error);
     const st = this.on.stats?.();
     if (st) {
