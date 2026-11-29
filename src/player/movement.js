@@ -196,6 +196,7 @@ export class Movement {
       cmd.crouchPressed = false; cmd.pronePressed = false;
       cmd.sprintHeld = false; cmd.sprintPressed = false;
       cmd.leanL = false; cmd.leanR = false;
+      input.clearLean?.(); // a latched lean doesn't survive death or a menu
       cmd.ads = false;
       cmd.dashPressed = false;
       prev.jump = prev.crouch = prev.prone = prev.sprint = prev.dash = false;
@@ -217,8 +218,9 @@ export class Movement {
     cmd.pronePressed = prone && !prev.prone;
     cmd.sprintHeld = sprint;
     cmd.sprintPressed = sprint && !prev.sprint;
-    cmd.leanL = input.action('leanLeft');
-    cmd.leanR = input.action('leanRight');
+    const lean = input.lean ? input.lean() : (input.action('leanRight') ? 1 : 0) - (input.action('leanLeft') ? 1 : 0);
+    cmd.leanL = lean < 0;
+    cmd.leanR = lean > 0;
     cmd.ads = input.ads;
     const dash = input.action('dash');
     cmd.dashPressed = dash && !prev.dash;

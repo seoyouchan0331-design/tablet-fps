@@ -7,14 +7,27 @@ const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? nu
 test('defaults cover every bindable action', () => {
   for (const a of BINDABLE) assert.ok(Array.isArray(DEFAULT_BINDINGS[a]), a);
   assert.deepEqual(DEFAULT_BINDINGS.forward, ['KeyW', 'ArrowUp']);
-  assert.deepEqual(DEFAULT_BINDINGS.dash, ['KeyQ']);
+  assert.deepEqual(DEFAULT_BINDINGS.dash, ['KeyV']);
+  assert.deepEqual(DEFAULT_BINDINGS.leanLeft, ['KeyQ']);
+  assert.deepEqual(DEFAULT_BINDINGS.leanRight, ['KeyE']);
+});
+
+test('old saves (Q dash, E aim) hand Q/E to lean; lean modes default touch toggle, keys hold', () => {
+  const old = { getItem: () => JSON.stringify({ bindings: { dash: ['KeyQ'], ads: ['KeyE'], jump: ['Space'] } }), setItem() {} };
+  const s = loadSettings(old);
+  assert.deepEqual(s.bindings.dash, ['KeyV']);
+  assert.deepEqual(s.bindings.ads, ['KeyX']);
+  assert.deepEqual(s.bindings.leanLeft, ['KeyQ']);
+  assert.deepEqual(s.lean, { touch: 'toggle', keys: 'hold' });
+  const picked = { getItem: () => JSON.stringify({ lean: { touch: 'hold', keys: 'toggle' } }), setItem() {} };
+  assert.deepEqual(loadSettings(picked).lean, { touch: 'hold', keys: 'toggle' });
 });
 
 test('rebind sets the primary key and steals it from any other action', () => {
-  const b = rebind(DEFAULT_BINDINGS, 'jump', 'KeyQ');
-  assert.equal(b.jump[0], 'KeyQ');
-  assert.ok(!b.dash.includes('KeyQ'), 'Q removed from dash');
-  assert.deepEqual(DEFAULT_BINDINGS.dash, ['KeyQ'], 'defaults untouched');
+  const b = rebind(DEFAULT_BINDINGS, 'jump', 'KeyV');
+  assert.equal(b.jump[0], 'KeyV');
+  assert.ok(!b.dash.includes('KeyV'), 'V removed from dash');
+  assert.deepEqual(DEFAULT_BINDINGS.dash, ['KeyV'], 'defaults untouched');
 });
 
 test('rebind refuses reserved keys (Escape)', () => {

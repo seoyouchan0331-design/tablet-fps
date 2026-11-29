@@ -88,7 +88,7 @@ await p.waitForFunction(() => window.__ENGINE__.ctx.peek('weapons').canFire(), n
 await p.waitForTimeout(400);
 await p.screenshot({ path: 'shots/sniper.png' });
 const fov0 = await p.evaluate(() => window.__ENGINE__.ctx.camera.fov);
-await p.keyboard.down('KeyE');
+await p.keyboard.down('KeyX');
 await p.waitForTimeout(2200);
 const sc = await p.evaluate(() => ({
   fov: window.__ENGINE__.ctx.camera.fov,
@@ -113,7 +113,7 @@ const kick = await p.evaluate(() => new Promise((done) => {
 console.log('sniper kick', JSON.stringify(kick));
 if (!(kick.freq < 5)) fail('sniper recoil returns as fast as the rifle');
 if (!(kick.peakDeg > 3)) fail(`sniper kick only ${kick.peakDeg.toFixed(2)} deg`);
-await p.keyboard.up('KeyE');
+await p.keyboard.up('KeyX');
 await p.waitForTimeout(700);
 const un = await p.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.ow-scope')).display, vm: window.__ENGINE__.ctx.viewScene.visible }));
 if (un.overlay !== 'none' || !un.vm) fail('scope picture stuck after release');

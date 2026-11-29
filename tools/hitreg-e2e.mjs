@@ -73,7 +73,7 @@ for (const [id, part, dy, scope, side = 0] of [
   await p.waitForFunction(() => window.__ENGINE__.ctx.peek('weapons').canFire(), null, { timeout: 30000 });
   // single shots only: one bullet, one verdict
   await p.evaluate(() => { const w = window.__ENGINE__.ctx.peek('weapons'); for (let i = 0; i < 3 && w.fireMode !== 'semi'; i++) w.cycleFireMode(); });
-  if (scope) { await p.keyboard.down('KeyE'); await p.waitForFunction(() => window.__ENGINE__.ctx.peek('weapons').adsProgress > 0.99, null, { timeout: 20000 }); }
+  if (scope) { await p.keyboard.down('KeyX'); await p.waitForFunction(() => window.__ENGINE__.ctx.peek('weapons').adsProgress > 0.99, null, { timeout: 20000 }); }
   // let the previous shot's camera recoil settle (it moves the real aim line)
   await p.waitForFunction(() => { const r = window.__ENGINE__.ctx.peek('player').rig.recoilPitch; return Math.abs(r.spring.value + r.residual) < 0.002; }, null, { timeout: 20000 });
   await reset();
@@ -82,7 +82,7 @@ for (const [id, part, dy, scope, side = 0] of [
   for (let i = 0; i < 3; i++) { await aimAt(dy, side); await frames(1); }
   await p.keyboard.down('KeyF'); await frames(1); await p.keyboard.up('KeyF');
   for (let i = 0; i < 10; i++) await frames(1);
-  if (scope) await p.keyboard.up('KeyE');
+  if (scope) await p.keyboard.up('KeyX');
   const r = await p.evaluate(() => ({ shots: window.__shots, hits: window.__hits }));
   if (process.env.DEBUG) console.log('  dbg', JSON.stringify(await p.evaluate(() => { const a = window.__ENGINE__.ctx.peek('practice').avatar; const h = a.head; return { headY: a.headY, alive: a.alive, clip: a.clip, head: [h.ay, h.by, h.radius, h.enabled], pos: [a.position.x, a.position.y, a.position.z] }; })));
   console.log(`${id} at ${part}${side ? ` (${side > 0 ? 'right' : 'left'} edge)` : ''}: ${JSON.stringify(r)}`);

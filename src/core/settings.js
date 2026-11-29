@@ -10,12 +10,14 @@ export const STORAGE_KEY = 'tfps.settings.v1';
 export const BINDABLE = [
   'forward', 'back', 'left', 'right',
   'jump', 'crouch', 'sprint', 'dash',
+  'leanLeft', 'leanRight',
   'fire', 'ads', 'reload', 'swapWeapon', 'grenade',
 ];
 
 export const ACTION_LABELS = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right',
   jump: 'Jump', crouch: 'Crouch / slide', sprint: 'Sprint', dash: 'Dash',
+  leanLeft: 'Lean left', leanRight: 'Lean right',
   fire: 'Fire', ads: 'Aim (hold)', reload: 'Reload', swapWeapon: 'Swap weapon', grenade: 'Throw grenade',
 };
 
@@ -27,9 +29,11 @@ export const DEFAULT_BINDINGS = Object.freeze({
   jump: ['Space'],
   crouch: ['ControlLeft', 'KeyC'],
   sprint: ['ShiftLeft'],
-  dash: ['KeyQ'],
+  dash: ['KeyV'],
+  leanLeft: ['KeyQ'],
+  leanRight: ['KeyE'],
   fire: ['KeyF'],
-  ads: ['KeyE'],
+  ads: ['KeyX'], // the right mouse button always aims too
   reload: ['KeyR'],
   swapWeapon: ['Tab'],
   grenade: ['KeyG'],
@@ -46,8 +50,17 @@ const clone = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, [.
 /** Kill-sound packs (src/audio/killsounds.js), kept here so settings stay dependency-free. */
 export const KILL_SOUNDS = ['neon', 'chime', 'arcade', 'impact'];
 
+/** How lean buttons work: 'hold' leans while held, 'toggle' flips on/off per press. */
+export const LEAN_MODES = ['hold', 'toggle'];
+
 export function defaultSettings() {
-  return { bindings: clone(DEFAULT_BINDINGS), touch: { scale: 1, layout: {}, lookSens: 1 }, killSound: 'neon' };
+  return {
+    bindings: clone(DEFAULT_BINDINGS),
+    touch: { scale: 1, layout: {}, lookSens: 1 },
+    killSound: 'neon',
+    // touch: tap to lean (holding a button while aiming is awkward); keys: hold, as on PC
+    lean: { touch: 'toggle', keys: 'hold' },
+  };
 }
 
 /**
@@ -73,6 +86,19 @@ function sanitize(raw) {
       const v = b[a];
       if (Array.isArray(v) && v.every((c) => typeof c === 'string' && !RESERVED.has(c))) s.bindings[a] = v.slice(0, 2);
     }
+    // Saved before lean existed: Q/E belonged to dash/aim. Hand them to lean.
+    if (!('leanLeft' in b)) {
+      for (const a of BINDABLE) {
+        if (a === 'leanLeft' || a === 'leanRight') continue;
+        s.bindings[a] = s.bindings[a].filter((c) => c !== 'KeyQ' && c !== 'KeyE');
+        if (!s.bindings[a].length) s.bindings[a] = [...DEFAULT_BINDINGS[a]];
+      }
+    }
+  }
+  const ln = raw.lean;
+  if (ln && typeof ln === 'object') {
+    if (LEAN_MODES.includes(ln.touch)) s.lean.touch = ln.touch;
+    if (LEAN_MODES.includes(ln.keys)) s.lean.keys = ln.keys;
   }
   if (KILL_SOUNDS.includes(raw.killSound)) s.killSound = raw.killSound;
   const t = raw.touch;

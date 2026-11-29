@@ -54,7 +54,11 @@ const BUTTONS = [
   ['swap', 'SWAP', 'TouchSwap', 'calc(7% + 190px)', 'calc(26% + 10px)'],
   ['dash', 'DASH', 'TouchDash', 'calc(7% + 108px)', 'calc(26% + 118px)'],
   ['nade', 'NADE', 'TouchNade', 'calc(7% + 190px)', 'calc(26% + 84px)'],
+  // lean (Q/E): a pair above the arc, reachable by the aiming thumb
+  ['leanL', '◀', 'TouchLeanL', 'calc(7% + 150px)', 'calc(26% + 192px)'],
+  ['leanR', '▶', 'TouchLeanR', 'calc(7% + 82px)', 'calc(26% + 192px)'],
 ];
+const LEAN_SIDE = { TouchLeanL: -1, TouchLeanR: 1 };
 
 export class TouchControls {
   constructor(host, ctx) {
@@ -84,6 +88,7 @@ export class TouchControls {
       b.dataset.id = id;
       if (code === 'TouchDash') this.dashBtn = b;
       if (code === 'TouchNade') this.nadeBtn = b;
+      if (LEAN_SIDE[code]) (this.leanBtns ??= []).push(b);
       setStyle(b, 'right', right);
       setStyle(b, 'bottom', bottom);
       this.buttons.set(id, b);
@@ -208,6 +213,9 @@ export class TouchControls {
         this.input.toggleAds();
       } else if (btn?.dataset.action === 'fps') {
         this._detail = !this._detail;
+      } else if (LEAN_SIDE[btn?.dataset.code]) {
+        this.input.touchLean(LEAN_SIDE[btn.dataset.code], true);
+        this._held.set(t.identifier, btn);
       } else if (btn?.dataset.code) {
         this.input.touchButton(btn.dataset.code, true);
         btn.classList.add('held');
@@ -256,7 +264,10 @@ export class TouchControls {
     for (const t of e.changedTouches) {
       ts.end(t.identifier);
       const btn = this._held.get(t.identifier);
-      if (btn) {
+      if (btn && LEAN_SIDE[btn.dataset.code]) {
+        this.input.touchLean(LEAN_SIDE[btn.dataset.code], false);
+        this._held.delete(t.identifier);
+      } else if (btn) {
         this.input.touchButton(btn.dataset.code, false);
         btn.classList.remove('held');
         this._held.delete(t.identifier);
@@ -277,6 +288,12 @@ export class TouchControls {
       setStyle(this.knob, 'transform', `translate(${s.x}px,${s.y}px)`);
     }
     this.adsBtn.classList.toggle('on', this.input._adsToggled);
+    if (this.leanBtns) {
+      // lit while that side is leaning (latched, or held in hold mode)
+      const m = this.ctx.peek('player')?.movement;
+      const want = m ? m.leanInput : 0;
+      for (const b of this.leanBtns) b.classList.toggle('on', want === LEAN_SIDE[b.dataset.code]);
+    }
     const dash = this.ctx.peek('player')?.movement?.dash;
     if (dash && this.dashBtn) {
       // Cooldown ring: the unlit arc is the time left before the next dash.

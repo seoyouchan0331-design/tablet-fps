@@ -38,6 +38,13 @@ const GUN_SCALE = 1.8;
  * frame (see _fitHitboxes), so what you see is what you can hit.
  */
 const HEAD_SCALE = 0.5;
+/**
+ * Lean (Q/E): how far their head moves sideways at full lean. Matches the
+ * leaning player's own camera offset (MOVE.lean.offset), so the head you see
+ * poke out of cover is where their eyes — and the head hitbox — really are.
+ */
+const LEAN_OFFSET = 0.34;
+const LEAN_MAX_ANGLE = 0.5; // rad, never fold the robot further than this
 const BODY_R = 0.3; // torso is ~0.7 m wide, ~0.62 m deep
 
 let _modelPromise = null;
@@ -97,6 +104,10 @@ export class Avatar {
     this._corpseT = 0;
     this._crouch = 0; // 0 standing .. 1 crouched (smoothed)
     this._crouchTarget = 0;
+    this._lean = 0; // -1 left .. +1 right (smoothed)
+    this._leanTarget = 0;
+    this._leanAng = 0; // roll applied this frame (rad)
+    this._leanQ = null; // the roll put on the spine bone, undone before the next mixer pass
     this.headY = HITBOX.head.y;
     this.bodyNode = null; // set by the builders: the node squashed when crouching
     this.mixer = null;
@@ -193,7 +204,9 @@ export class Avatar {
     this.head.setSegment(c.x - rx, c.y, c.z - rz, c.x + rx, c.y, c.z + rz, r);
     const p = this.position;
     const top = Math.max(p.y + HITBOX.body.y0 + 0.1, c.y - r - BODY_R);
-    this.body.setSegment(p.x, p.y + HITBOX.body.y0, p.z, p.x, top, p.z, BODY_R);
+    // leaning: the chest tilts with the head (only the sideways part of the head's offset)
+    const side = this._leanAng ? ((c.x - p.x) * Math.cos(yaw) - (c.z - p.z) * Math.sin(yaw)) * 0.7 : 0;
+    this.body.setSegment(p.x, p.y + HITBOX.body.y0, p.z, p.x + Math.cos(yaw) * side, top, p.z - Math.sin(yaw) * side, BODY_R);
     this.headY = c.y - p.y;
     return true;
   }
@@ -244,6 +257,65 @@ export class Avatar {
     this._crouchTarget = on ? 1 : 0;
   }
 
+  /** Lean from the network: -1 full left .. +1 full right. */
+  setLean(v) {
+    this._leanTarget = Math.max(-1, Math.min(1, Number(v) || 0));
+  }
+
+  /** The spine bone the lean bends at (the robot's Abdomen), or null. */
+  _leanBone() {
+    if (this._lb !== undefined) return this._lb;
+    let bone = null;
+    this.bodyNode?.traverse((o) => { if (!bone && o.isBone && o.name === 'Abdomen') bone = o; });
+    this._lb = bone;
+    return bone;
+  }
+
+  /** Roll that moves the head LEAN_OFFSET sideways, from the spine-to-head height. */
+  _leanAngle() {
+    if (this._leanFull !== undefined) return this._leanFull;
+    const bone = this._leanBone();
+    if (!bone || !this._headBone) return (this._leanFull = 0.2); // mannequin: rolls at the feet
+    this.root.updateMatrixWorld(true);
+    const a = bone.getWorldPosition(new THREE.Vector3());
+    const h = this._headBone.localToWorld(new THREE.Vector3().copy(this._headLocal));
+    const d = Math.max(0.3, h.y - a.y);
+    return (this._leanFull = Math.min(LEAN_MAX_ANGLE, Math.asin(Math.min(0.95, LEAN_OFFSET / d))));
+  }
+
+  /**
+   * Bend the upper body sideways about the avatar's forward axis (+ = toward
+   * its right). Applied on top of the animation; the head hitbox, the gun and
+   * the arms follow because they are read from the bones afterwards.
+   */
+  _applyLean() {
+    const ang = this._lean * this._leanAngle();
+    this._leanAng = ang;
+    const bone = this._leanBone();
+    if (!bone) {
+      if (this.bodyNode) this.bodyNode.rotation.z = -ang;
+      return;
+    }
+    if (Math.abs(ang) < 1e-4) return;
+    const yaw = this.root.rotation.y;
+    bone.parent.updateWorldMatrix(true, false);
+    const qp = (this._qp ??= new THREE.Quaternion());
+    bone.parent.getWorldQuaternion(qp).invert();
+    const axis = (this._lax ??= new THREE.Vector3()).set(-Math.sin(yaw), 0, -Math.cos(yaw)).applyQuaternion(qp);
+    const q = (this._leanQ ??= new THREE.Quaternion());
+    q.setFromAxisAngle(axis, ang);
+    bone.quaternion.premultiply(q);
+    this._leanOn = true;
+  }
+
+  /** Take last frame's roll back off, so the mixer (or nothing) starts from the clean pose. */
+  _undoLean() {
+    if (!this._leanOn) return;
+    this._leanOn = false;
+    const bone = this._leanBone();
+    if (bone && this._leanQ) bone.quaternion.premultiply(this._leanQ.invert());
+  }
+
   /** Airborne flag from the network / dummy (drives the Jump clip). */
   setAir(air) {
     this._air = !!air;
@@ -259,15 +331,23 @@ export class Avatar {
     const inst = Math.hypot(dx, dz) / dt;
     this._speed += (Math.min(inst, 20) - this._speed) * Math.min(1, dt * 10);
     this._crouch += (this._crouchTarget - this._crouch) * Math.min(1, dt * 12);
+    this._lean += ((this.alive ? this._leanTarget : 0) - this._lean) * Math.min(1, dt * 12);
+    if (Math.abs(this._lean) < 1e-3 && this._leanTarget === 0) this._lean = 0;
     if (this.bodyNode) this.bodyNode.scale.y = this._baseScaleY * (1 + (CROUCH_SQUASH - 1) * this._crouch);
     if (!this.alive) {
       this._corpseT -= dt;
       if (this._corpseT <= 0) this.root.visible = false;
     }
-    if (!this.mixer) return this._holdGun(dt);
+    if (!this.mixer) {
+      this._applyLean();
+      return this._holdGun(dt);
+    }
     const pick = pickClip({ speed: this._speed, air: this._air, alive: this.alive }, this.clip);
     this._play(pick.clip, pick.timeScale);
+    this._undoLean();
     this.mixer.update(dt);
+    this.root.updateMatrixWorld(true);
+    this._applyLean();
     this._holdGun(dt);
     if (this._headBone) {
       this.root.updateMatrixWorld(true);
@@ -389,11 +469,14 @@ export class Avatar {
     const pitch = this._aimPitch * (1 - low);
     // pivot at the shoulders so aiming up/down swings the gun, not slides it
     const b = this.mixer ? this._bones() : null;
-    let shoulderY = 1.36 - crouchDrop, reach = pistol ? 0.42 : 0.3;
+    let shoulderY = 1.36 - crouchDrop, reach = pistol ? 0.42 : 0.3, leanX = Math.sin(this._leanAng) * 1.3;
     if (b) {
       this.root.updateMatrixWorld(true);
       const sR = this.root.worldToLocal(b.R.up.getWorldPosition(this._v[0]));
       shoulderY = sR.y;
+      // leaning: the shoulders swing sideways; the gun goes with them
+      if (Math.abs(this._leanAng) < 1e-3) this._shoulderX0 = sR.x;
+      leanX = sR.x - (this._shoulderX0 ?? sR.x);
       // the robot's arms are short: hold the gun where its hands can reach
       const arm = b.R.up.getWorldPosition(this._v[1]).distanceTo(b.R.lo.getWorldPosition(this._v[2])) +
         b.R.lo.getWorldPosition(this._v[1]).distanceTo(b.R.hand.getWorldPosition(this._v[2]));
@@ -401,14 +484,14 @@ export class Avatar {
     }
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     gr.position.set(
-      0.06 - low * 0.05,
+      0.06 - low * 0.05 + leanX,
       shoulderY - 0.08 + sp * reach - low * 0.12 - sw * 0.3 - rl * 0.04 + k * 0.015,
       -cp * reach + low * 0.06 + k * 0.07
     );
     gr.rotation.set(
       pitch + k * 0.32 - low * 0.75 - sw * 1.0 - rl * 0.3,
       -low * 0.5 + rl * 0.15,
-      -rl * 0.65,
+      -rl * 0.65 - this._leanAng,
       'YXZ'
     );
     if (!b) return; // mannequin / no rig: gun only
@@ -452,10 +535,13 @@ export class Avatar {
       if (this._fitHitboxes()) return;
     }
     const hb = hitboxAt(this._crouch);
-    this.headY = hb.headY;
-    const hy = y + hb.headY;
-    this.head.setSegment(x, hy, z, x, hy, z, HITBOX.head.radius);
-    this.body.setSegment(x, y + hb.bodyY0, z, x, y + hb.bodyY1, z, HITBOX.body.radius);
+    // mannequin leans from the feet: head and chest top move sideways with it
+    const s = Math.sin(this._leanAng), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    this.headY = hb.headY * Math.cos(this._leanAng);
+    const hy = y + this.headY;
+    const hx = x + rx * s * hb.headY, hz = z + rz * s * hb.headY;
+    this.head.setSegment(hx, hy, hz, hx, hy, hz, HITBOX.head.radius);
+    this.body.setSegment(x, y + hb.bodyY0, z, x + rx * s * hb.bodyY1, y + hb.bodyY1, z + rz * s * hb.bodyY1, HITBOX.body.radius);
   }
 
   /**

@@ -83,6 +83,35 @@ await p.waitForFunction(() => { const P = window.__ENGINE__.ctx.peek('party'); r
 const solo = await p.evaluate(() => { const P = window.__ENGINE__.ctx.peek('party'); return { bots: [...P.players.values()].filter((x) => x.bot).length, avatars: window.__ENGINE__.ctx.peek('opponent').party.size, map: window.__ENGINE__.ctx.peek('world').mapId }; });
 console.log('solo', JSON.stringify(solo));
 if (solo.bots !== 3 || solo.avatars !== 3) fail('solo match should have 3 bots on screen');
+// lean: a bot's robot leans right -> its head hitbox moves ~0.3 m to its right
+const lean = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const P = e.peek('party');
+  const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false).id;
+  P._bots.get(id).update = () => ({});
+  const av = e.peek('opponent').party.get(id).avatar;
+  const side = () => {
+    const h = av.head, yaw = av.root.rotation.y;
+    const cx = (h.ax + h.bx) / 2 - av.position.x, cz = (h.az + h.bz) / 2 - av.position.z;
+    return cx * Math.cos(yaw) - cz * Math.sin(yaw);
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  await wait(300);
+  const s0 = side();
+  av.setLean(1); av.setLean = () => {}; // hold it leaning against the network state
+  await wait(900);
+  const s1 = side();
+  // my own lean: E held leans right; on touch a tap latches it (toggle)
+  const inp = e.input, m = e.peek('player').movement;
+  inp.touchLean(1, true); inp.touchLean(1, false);
+  await wait(600);
+  const latched = m.leanAmount, latchedIn = m.leanInput;
+  inp.touchLean(1, true); inp.touchLean(1, false);
+  await wait(600);
+  return { s0: +s0.toFixed(3), s1: +s1.toFixed(3), latched: +latched.toFixed(2), latchedIn, offIn: m.leanInput };
+});
+console.log('lean', JSON.stringify(lean));
+if (!(lean.s1 - lean.s0 > 0.2)) fail('a leaning robot should move its head hitbox to its side');
+if (!(lean.latched > 0.3) || lean.latchedIn !== 1 || lean.offIn !== 0) fail('touch lean should latch on a tap and release on the next');
 // my grenade at a bot's feet: the host's blast hurts it (and I get a hit marker)
 const botHit = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party');

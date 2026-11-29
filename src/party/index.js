@@ -794,7 +794,7 @@ export class PartySystem {
   _botStates(raw) {
     const out = [];
     for (const [id, b] of this._bots ?? []) {
-      out.push({ id, t: raw, x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, air: false, crouch: false, w: b.weapon.id, rl: false, alive: this.alive[id] !== false });
+      out.push({ id, t: raw, x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, air: false, crouch: false, ln: 0, w: b.weapon.id, rl: false, alive: this.alive[id] !== false });
     }
     return out;
   }
@@ -1151,6 +1151,7 @@ export class PartySystem {
       pitch: Number.isFinite(s.pitch) ? s.pitch : 0,
       w: typeof s.w === 'string' ? s.w : 'rifle',
       rl: !!s.rl,
+      ln: Number.isFinite(s.ln) ? s.ln : 0,
     });
   }
 
@@ -1389,6 +1390,7 @@ export class PartySystem {
       t: raw,
       air: p.movement ? !p.movement.grounded : false,
       crouch: p.movement ? p.movement.stance !== 'stand' : false,
+      ln: p.movement?.leanAmount ?? 0,
       x: pos.x, y: pos.y, z: pos.z,
       yaw: p.movement?.yaw ?? 0,
       pitch: p.movement?.pitch ?? 0,

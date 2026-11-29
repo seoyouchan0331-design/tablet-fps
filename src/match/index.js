@@ -748,6 +748,7 @@ export class MatchSystem {
           pitch: Number.isFinite(m.pitch) ? m.pitch : 0,
           w: typeof m.w === 'string' ? m.w : 'rifle',
           rl: !!m.rl,
+          ln: Number.isFinite(m.ln) ? Math.max(-1, Math.min(1, m.ln)) : 0,
         });
         break;
       }
@@ -841,6 +842,7 @@ export class MatchSystem {
           t: raw,
           air: p.movement ? !p.movement.grounded : false,
           crouch: p.movement ? p.movement.stance !== 'stand' : false,
+          ln: Math.round((p.movement?.leanAmount ?? 0) * 100) / 100,
           x: pos.x, y: pos.y, z: pos.z,
           yaw: p.movement?.yaw ?? 0,
           pitch: p.movement?.pitch ?? 0,

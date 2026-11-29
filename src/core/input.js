@@ -17,10 +17,12 @@ export const ACTIONS = {
   crouch: ['ControlLeft', 'KeyC', 'TouchCrouch'],
   sprint: ['ShiftLeft', 'TouchSprint'],
   reload: ['KeyR', 'TouchReload'],
-  dash: ['KeyQ', 'TouchDash'],
+  dash: ['KeyV', 'TouchDash'],
+  leanLeft: ['KeyQ', 'TouchLeanL'],
+  leanRight: ['KeyE', 'TouchLeanR'],
   grenade: ['KeyG', 'TouchNade'],
   fire: ['KeyF'],
-  ads: ['KeyE'],
+  ads: ['KeyX'],
   swapWeapon: ['Tab', 'TouchSwap'],
   pause: ['Escape'],
 };
@@ -29,7 +31,9 @@ export const ACTIONS = {
 const TOUCH_CODES = {
   sprint: ['TouchSprint'], dash: ['TouchDash'], jump: ['TouchJump'], crouch: ['TouchCrouch'],
   reload: ['TouchReload'], swapWeapon: ['TouchSwap'], grenade: ['TouchNade'],
+  leanLeft: ['TouchLeanL'], leanRight: ['TouchLeanR'],
 };
+const LEAN_TOUCH = ['TouchLeanL', 'TouchLeanR'];
 
 /** Apply keyboard bindings (src/core/settings.js) to the live action map. */
 export function setBindings(bindings) {
@@ -68,6 +72,10 @@ export class Input {
     /** This frame's touch look, already in radians (subset of `look`). */
     this.touchLook = { x: 0, y: 0 };
     this._adsToggled = false;
+    /** Lean: -1 left, 0, +1 right, latched by a toggle press (touch or keys). */
+    this._leanLatch = 0;
+    /** 'hold' | 'toggle' per device (settings.lean); set from main.js / Controls. */
+    this.leanModes = { touch: 'toggle', keys: 'hold' };
 
     this.gamepadIndex = null;
     this.stick = { moveX: 0, moveY: 0, lookX: 0, lookY: 0 };
@@ -175,10 +183,40 @@ export class Input {
     this.touchButton('Mouse2', on);
   }
 
+  /** Touch lean button: in toggle mode a tap latches that side (tap again or the other side to change). */
+  touchLean(side, down) {
+    if (!this.enabled) return;
+    if (this.leanModes.touch === 'toggle') {
+      if (down) this._leanLatch = this._leanLatch === side ? 0 : side;
+      return;
+    }
+    this.touchButton(side < 0 ? 'TouchLeanL' : 'TouchLeanR', down);
+  }
+
+  /** Current lean wish: -1 left, 0, +1 right. Call once per frame (update), it reads key edges. */
+  lean() {
+    const keyCodes = (a) => ACTIONS[a].filter((c) => !LEAN_TOUCH.includes(c));
+    if (this.leanModes.keys === 'toggle') {
+      for (const [a, side] of [['leanLeft', -1], ['leanRight', 1]]) {
+        if (keyCodes(a).some((c) => this._pressed.has(c))) this._leanLatch = this._leanLatch === side ? 0 : side;
+      }
+    }
+    const held = (a) => (this.leanModes.keys === 'hold' ? keyCodes(a).some((c) => this.down.has(c)) : false) ||
+      this.down.has(a === 'leanLeft' ? 'TouchLeanL' : 'TouchLeanR');
+    const h = (held('leanRight') ? 1 : 0) - (held('leanLeft') ? 1 : 0);
+    return h !== 0 ? h : this._leanLatch;
+  }
+
+  /** Drop a latched lean (death, respawn, menus). */
+  clearLean() {
+    this._leanLatch = 0;
+  }
+
   /** Losing focus must release every held key, or the player runs forever. */
   _onBlur() {
     this.touchState.cancelAll();
     this._adsToggled = false;
+    this._leanLatch = 0;
     for (const code of this.down) this._pendingUp.add(code);
     this._rawLook.x = 0;
     this._rawLook.y = 0;

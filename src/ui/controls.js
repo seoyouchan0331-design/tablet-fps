@@ -59,6 +59,29 @@ export class ControlsPanel {
     this.root.hidden = true;
   }
 
+  /** HOLD / TAP choice for lean on touch or keys (settings.lean). */
+  _leanMode(w, which, label) {
+    const s = this.settings;
+    s.lean ??= { touch: 'toggle', keys: 'hold' };
+    const r = el('div', 'row', w);
+    el('span', null, r, label);
+    const bar = el('div', 'bar', r);
+    for (const [mode, text] of [['hold', 'HOLD'], ['toggle', 'TAP ON/OFF']]) {
+      const b = el('button', 'pack', bar, text);
+      b.type = 'button';
+      b.dataset.act = `lean-${which}-${mode}`;
+      b.style.setProperty('--pc', '#3df2ff');
+      b.classList.toggle('on', s.lean[which] === mode);
+      b.addEventListener('click', () => {
+        s.lean[which] = mode;
+        if (this.ctx.input) this.ctx.input.leanModes = s.lean;
+        this.ctx.input?.clearLean?.();
+        saveSettings(s);
+        this.render();
+      });
+    }
+  }
+
   _commit() {
     setBindings(this.settings.bindings);
     saveSettings(this.settings);
@@ -90,6 +113,7 @@ export class ControlsPanel {
         this.ctx.config.touchSensitivity = (this.ctx.config.touchSensitivityBase ?? 0.0045) * s.touch.lookSens;
         saveSettings(s);
       });
+      this._leanMode(w, 'touch', 'Lean buttons');
     }
 
     el('h3', null, w, 'KILL SOUND');
@@ -116,6 +140,7 @@ export class ControlsPanel {
 
     el('h3', null, w, 'KEYBOARD');
     el('div', 'note', w, 'Tap an action, then press the new key. Esc cancels.');
+    this._leanMode(w, 'keys', 'Lean keys');
     for (const a of BINDABLE) {
       const r = el('div', 'row', w);
       el('span', null, r, ACTION_LABELS[a]);

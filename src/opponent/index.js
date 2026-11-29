@@ -38,7 +38,7 @@ class Remote {
     });
     this.target.avatar = this.avatar;
     this.buffer = new SnapshotBuffer();
-    this._s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 'rifle', rl: false, alive: false, air: false, crouch: false };
+    this._s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 'rifle', rl: false, alive: false, air: false, crouch: false, ln: 0 };
   }
 
   step(dt, now) {
@@ -49,6 +49,7 @@ class Remote {
       if (s.alive) av.setPose(s.x, s.y, s.z, s.yaw);
       av.setAir(s.air);
       av.setCrouch(s.crouch);
+      av.setLean?.(s.ln ?? 0);
       av.setAim(s.pitch ?? 0);
       if (s.w) av.setWeapon(s.w);
       av.setReloading(!!s.rl);

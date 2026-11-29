@@ -93,16 +93,16 @@ const vp = page.viewportSize();
 
 await page.screenshot({ path: OUT.replace(/\.png$/, '-idle.png'), timeout: 240000 });
 
-// 0) DASH is a long fast slide (keyboard Q works alongside touch).
+// 0) DASH is a long fast slide (keyboard V works alongside touch).
 // Face the open lane toward +x: straight ahead from spawn is the pillar.
 await page.evaluate(() => { window.__ENGINE__.ctx.peek('player').movement.yaw = -Math.PI / 2; });
 await frames(2);
 const posXZ = () => page.evaluate(() => { const p = window.__ENGINE__.ctx.peek('player').position; return [p.x, p.z]; });
 const d0 = await posXZ();
-await page.keyboard.down('KeyQ');
+await page.keyboard.down('KeyV');
 await frames(1);
 const slid = await page.evaluate(() => window.__ENGINE__.ctx.peek('player').movement.sliding);
-await page.keyboard.up('KeyQ');
+await page.keyboard.up('KeyV');
 // Measure over 0.9 s of GAME time: a software-GL runner may draw only a few frames per second.
 const tDash = await page.evaluate(() => window.__ENGINE__.ctx.time.elapsed);
 await page.waitForFunction((t) => window.__ENGINE__.ctx.time.elapsed >= t + 0.9, tDash, { timeout: 60000, polling: 100 });

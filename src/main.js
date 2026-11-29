@@ -115,7 +115,10 @@ if (settings) {
 const canvas = document.getElementById('game');
 
 const engine = new Engine({ canvas, config });
-if (settings) engine.ctx.settings = settings;
+if (settings) {
+  engine.ctx.settings = settings;
+  engine.ctx.input.leanModes = settings.lean;
+}
 
 // Registration order is irrelevant — Registry topo-sorts on static deps.
 // Tablets get the lite forward renderer and no sky (see src/render/lite.js).
