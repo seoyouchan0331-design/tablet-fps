@@ -284,12 +284,90 @@ bpy.data.objects.remove(inner)
 export('capring')
 
 # ------------------------------------------------------------------ cloud --
-# far below the deck: a cluster of flattened low-poly puffs, 18 m across
+# far below the deck: a cluster of flattened low-poly puffs, 36 m across
 reset()
 for (x, y, z, r) in ((0, 0, 0, 4.2), (4.5, 1.0, -0.6, 3.4), (-4.6, -0.8, -0.8, 3.2), (1.5, -3.0, -0.4, 3.0),
                      (-1.8, 3.2, -0.5, 3.1), (7.6, -1.6, -1.2, 2.2), (-7.4, 1.8, -1.3, 2.1), (2.4, 2.6, 1.0, 2.6)):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(x, y, z))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=r * 2.0, location=(x * 2.0, y * 2.0, z * 2.0))
     o = bpy.context.object
-    o.scale = (1.0, 0.8, 0.55)
+    o.scale = (1.0, 0.8, 0.5)
     _apply(o)
 export('cloud')
+
+# ---------------------------------------------------------------- cupola --
+# the lookout's crown over the 7 x 7 m tower top: four posts on the corners
+# (their collision is the layout's own posts), a round lintel ring, a dome
+# and a spire. Origin at the lookout floor.
+reset()
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        box(0.36, 0.36, 2.6, sx * 3.25, sy * 3.25, 1.3, bevel=0.04)
+        box(0.5, 0.5, 0.2, sx * 3.25, sy * 3.25, 0.1, bevel=0.03)
+ring = cyl(4.25, 0.4, z=2.8, verts=40)
+hole = cyl(3.75, 1.0, z=2.8, verts=40)
+m = ring.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = hole; m.solver = 'EXACT'
+bpy.context.view_layer.objects.active = ring
+bpy.ops.object.modifier_apply(modifier='b')
+bpy.data.objects.remove(hole)
+cyl(4.45, 0.16, z=3.08, verts=40)  # cornice lip
+cyl(4.0, 0.9, z=3.6, verts=40, r2=2.6)  # the roof, a shallow cone
+# a second, narrower tier: the lantern room with tall windows, then a dome and a spire
+drum = cyl(2.5, 3.2, z=5.65, verts=32)
+for k in range(8):
+    ang = k * math.pi / 4
+    w = box(0.7, 0.6, 2.0, math.cos(ang) * 2.5, math.sin(ang) * 2.5, 5.75)
+    w.rotation_euler = (0, 0, ang + math.pi / 2)
+    _apply(w)
+    m = drum.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = w; m.solver = 'EXACT'
+    bpy.context.view_layer.objects.active = drum
+    bpy.ops.object.modifier_apply(modifier='b')
+    bpy.data.objects.remove(w)
+cyl(2.2, 3.0, z=5.65, verts=24)  # its glass core, set back behind the windows
+cyl(2.8, 0.25, z=7.35, verts=32)  # cornice
+cyl(2.6, 1.6, z=8.3, verts=32, r2=0.6)  # dome
+cyl(0.7, 0.6, z=9.4, verts=16)
+cyl(0.08, 2.4, z=10.9, verts=8)  # spire
+lit = cyl(4.28, 0.05, z=2.62, verts=40, name='neon')  # a neon ring under the lintel
+inner = cyl(4.2, 0.2, z=2.62, verts=40)
+m = lit.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = inner; m.solver = 'EXACT'
+bpy.context.view_layer.objects.active = lit
+bpy.ops.object.modifier_apply(modifier='b')
+bpy.data.objects.remove(inner)
+cyl(0.06, 0.5, z=12.3, verts=8, name='neon')  # beacon
+lit2 = cyl(2.82, 0.05, z=7.2, verts=32, name='neon')
+inner2 = cyl(2.74, 0.2, z=7.2, verts=32)
+m = lit2.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = inner2; m.solver = 'EXACT'
+bpy.context.view_layer.objects.active = lit2
+bpy.ops.object.modifier_apply(modifier='b')
+bpy.data.objects.remove(inner2)
+export('cupola')
+
+# ------------------------------------------------------------ plaza ring --
+# a 14 m lit ring round the tower's foot, flush with the deck (drawn only)
+reset()
+ring = cyl(7.2, 0.04, z=0.02, verts=64)
+hole = cyl(6.7, 0.2, z=0.02, verts=64)
+m = ring.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = hole; m.solver = 'EXACT'
+bpy.context.view_layer.objects.active = ring
+bpy.ops.object.modifier_apply(modifier='b')
+bpy.data.objects.remove(hole)
+lit = cyl(7.0, 0.05, z=0.03, verts=64, name='neon')
+inner = cyl(6.9, 0.2, z=0.03, verts=64)
+m = lit.modifiers.new('b', 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = inner; m.solver = 'EXACT'
+bpy.context.view_layer.objects.active = lit
+bpy.ops.object.modifier_apply(modifier='b')
+bpy.data.objects.remove(inner)
+export('plazaring')
+
+# ------------------------------------------------------------------ keel --
+# a stepped block hanging under the deck (drawn only): origin at its top
+reset()
+box(8.0, 6.0, 1.6, z=-0.8, bevel=0.15)
+box(6.0, 4.4, 1.6, z=-2.4, bevel=0.15)
+box(3.6, 2.6, 1.8, z=-4.1, bevel=0.15)
+box(1.6, 1.2, 1.6, z=-5.7, bevel=0.1)
+for sx in (-1, 1):
+    box(0.5, 6.1, 0.4, sx * 2.2, 0, -0.5)  # ribs
+neon(8.04, N, N, y=-3.02, z=-0.25)
+neon(8.04, N, N, y=3.02, z=-0.25)
+export('keel')

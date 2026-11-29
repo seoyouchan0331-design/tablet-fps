@@ -111,9 +111,13 @@ const TOWER = [
   // the lookout's parapet (the landing's edge stays open)
   ...rail(-3.5, 3.4, 3.5, 3.4, 2 * FH),
   ...rail(3.4, -1.6, 3.4, 3.4, 2 * FH),
-  // the cupola's posts (two here, their twins the other two)
-  { x: 3.25, y: 2 * FH + 1.3, z: 3.25, w: 0.3, h: 2.6, d: 0.3 },
-  { x: 3.25, y: 2 * FH + 1.3, z: -3.25, w: 0.3, h: 2.6, d: 0.3 },
+  // the cupola's posts (two here, their twins the other two): what stops you; the cupola model draws them
+  { x: 3.25, y: 2 * FH + 1.3, z: 3.25, w: 0.36, h: 2.6, d: 0.36, hidden: true },
+  { x: 3.25, y: 2 * FH + 1.3, z: -3.25, w: 0.36, h: 2.6, d: 0.36, hidden: true },
+  // windows in the core above the ring (dark glass, drawn only)
+  B(-2.4, -0.8, FH + 0.8, FH + 2.2, 3.5, 3.56, { deco: true, c: 0x3d5163 }),
+  B(0.8, 2.4, FH + 0.8, FH + 2.2, 3.5, 3.56, { deco: true, c: 0x3d5163 }),
+  B(3.5, 3.56, FH + 0.8, FH + 2.2, -1.2, 0.8, { deco: true, c: 0x3d5163 }),
 ];
 
 // ------------------------------------------------------------- the bridge --
@@ -206,9 +210,13 @@ const HANGARS = [
   prop('skycrate', 15.2, -23.4, 0),
   prop('skycrate', 15.2, -11.4, 0),
   prop('skystack', 27.3, -11.6, Math.PI / 2),
+  // on the roof: stepped masses (plant rooms), as in the art
+  B(15.5, 21.5, H.top + 0.5, H.top + 2.0, -23.6, -18.0, { deco: true }),
+  B(16.2, 19.6, H.top + 2.0, H.top + 2.8, -22.8, -19.2, { deco: true }),
+  B(24.0, 27.8, H.top + 0.5, H.top + 1.4, -18.5, -15.0, { deco: true }),
   // on the roof
   prop('dish', 25.5, -13.5, -Math.PI / 4, H.top + 0.5, { deco: true }),
-  prop('vent', 18.5, -21.0, 0, H.top + 0.5, { deco: true }),
+  prop('vent', 18.0, -21.0, 0, H.top + 2.8, { deco: true }),
   prop('antenna', 27.4, -23.4, 0, H.top + 0.5, { deco: true }),
   prop('vent', 21.5, -12.0, Math.PI / 2, H.top + 0.5, { deco: true }),
   // the blast wall outside the big door: the tower can't see into the spawn
@@ -289,18 +297,37 @@ const GADGETS = [
 
 // the deck's underside: heavy blocks hanging under it, as in the art (drawn only)
 const UNDER = [
-  B(16, 28, -4.2, -1.2, -24, -10, { deco: true }),
-  B(18, 26, -6.5, -4.2, -22, -12, { deco: true }),
-  B(-6, 14, -3.4, -1.2, 10, 22, { deco: true }),
-  B(-2, 10, -5.2, -3.4, 12, 20, { deco: true }),
-  B(20, 28, -3.0, -1.2, 2, 14, { deco: true }),
+  prop('keel', 22, -17, 0, -1.2, { deco: true }),
+  prop('keel', 4, 16, Math.PI / 2, -1.2, { deco: true }),
+  prop('keel', 24, 8, 0.4, -1.2, { deco: true }),
+  prop('keel', -12, -18, Math.PI / 2, -1.2, { deco: true }),
+  prop('keel', 10, -4, 0, -1.2, { deco: true }),
 ];
 
-const HALF = [...TOWER, ...SKYBRIDGE, ...ANNEXES, ...HANGARS, ...EDGES, ...COVER, ...GADGETS, ...UNDER, ...RIM];
+// the deck's thick outer face: a skirt hung under the edges, lit along its foot (drawn only)
+const skirtX = (x0, x1, z0, z1) => B(x0, x1, -2.6, -1.2, z0, z1, { deco: true });
+const SKIRT = [
+  skirtX(HX - 0.8, HX, -HZ, NOTCH.z0),
+  skirtX(-HX, NOTCH.x0, HZ - 0.8, HZ),
+  skirtX(NOTCH.x0, HX, NOTCH.z0, NOTCH.z0 + 0.8),
+  skirtX(NOTCH.x0, NOTCH.x0 + 0.8, NOTCH.z0 + 0.8, HZ - 0.8),
+];
+
+// a raised curb along the deck's outer edges, under the railings (drawn only)
+const curbX = (x0, x1, z0, z1) => B(x0, x1, 0, 0.32, z0, z1, { deco: true });
+const CURB = [
+  curbX(HX - 0.6, HX, -HZ, NOTCH.z0),
+  curbX(-HX, NOTCH.x0, HZ - 0.6, HZ),
+  curbX(NOTCH.x0, HX, NOTCH.z0, NOTCH.z0 + 0.6),
+  curbX(NOTCH.x0, NOTCH.x0 + 0.6, NOTCH.z0 + 0.6, HZ - 0.6),
+];
+
+const HALF = [...TOWER, ...SKYBRIDGE, ...ANNEXES, ...HANGARS, ...EDGES, ...COVER, ...GADGETS, ...UNDER, ...RIM, ...CURB, ...SKIRT];
 
 const CENTRE = [
   B(-3.5, 3.5, 6.0, 2 * FH, -3.5, 3.5, { sym: true }), // the lookout floor
-  B(-3.9, 3.9, 2 * FH + 2.6, 2 * FH + 2.9, -3.9, 3.9, { sym: true, deco: true }), // cupola roof
+  { ...prop('cupola', 0, 0, 0, 2 * FH, { deco: true }), sym: true }, // the crown over the lookout
+  { ...prop('plazaring', 0, 0, 0, 0, { deco: true }), sym: true }, // the lit ring round the tower's foot
   { ...prop('capring', 0, 0, 0, 2 * FH, { deco: true }), sym: true }, // where the laser appears
 ];
 
@@ -318,9 +345,11 @@ const CLOUD = 0xf6f9ff;
 // a fixed pseudo-random scatter (no Math.random in a map: every client builds the same one)
 const hash = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 const PUFFS = [];
-for (let i = 0; i < 40; i++) {
-  const a = hash(i) * Math.PI * 2, r = 34 + hash(i + 100) * 130;
-  PUFFS.push({ ...prop('cloud', Math.cos(a) * r, Math.sin(a) * r, hash(i + 400) * Math.PI, -40 - hash(i + 300) * 24, { deco: true }), c: CLOUD, noEdge: true });
+// a cloud sea: two layers well below the deck, thickest round the base, thinning out
+for (let i = 0; i < 110; i++) {
+  const a = hash(i) * Math.PI * 2, r = 10 + Math.pow(hash(i + 100), 0.7) * 230;
+  const y = (i % 2 ? -40 : -60) - hash(i + 300) * 14;
+  PUFFS.push({ ...prop('cloud', Math.cos(a) * r, Math.sin(a) * r, hash(i + 400) * Math.PI, y, { deco: true }), c: CLOUD, noEdge: true });
 }
 const FAR = [
   ...PUFFS,
@@ -339,6 +368,9 @@ export const SKYBASE = {
     size: SX,
     depth: SZ,
     grid: false,
+    panels: true, // panel seams on every wall
+    halo: true, // neon glow
+    sky: { top: 0x3f8fe0, horizon: 0xcfe6fb, below: 0xa9cff2, fog: [140, 700] },
     color: 0xc4cad3, // white panels
     edgeColor: 0x4fb2ff, // blue neon
     floorColor: 0xb3bac4,

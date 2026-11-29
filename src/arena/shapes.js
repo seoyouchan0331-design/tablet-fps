@@ -102,21 +102,25 @@ export function prop(name, x, z, ry = 0, y0 = 0, opts = {}) {
   };
 }
 
-function rawGeometry(src, sx, p) {
+/** Props shaded smooth (soft, round shapes); every other prop is faceted like the boxes. */
+const SMOOTH = new Set(['cloud']);
+
+function rawGeometry(src, sx, p, smooth = false) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(src.positions, 3));
   g.setIndex(src.indices);
+  if (smooth) g.computeVertexNormals(); // shared vertices: normals averaged across faces
   const flat = g.toNonIndexed();
   g.dispose();
   if (sx !== 1) flat.scale(sx, 1, 1);
   flat.translate(-((p.min[0] + p.max[0]) / 2) * sx, -(p.min[1] + p.max[1]) / 2, -(p.min[2] + p.max[2]) / 2);
-  flat.computeVertexNormals();
+  if (!smooth) flat.computeVertexNormals();
   return flat;
 }
 
 function propGeometry(b) {
   const p = PROPS[b.prop];
-  return rawGeometry(p, b.sx ?? 1, p);
+  return rawGeometry(p, b.sx ?? 1, p, SMOOTH.has(b.prop));
 }
 
 /** The prop's own neon strips, placed like its body (null when it has none). */
