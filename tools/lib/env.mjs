@@ -20,3 +20,13 @@ export function gameUrl(url) {
   if (!FAST) return url;
   return url + (url.includes('?') ? '&' : '?') + 'fast=1';
 }
+
+/**
+ * A game URL for a logic test (walking routes, party rules): `?norender=1`
+ * draws one frame a second, so the CPU goes to the game, not to software
+ * rasterising. Screenshots of the 3D view are stale there; the HUD is live.
+ */
+export function logicUrl(url) {
+  const u = gameUrl(url);
+  return u + (u.includes('?') ? '&' : '?') + 'norender=1';
+}

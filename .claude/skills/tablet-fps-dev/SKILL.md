@@ -81,16 +81,20 @@ For pictures: `node tools/map-shots.mjs` (see its header for options).
 
 ```bash
 node tools/test.mjs            # unit tests + the browser suites the diff touches
-node tools/test.mjs --all      # every suite, before a deploy
-node tools/test.mjs walk party # named suites
+node tools/test.mjs --all      # every suite (~7 min), before a deploy
+node tools/test.mjs walk party # named suites ("walk" = walk-town, walk-canal, walk-sky)
 ```
 
-Suites: smoke, controls, duel, stall, weapons, hitreg, phone, dev, walk, party.
-The machine has 4 cores and no GPU (SwiftShader), so `--all` takes ~25 min —
-run it in the background. Under that load `party`, `walk` and smoke's
-aim-assist check sometimes fail on timing; rerun the failed suites alone
-before calling it a real failure. Don't run bare `node --test` (it picks up
-`tools/test.mjs` itself and fights over port 4173).
+Suites: smoke, controls, duel, stall, weapons, hitreg, phone, dev, party,
+walk-town, walk-canal, walk-sky. Three run at a time (`TEST_JOBS` overrides),
+longest first. walk and dev load the game with `?norender=1` (one drawn frame
+a second: the CPU goes to the game, not to SwiftShader) — at that speed the
+game runs at ~60 fps like a real iPad, so waypoints must sit clearly inside a
+landing, not on its edge. party stays drawn (its checks are timed). Rerun a
+failed suite alone before calling it real; smoke's aim-assist check is a
+known flake (the dummy wanders out of the line). Never rebuild dist/ or kill
+the preview server while a run is going: it uses both. Don't run bare
+`node --test` (it picks up `tools/test.mjs` itself).
 
 New behaviour gets a check in the matching e2e script (`tools/*-e2e.mjs`), e.g.
 a party rule in `dev-e2e.mjs` via `party.startSolo({ mode, map, bots })`.
@@ -109,6 +113,11 @@ Every deploy must also republish both claude.ai artifacts (root `dist`):
 
 - "Tablet FPS" — https://claude.ai/artifact/P6WZfDirMQ713A8sDp629w — `dist/artifact.html`
 - "Tablet FPS Dev" — https://claude.ai/artifact/ET299vDhUTsnYVrKiFJXEU — `dist/artifact-dev.html`
+
+New files under public/ (sfx, fx, models) are not in the artifacts until a
+publish sends them: list every new or changed file in `files`, and `null` for
+removed ones (a file published in an earlier session must be read with
+`action: "read"` before it can be replaced or removed).
 
 The bundle names change every build: in the publish `files` map add the new
 `assets/index-*.js` / `assets/peer-*.js` and set the previous ones to `null`

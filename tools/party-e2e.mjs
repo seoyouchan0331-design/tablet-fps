@@ -8,11 +8,11 @@
  *   node tools/party-e2e.mjs [--port=4173]
  */
 import { chromium } from 'playwright';
-import { ipad, gameUrl } from './lib/env.mjs';
+import { ipad, gameUrl, logicUrl } from './lib/env.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
 const PORT = Number(args.port ?? 4173);
-const URL = gameUrl(`http://127.0.0.1:${PORT}/?net=bc`);
+const URL = gameUrl(`http://127.0.0.1:${PORT}/?net=bc`); // (drawn: its checks are timed against the frame rate)
 let failed = false;
 const fail = (m) => { console.error('FAIL', m); failed = true; };
 const step = (m) => console.log('·', m);

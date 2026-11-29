@@ -4,14 +4,14 @@
  *   CHROME_PATH=/opt/pw-browsers/chromium node tools/dev-e2e.mjs [--port=4173]
  */
 import { chromium } from 'playwright';
-import { ipad, gameUrl } from './lib/env.mjs';
+import { ipad, gameUrl, logicUrl } from './lib/env.mjs';
 const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) ?? '--port=4173').split('=')[1]);
 let failed = false;
 const fail = (m) => { console.error('FAIL', m); failed = true; };
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await (await b.newContext(ipad())).newPage();
 p.on('pageerror', (e) => fail('page error ' + String(e).slice(0, 200)));
-await p.goto(gameUrl(`http://127.0.0.1:${PORT}/?dev=1`), { waitUntil: 'commit' });
+await p.goto(logicUrl(`http://127.0.0.1:${PORT}/?dev=1`), { waitUntil: 'commit' });
 await p.waitForFunction(() => window.__READY__ === true, null, { timeout: 600000, polling: 2000 });
 await p.evaluate(() => document.querySelector('[data-act=practice]').click());
 await p.waitForTimeout(400);

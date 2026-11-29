@@ -6,11 +6,11 @@
  *   node tools/walk-e2e.mjs [--port=4173]
  */
 import { chromium } from 'playwright';
-import { ipad, gameUrl } from './lib/env.mjs';
+import { ipad, gameUrl, logicUrl } from './lib/env.mjs';
 const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) ?? '--port=4173').split('=')[1]);
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await (await b.newContext(ipad())).newPage();
-await p.goto(gameUrl(`http://127.0.0.1:${PORT}/`), { waitUntil: 'commit' });
+await p.goto(logicUrl(`http://127.0.0.1:${PORT}/`), { waitUntil: 'commit' });
 await p.waitForFunction(() => window.__READY__ === true, null, { timeout: 600000, polling: 2000 });
 await p.evaluate(() => document.querySelector('[data-act=practice]').click());
 await p.waitForTimeout(400);
@@ -42,7 +42,7 @@ const SKY_ROUTES = {
   mezzanine: { start: [19.5, -21.8], path: [[21.1, -23.4], [26.0, -23.4], [27.3, -23.2], [27.3, -13.0], [19.6, -12], [19.6, -8]], y: 3.2 },
 };
 const ROUTES = {
-  tower: { start: [19.5, 18.5], path: [[22.4, 18.5], [22.5, 16.5], [25.9, 16.5], [25.9, 20.5], [22.5, 20.5], [22.5, 16.5], [24.5, 18.2]], y: 6.4 },
+  tower: { start: [19.5, 18.5], path: [[22.4, 18.5], [22.5, 16.5], [26.5, 16.5], [26.5, 20.5], [22.5, 20.5], [22.5, 16.5], [24.5, 18.2]], y: 6.4 },
   gallery: { start: [16.5, 21], path: [[15.3, 22.2], [9.4, 22.2], [5, 21], [-8.3, 21.3], [-10.6, 21.3]], y: 3.2 },
   bridge: { start: [16.4, 7.5], path: [[19.2, 7.5], [18.7, 9.9], [25.1, 9.9], [23.5, 6.5], [22, 5], [22, -3], [22, -5.6]], y: 3.2 },
   terrace: { start: [18.3, -13.5], path: [[18.8, -17], [22.6, -17], [25.9, -17], [29.6, -17], [31.5, -18.5]], y: 3.2 },
@@ -50,7 +50,10 @@ const ROUTES = {
 };
 let fail = 0;
 const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r])];
-for (const [map, name, r] of ALL) {
+// `--maps=town,canal` runs only those maps' routes (the runner splits the suite by map)
+const MAPS_ARG = (process.argv.find((a) => a.startsWith('--maps=')) ?? '').slice(7).split(',').filter(Boolean);
+const RUN = MAPS_ARG.length ? ALL.filter(([m]) => MAPS_ARG.includes(m)) : ALL;
+for (const [map, name, r] of RUN) {
   if ((await p.evaluate(() => window.__ENGINE__.ctx.peek('world').mapId)) !== map) {
     await loadMap(map);
     await p.waitForTimeout(500);
@@ -89,7 +92,9 @@ for (const [map, name, r] of ALL) {
   if (!ok) fail++;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: y=${res.y.toFixed(2)} (want ${r.y})  ${res.log.join(' | ')}`);
 }
-// SKYBASE gadgets (the map is loaded: the sky routes ran last)
+// SKYBASE gadgets
+if (!MAPS_ARG.length || MAPS_ARG.includes('skybase')) {
+if ((await p.evaluate(() => window.__ENGINE__.ctx.peek('world').mapId)) !== 'skybase') { await loadMap('skybase'); await p.waitForTimeout(500); }
 const gad = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const mv = e.peek('player').movement;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -132,5 +137,6 @@ if (!(gad.pad.launches >= 1 && near(gad.pad.y, 3.2, 0.25) && near(gad.pad.z, -4.
 if (!(gad.liftTop > 3.0 && near(gad.lift.y, 3.2, 0.25) && gad.lift.z < -2.6)) { fail++; console.log('FAIL the lift did not carry me onto the annex'); }
 if (!(gad.fall.y > -0.5 && Math.abs(gad.fall.x) < 29)) { fail++; console.log('FAIL falling off the edge alone did not bring me back'); }
 if (!(gad.dummy[1] < gad.dummy[0] || gad.dummy[2] === false)) { fail++; console.log('FAIL the orbital laser did not burn the practice dummy'); }
+}
 await b.close();
 process.exit(fail ? 1 : 0);

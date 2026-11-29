@@ -1,6 +1,7 @@
 /**
  * Test runner: unit tests, then only the browser tests the change touches,
- * two at a time (this machine has 4 CPU cores and no GPU).
+ * three at a time (this machine has 4 CPU cores and no GPU; the logic suites
+ * run with ?norender=1, the walk suite split by map). Longest suites first.
  *
  *   node tools/test.mjs              tests for files changed vs origin/main
  *   node tools/test.mjs --all        every browser test (before a release)
@@ -19,7 +20,9 @@ const SUITES = {
   hitreg: 'tools/hitreg-e2e.mjs',
   phone: 'tools/phone-e2e.mjs',
   dev: 'tools/dev-e2e.mjs',
-  walk: 'tools/walk-e2e.mjs',
+  'walk-town': ['tools/walk-e2e.mjs', '--maps=town'],
+  'walk-canal': ['tools/walk-e2e.mjs', '--maps=canal'],
+  'walk-sky': ['tools/walk-e2e.mjs', '--maps=skybase'],
   party: 'tools/party-e2e.mjs',
 };
 
@@ -33,13 +36,15 @@ const RULES = [
   [/^src\/(render|player|physics|world|fx)\//, ['smoke', 'stall']],
   [/^src\/main\.js|^index\.html|^vite\.config/, ['smoke']],
   [/^src\/(dev|arena)\//, ['dev']],
-  [/^src\/(arena|physics|player)\//, ['walk']],
+  [/^src\/(arena|physics|player)\//, ['walk-town', 'walk-canal', 'walk-sky']],
 ];
 
 const args = process.argv.slice(2);
+// longest first, so the last few minutes aren't one suite running alone
+const ORDER = ['party', 'walk-town', 'walk-canal', 'walk-sky', 'duel', 'dev', 'stall', 'smoke', 'hitreg', 'controls', 'weapons', 'phone'];
 let pick;
 if (args.includes('--all')) pick = Object.keys(SUITES);
-else if (args.length) pick = args.filter((a) => SUITES[a]);
+else if (args.length) pick = args.flatMap((a) => (a === 'walk' ? ['walk-town', 'walk-canal', 'walk-sky'] : SUITES[a] ? [a] : []));
 else {
   let changed = [];
   try {
@@ -66,7 +71,7 @@ if (!(await up())) {
 
 const run = (name) => new Promise((done) => {
   const t0 = Date.now();
-  const p = spawn('node', [SUITES[name]], { env: { ...process.env, CHROME_PATH: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium' } });
+  const p = spawn('node', [SUITES[name]].flat(), { env: { ...process.env, CHROME_PATH: process.env.CHROME_PATH ?? '/opt/pw-browsers/chromium' } });
   let out = '';
   p.stdout.on('data', (d) => (out += d));
   p.stderr.on('data', (d) => (out += d));
@@ -79,9 +84,11 @@ const run = (name) => new Promise((done) => {
   });
 });
 
-const queue = [...pick];
+const queue = [...pick].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
 const results = [];
-await Promise.all([0, 1].map(async () => {
+// the logic suites draw almost nothing (?norender=1): three fit on 4 cores; TEST_JOBS overrides
+const JOBS = Number(process.env.TEST_JOBS ?? 3);
+await Promise.all(Array.from({ length: JOBS }, async () => {
   while (queue.length) results.push(await run(queue.shift()));
 }));
 if (server) process.kill(-server.pid);
