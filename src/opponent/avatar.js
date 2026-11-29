@@ -251,6 +251,7 @@ export class Avatar {
 
   /** Advance animation; ground speed is measured from setPose() motion. */
   tick(dt) {
+    this._tickShield();
     if (dt <= 0) return;
     const dx = this.position.x - this._prev.x;
     const dz = this.position.z - this._prev.z;
@@ -457,10 +458,51 @@ export class Avatar {
     this.body.setSegment(x, y + hb.bodyY0, z, x, y + hb.bodyY1, z, HITBOX.body.radius);
   }
 
+  /**
+   * Spawn protection: for `seconds` the player sits in a glowing shell and
+   * bullets pass through (the host ignores hits on them anyway; this keeps
+   * the shooter from seeing hit markers that do nothing).
+   */
+  shield(seconds) {
+    if (!this._shieldMesh) {
+      const g = new THREE.SphereGeometry(0.95, 20, 14);
+      g.scale(1, 1.25, 1);
+      this._shieldMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false }));
+      this._shieldMesh.position.y = 1.0;
+      this._shieldMesh.renderOrder = 5;
+      this.root.add(this._shieldMesh);
+    }
+    this.shieldUntil = performance.now() / 1000 + seconds;
+    this._shieldMesh.visible = true;
+    this._syncColliders();
+  }
+
+  /** Tick the shell: pulse it, and drop it when its time is up. */
+  _tickShield() {
+    if (!this._shieldMesh?.visible) return;
+    const left = (this.shieldUntil ?? 0) - performance.now() / 1000;
+    if (left <= 0) {
+      this._shieldMesh.visible = false;
+      this._syncColliders();
+      return;
+    }
+    // pulses, and flickers in its last half second
+    this._shieldMesh.material.opacity = left < 0.5 ? (Math.floor(left * 20) % 2 ? 0.3 : 0.08) : 0.2 + 0.08 * Math.sin(left * 12);
+  }
+
+  get shielded() {
+    return !!this._shieldMesh?.visible;
+  }
+
+  _syncColliders() {
+    for (const c of this.colliders) c.enabled = this.alive && !this.noHit && !this.shielded; // a teammate or a fresh spawn: bullets pass through
+  }
+
   setAlive(alive) {
     const was = this.alive;
     this.alive = alive;
-    for (const c of this.colliders) c.enabled = alive && !this.noHit; // a teammate: bullets pass through
+    if (!alive && this._shieldMesh) this._shieldMesh.visible = false;
+    this._syncColliders();
     if (alive) {
       this.root.visible = true;
       if (!was) this._prev.copy(this.position);

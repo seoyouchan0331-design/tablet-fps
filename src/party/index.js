@@ -29,6 +29,8 @@ import { packState, unpackState } from './wire.js';
 import { grenadeDamage } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
 import { PowerHost } from '../weapons/orbital-host.js';
+
+const PROTECT_S = 3; // spawn protection: matches Deathmatch's `protect`
 import { insideXZ } from '../arena/shapes.js';
 import { MAPS } from '../arena/layout.js';
 import { PartyUI, playerName, names, levels, cleanName } from '../ui/party.js';
@@ -1080,6 +1082,9 @@ export class PartySystem {
     } else if (ev.type === 'respawn') {
       this.alive[ev.id] = true;
       this.hp[ev.id] = MAX_HP;
+      // spawn protection (rules.protect, 3 s): a shell on them, a note for me
+      if (ev.id !== this.me) ctx.peek('opponent')?.get(ev.id)?.avatar?.shield(PROTECT_S);
+      else ui?.banner?.show('Protected', `${PROTECT_S} s`);
       if (ev.id === this.me) {
         this._deadUntil = null;
         this.ui.hideBoard();

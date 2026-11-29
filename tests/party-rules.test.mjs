@@ -57,7 +57,9 @@ test('a late joiner respawns within a moment and can play', () => {
   dm.add(2);
   assert.equal(dm.canHit(0, 2), false, 'not in yet');
   assert.deepEqual(dm.tick(0.6), [{ type: 'respawn', id: 2 }]);
-  dm.tick(2);
+  dm.tick(2.9);
+  assert.equal(dm.canHit(0, 2), false, 'still protected (3 s after spawning)');
+  dm.tick(0.2);
   assert.equal(dm.canHit(0, 2), true);
   assert.deepEqual(dm.scores()[2], [0, 0]);
 });

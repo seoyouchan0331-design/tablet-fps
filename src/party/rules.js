@@ -35,7 +35,7 @@ export const HILL = { x: 0, z: 0, r: 7, h: 4 };
 export const TIME_LIMITS = [300, 600];
 
 export class Deathmatch {
-  constructor({ mode = 'ffa', scoreLimit = 20, timeLimit = 300, respawn = 3, protect = 1.5, countdown = 3 } = {}) {
+  constructor({ mode = 'ffa', scoreLimit = 20, timeLimit = 300, respawn = 3, protect = 3, countdown = 3 } = {}) {
     this.mode = PARTY_MODES[mode] ? mode : 'ffa';
     this.team = isTeamMode(this.mode);
     this.zone = [0, 0];
