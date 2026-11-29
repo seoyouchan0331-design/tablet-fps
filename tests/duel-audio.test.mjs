@@ -38,7 +38,7 @@ test('footsteps are short, soft, and silent at the end', () => {
   for (const kind of ['walk', 'run', 'crouch', 'land']) {
     const a = synthStep(kind, SR, 3);
     assert.ok(a.every(Number.isFinite));
-    assert.ok(a.length / SR < 0.3, kind);
+    assert.ok(a.length / SR <= 0.5, kind); // a natural tail, not a cut
     const p = peak(a);
     assert.ok(p > 0.05 && p < 0.8, `${kind} peak ${p}`);
     assert.equal(a[a.length - 1], 0);

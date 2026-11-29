@@ -24,8 +24,8 @@ import { KILL_PACKS, killRate, killLevel, synthKill, synthHitTick, synthHeadDing
 
 /** Recorded files per weapon id (public/sfx). */
 const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'shotgun', sniper: 'sniper' };
-// boots on stone, left and right alternating (played in this order)
-const STEP_FILES = ['step_01', 'step_02', 'step_03', 'step_04', 'step_05', 'step_06'];
+// footsteps are synthesised (synth.js synthStep), not recorded: no files
+const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
 const FX_FILES = ['boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
@@ -144,7 +144,7 @@ export class DuelAudioSystem {
     this._steps = {};
     for (const k of ['walk', 'run', 'crouch', 'land']) {
       this._steps[k] = [];
-      for (let v = 0; v < 6; v++) this._steps[k].push(buf(synthStep(k, sr, v + 1)));
+      for (let v = 0; v < 8; v++) this._steps[k].push(buf(synthStep(k, sr, v + 1)));
     }
   }
 
@@ -337,7 +337,7 @@ export class DuelAudioSystem {
       return;
     }
     const list = this._steps?.[kind];
-    if (list) this._voice(list[this._n % list.length], at, level);
+    if (list) this._voice(list[this._n % list.length], at, level, 0.97 + ((this._n * 0.61) % 1) * 0.06);
   }
 
   /** Other players' footsteps from how far each avatar has moved on the ground. */

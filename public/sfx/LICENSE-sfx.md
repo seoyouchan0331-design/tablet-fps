@@ -13,10 +13,7 @@ Gunshots (trimmed to the shot, high-passed, faded, peak-normalised, MP3):
 From **The Free Firearm Sound Library** — CC0.
 https://opengameart.org/content/the-free-firearm-sound-library
 
-Footsteps (step_01..06.mp3 from 01..06-footstep.ogg: shoes on a subway's
-concrete and tile floor; leading silence trimmed, high/low-passed, a little
-low end added, loudness-matched, mono MP3): **Footsteps** — CC0.
-https://opengameart.org/content/footsteps-0
+Footsteps are synthesised in code (src/audio/synth.js `synthStep`), not recorded.
 
 Blasts and the orbital laser (mono MP3) from **Sci-Fi Sounds** by Kenney — CC0.
 https://opengameart.org/content/sci-fi-sounds (www.kenney.nl)

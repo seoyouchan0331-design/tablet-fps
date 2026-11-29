@@ -139,30 +139,73 @@ export function synthShot(p, sr, seed = 1) {
 
 /* ------------------------------------------------------------- footsteps -- */
 
+/**
+ * Footsteps on the maps' floors (concrete and panel blocks), made here rather
+ * than recorded, so every step starts on its hit and dies away on its own:
+ *
+ *   heel     a hard click: band-passed noise, a few ms
+ *   toe      the second, softer contact 45-70 ms later (a footfall is two hits)
+ *   body     the weight landing: a low thump falling from ~120 Hz
+ *   panel    the floor answering: a short ring around 300-450 Hz
+ *   grit     a faint scrape under the toe
+ *   room     one quiet early reflection ~18 ms later
+ * then a smooth exponential tail to silence (no cut). Each seed varies the
+ * timing, pitch and balance a little; odd seeds are a touch lower (the other foot).
+ */
 const STEP = {
-  walk: { len: 0.12, thump: 0.5, f0: 95, scuff: 0.32, scuffHz: 950, peak: 0.34 },
-  run: { len: 0.12, thump: 0.6, f0: 100, scuff: 0.42, scuffHz: 1100, peak: 0.45 },
-  crouch: { len: 0.1, thump: 0.4, f0: 90, scuff: 0.18, scuffHz: 800, peak: 0.18 },
-  land: { len: 0.22, thump: 0.9, f0: 80, scuff: 0.45, scuffHz: 700, peak: 0.62 },
+  walk: { len: 0.32, heel: 0.55, toe: 0.32, body: 0.55, panel: 0.22, grit: 0.12, peak: 0.36, gap: [0.05, 0.07] },
+  run: { len: 0.28, heel: 0.7, toe: 0.4, body: 0.7, panel: 0.28, grit: 0.16, peak: 0.48, gap: [0.035, 0.05] },
+  crouch: { len: 0.3, heel: 0.25, toe: 0.22, body: 0.35, panel: 0.1, grit: 0.1, peak: 0.18, gap: [0.07, 0.1] },
+  land: { len: 0.45, heel: 0.8, toe: 0.55, body: 1.0, panel: 0.4, grit: 0.2, peak: 0.62, gap: [0.02, 0.03] },
 };
 
-/** A rubber sole on concrete: low heel thud + a soft, short scuff. */
 export function synthStep(kind, sr, seed = 1) {
   const s = STEP[kind] ?? STEP.walk;
   const rnd = mulberry(seed * 7919 + 3);
   const n = Math.floor(s.len * sr);
   const out = new Float32Array(n);
-  const tau = s.len * 0.2;
-  const th = new Float32Array(n);
+  const foot = seed % 2 ? 0.94 : 1.0; // left and right feet sound a little different
+  const at = (sec) => Math.floor(sec * sr);
+
+  // heel: a hard click
+  const heel = biquad(biquad(noise(at(0.012), rnd), 'bp', 2600 * foot * (0.9 + rnd() * 0.2), 1.4, sr), 'hp', 900, 0.7, sr);
+  addDecay(out, heel, s.heel * 2.2, 0.0035, sr);
+  // the toe comes down a moment later, softer and duller
+  const gap = s.gap[0] + rnd() * (s.gap[1] - s.gap[0]);
+  const toe = biquad(noise(at(0.014), rnd), 'bp', 1700 * foot * (0.9 + rnd() * 0.2), 1.2, sr);
+  addDecay(out, toe, s.toe * 2.0, 0.005, sr, at(gap));
+
+  // body: the weight landing, a falling thump
+  const body = new Float32Array(at(0.16));
   let ph = 0;
-  const f0 = s.f0 * (0.92 + rnd() * 0.16);
-  for (let i = 0; i < n; i++) {
-    const f = 55 + (f0 - 55) * Math.exp(-i / (sr * tau * 0.5));
+  const f0 = 120 * foot * (0.92 + rnd() * 0.16);
+  for (let i = 0; i < body.length; i++) {
+    const f = 55 + (f0 - 55) * Math.exp(-i / (sr * 0.03));
     ph += (2 * Math.PI * f) / sr;
-    th[i] = Math.sin(ph);
+    body[i] = Math.sin(ph);
   }
-  addDecay(out, th, s.thump, tau, sr);
-  const sc = biquad(biquad(noise(Math.floor(sr * 0.05), rnd), 'bp', s.scuffHz * (0.9 + rnd() * 0.2), 1.1, sr), 'lp', 3000, 0.7, sr);
-  addDecay(out, sc, s.scuff * 2, 0.012, sr, Math.floor(sr * 0.003));
-  return finish(out, sr, 1.2, s.peak, 0.03);
+  addDecay(out, body, s.body, 0.045, sr, at(0.002));
+
+  // the floor panel rings briefly (a resonant band on a noise kick)
+  const pf = (300 + rnd() * 150) * foot;
+  const panel = biquad(biquad(noise(at(0.12), rnd), 'bp', pf, 9, sr), 'bp', pf, 6, sr);
+  addDecay(out, panel, s.panel * 6, 0.03, sr, at(0.001));
+  const panel2 = biquad(noise(at(0.08), rnd), 'bp', pf * 1.03, 7, sr);
+  addDecay(out, panel2, s.panel * 3, 0.022, sr, at(gap));
+
+  // grit: a faint scrape under the toe
+  const grit = biquad(biquad(noise(at(0.06), rnd), 'hp', 2500, 0.7, sr), 'lp', 7000, 0.7, sr);
+  addDecay(out, grit, s.grit, 0.02, sr, at(gap + 0.004));
+
+  // room: one quiet early reflection
+  const d = at(0.016 + rnd() * 0.006);
+  for (let i = n - 1; i >= d; i--) out[i] += out[i - d] * 0.18;
+
+  // a smooth tail to silence over the last 40 %: nothing is cut off
+  const fadeFrom = Math.floor(n * 0.6);
+  for (let i = fadeFrom; i < n; i++) {
+    const u = (i - fadeFrom) / (n - fadeFrom);
+    out[i] *= Math.cos(u * Math.PI * 0.5) ** 2;
+  }
+  return finish(out, sr, 1.1, s.peak, 0.005);
 }
