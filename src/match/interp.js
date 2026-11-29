@@ -6,7 +6,7 @@
  * Numbers interpolate linearly, `yaw`/`pitch` take the shortest arc, anything
  * else (booleans, strings) comes from the nearer snapshot.
  */
-const KEEP = 1.0; // seconds of history
+const KEEP = 4.0; // seconds of history (the killcam replays the last ~2.5 s)
 const ANGLES = new Set(['yaw', 'pitch']);
 
 function lerpAngle(a, b, t) {

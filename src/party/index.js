@@ -1080,10 +1080,9 @@ export class PartySystem {
         if (ev.killer === ev.victim) ui?.banner?.show(ev.weapon === 'fall' ? 'You fell' : 'You died', '');
         else {
           ui?.banner?.show(`Killed by ${playerName(ev.killer)}`, String(ev.weapon ?? '').toUpperCase());
-          // killcam: swing the view to the killer and mark them while I wait to respawn
-          const mv = player?.movement;
-          this._killcam = mv ? { t: 0, from: { yaw: mv.yaw, pitch: mv.pitch }, killer: ev.killer } : null;
-          ctx.peek('opponent')?.get(ev.killer)?.avatar?.markKiller?.(3);
+          // killcam: their view of the last ~2 s, while I wait to respawn
+          this._killcam = null;
+          ctx.peek('killcam')?.start(ev.killer, playerName(ev.killer));
         }
       }
     } else if (ev.type === 'respawn') {
@@ -1095,6 +1094,7 @@ export class PartySystem {
       if (ev.id === this.me) {
         this._deadUntil = null;
         this._killcam = null;
+        ctx.peek('killcam')?.stop();
         this.ui.hideBoard();
         const s = ev.spawn;
         if (s) player?.respawnAt(s.x, s.z, s.yaw, s.y);
@@ -1173,6 +1173,7 @@ export class PartySystem {
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
     av.setWeapon?.(e.weapon);
     av.fire?.();
+    this.ctx.peek('killcam')?.noteFire(m.id, e.weapon);
     if (av.muzzleWorld) av.muzzleWorld(e.origin);
     else e.origin.set(av.position.x, av.position.y + 1.35, av.position.z);
     const yaw = av.root.rotation.y, pitch = r._s?.pitch ?? 0;
@@ -1498,7 +1499,12 @@ export class PartySystem {
     const ui = ctx.peek('ui');
     if (ui?.state && this._roundEndsAt) ui.state.timeLeft = Math.max(0, this._roundEndsAt - wall);
     // dead: the scoreboard, with the respawn countdown
-    if (this._deadUntil != null && wall - (this._boardAt ?? -1) > 0.1) {
+    const replaying = !!ctx.peek('killcam')?.active;
+    if (replaying && this._boardAt != null) {
+      this.ui.hideBoard(); // the killcam has the screen; the board comes after it
+      this._boardAt = null;
+    }
+    if (this._deadUntil != null && !replaying && wall - (this._boardAt ?? -1) > 0.1) {
       this._boardAt = wall;
       const left = Math.max(0, this._deadUntil - wall);
       this.ui.showBoard({ standings: this._standings(), teams: this._teams, mode: this.settings.mode, me: this.me, sub: `Respawn in ${left.toFixed(1)} s` });

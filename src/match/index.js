@@ -335,6 +335,7 @@ export class MatchSystem {
     if (ev.type === 'countdown') {
       this.deathRecap.hide();
       this._killcam = null;
+      this.ctx.peek('killcam')?.stop();
       this._taken = [];
       this.live = false;
       this.hp = { host: MAX_HP, guest: MAX_HP };
@@ -389,6 +390,7 @@ export class MatchSystem {
     this.roundPick?.hide();
     this.deathRecap?.hide();
     this._killcam = null;
+    this.ctx.peek('killcam')?.stop();
     this.ctx.peek('world')?.load?.('grid'); // practice lives on GRID
     this.live = false;
     this.mode = null;
@@ -428,6 +430,7 @@ export class MatchSystem {
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
     opp.avatar.setWeapon?.(e.weapon);
     opp.avatar.fire?.(); // the held gun kicks
+    this.ctx.peek('killcam')?.noteFire('opp', e.weapon);
     if (opp.avatar.muzzleWorld) opp.avatar.muzzleWorld(e.origin);
     else e.origin.set(at.x, at.y + 1.35, at.z);
     const eye = this.ctx.peek('player')?.eyePosition;
@@ -647,8 +650,9 @@ export class MatchSystem {
       oppHp: m.hp?.[this.other],
     });
     const mv = player?.movement;
-    this._killcam = mv ? { t: 0, from: { yaw: mv.yaw, pitch: mv.pitch }, fallback: from } : null;
-    this.ctx.peek('opponent')?.avatar?.markKiller?.(3);
+    // the replay from their eyes; the old view swing only if there's nothing to replay
+    const replay = m.weapon !== 'fall' && this.ctx.peek('killcam')?.start('opp', 'OPPONENT');
+    this._killcam = !replay && mv ? { t: 0, from: { yaw: mv.yaw, pitch: mv.pitch }, fallback: from } : null;
   }
 
   _stepKillcam(dt) {

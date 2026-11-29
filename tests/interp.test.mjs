@@ -33,10 +33,13 @@ test('after the last snapshot it holds the last state', () => {
   assert.equal(o.x, 10);
 });
 
-test('drops snapshots older than 1 s', () => {
+test('drops snapshots older than 4 s (the killcam replays the last ~2.5 s)', () => {
   const b = new SnapshotBuffer();
-  for (let t = 0; t <= 5; t += 0.1) b.push(t, S(t));
-  assert.ok(b.length <= 12, String(b.length));
+  for (let t = 0; t <= 10; t += 0.1) b.push(t, S(t));
+  assert.ok(b.length <= 42, String(b.length));
+  const o = {};
+  b.sample(7, o); // 3 s back is still there
+  assert.ok(Math.abs(o.x - S(7).x) < 1e-6);
 });
 
 test('non-boolean fields come from the nearer snapshot', () => {

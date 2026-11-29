@@ -73,6 +73,27 @@ export class OpponentSystem {
     this.avatar.hide();
     /** party players by id */
     this.party = new Map();
+    /** Killcam replay: when set, every remote is drawn at this past time instead of now. */
+    this.replayAt = null;
+    this._ghost = null;
+  }
+
+  /** The duel opponent ('opp') or a party player, by id. */
+  remote(id) {
+    return id === 'opp' ? this.duel : this.party.get(id) ?? null;
+  }
+
+  /**
+   * A stand-in for ME, seen from the killer's eyes in the killcam. Fed with my
+   * own recorded states; never hittable.
+   */
+  ghost() {
+    if (!this._ghost) {
+      this._ghost = new Remote(this.ctx, this.model, { id: 'me', name: 'YOU', enemy: true });
+      this._ghost.avatar.noHit = true;
+      this._ghost.avatar.hide();
+    }
+    return this._ghost;
   }
 
   /** Every remote player currently in play (the duel opponent or the party). */
@@ -154,9 +175,10 @@ export class OpponentSystem {
 
   update(dt, ctx) {
     const step = ctx.time.dt || dt;
-    const now = ctx.time.raw;
+    const now = this.replayAt ?? ctx.time.raw;
     if (this.visible) this.duel.step(step, now);
     for (const r of this.party.values()) r.step(step, now);
+    if (this.replayAt != null && this._ghost) this._ghost.step(step, now);
   }
 
   dispose() {

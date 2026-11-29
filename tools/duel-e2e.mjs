@@ -108,19 +108,19 @@ const sc = await Promise.all([A, B].map((p) => match(p, () => window.__ENGINE__.
 step(`score after kill A=${JSON.stringify(sc[0])} B=${JSON.stringify(sc[1])}`);
 if (sc[0].host !== 1 || sc[1].host !== 1) fail('round win not recorded on both sides');
 
-// ---- B sees how it died, and the killcam turns B toward A --------------------------
+// ---- B sees how it died, and the killcam replays it from A's eyes ------------------
 await B.waitForTimeout(900);
 const dr = await B.evaluate(() => {
   const n = document.querySelector('[data-act="death-recap"]');
-  const e = window.__ENGINE__.ctx; const pl = e.peek('player'); const o = e.peek('opponent').avatar.position;
-  const eye = pl.eyePosition; const want = Math.atan2(-(o.x - eye.x), -(o.z - eye.z));
-  let d = want - pl.movement.yaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
-  return { shown: n && getComputedStyle(n).display, text: n?.textContent ?? '', yawOff: Math.abs(d) * 57.3 };
+  const e = window.__ENGINE__.ctx; const K = e.peek('killcam'); const s = e.peek('opponent').duel._s;
+  const cam = e.camera.position;
+  const off = K.active ? Math.hypot(cam.x - s.x, cam.z - s.z) : 99;
+  return { shown: n && getComputedStyle(n).display, text: n?.textContent ?? '', active: K.active, camOff: off, ghost: !!e.peek('opponent')._ghost?.avatar.root.visible };
 });
-step(`B recap "${dr.text.slice(0, 80)}", killcam off by ${dr.yawOff.toFixed(1)} deg`);
+step(`B recap "${dr.text.slice(0, 80)}", killcam ${dr.active ? 'on' : 'off'}, camera ${dr.camOff.toFixed(2)} m from A, ghost ${dr.ghost}`);
 if (dr.shown !== 'block') fail('no death recap on the victim');
 if (!/MPX-9 · SMG/.test(dr.text)) fail('recap does not name the SMG that killed B');
-if (dr.yawOff > 15) fail('killcam did not turn B toward A');
+if (!dr.active || dr.camOff > 0.5 || !dr.ghost) fail('killcam did not replay from A\'s eyes');
 
 // ---- between rounds: B switches to the shotgun ------------------------------------
 await waitAct(B, 'round-pick-shotgun', 15000).catch(() => fail('no weapon pick between rounds'));

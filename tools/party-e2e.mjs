@@ -134,9 +134,14 @@ const stB = await B.evaluate(() => window.__ENGINE__.ctx.peek('stats').data);
 step(`stats: A ${JSON.stringify(stA)} | B ${JSON.stringify(stB)}`);
 if (stA.kills < 1 || stA.xp < 100) fail("A's kill was not counted in its stats");
 if (stB.deaths < 1) fail("B's death was not counted in its stats");
+// the killcam has the screen first; the board with the countdown follows it
+await B.waitForFunction(() => !window.__ENGINE__.ctx.peek('killcam').active, null, { timeout: 10000, polling: 100 }).catch(() => {});
+await B.waitForTimeout(300);
 const board = await B.evaluate(() => window.__ENGINE__.ctx.peek('party').ui.lastBoard ?? '');
-step(`B's scoreboard while dead: "${board.slice(0, 60)}"`);
-if (!/Respawn in/.test(board)) fail('no scoreboard with a respawn countdown on the dead player');
+const replays = await B.evaluate(() => window.__ENGINE__.ctx.peek('killcam').started ?? 0);
+step(`B's killcam played ${replays}x; scoreboard while dead: "${board.slice(0, 60)}"`);
+// the killcam comes first; the board only if time is left before the respawn
+if (!replays && !/Respawn in/.test(board)) fail('the dead player saw neither a killcam nor the scoreboard');
 
 // ---- B respawns ------------------------------------------------------------------
 await waitP(B, () => { const e = window.__ENGINE__.ctx; return e.peek('party').alive[1] === true && !e.peek('player').dead; }, 15000)
