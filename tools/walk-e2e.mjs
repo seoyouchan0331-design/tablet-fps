@@ -110,7 +110,7 @@ const gad = await p.evaluate(async () => {
   await wait(1200); stick.y = 0; await settle();
   out.lift = { y: +mv.position.y.toFixed(2), z: +mv.position.z.toFixed(2) };
   // over the edge, alone: the unstuck system brings you back onto the deck
-  mv.teleport(31, 0.05, 3);
+  mv.teleport(30.3, 0.05, 3);
   await wait(2500); await settle();
   out.fall = { x: +mv.position.x.toFixed(2), y: +mv.position.y.toFixed(2), rescues: e.peek('unstuck').rescues };
   return out;

@@ -154,7 +154,7 @@ const sky = await p.evaluate(async () => {
   await wait(6500);
   out.afterBeam = { holder: O.state.holder, beam: O.state.beam, mode: O.mode, control: e.peek('player').controlEnabled };
   // over the edge: dead, by the fall
-  mv.teleport(31, 0.05, 3);
+  mv.teleport(30.3, 0.05, 3);
   const t2 = performance.now();
   while (performance.now() - t2 < 6000 && P.alive[P.me] !== false) await wait(100);
   out.fell = P.alive[P.me] === false;
