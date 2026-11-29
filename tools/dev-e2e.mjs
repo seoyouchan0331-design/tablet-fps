@@ -90,10 +90,12 @@ const botHit = await p.evaluate(async () => {
   const b = P._bots.get(id); b.update = () => ({}); // hold it still
   let marker = false;
   e.events.on('damage:dealt', (x) => { if (x.confirmed && x.target?.remoteId === id && !x.killed) marker = true; });
-  e.peek('grenades').spawn({ gid: 'devbot', owner: 'me', origin: [b.x + 0.5, b.y + 0.4, b.z], vel: [0, 0, 0] });
+  // dropped on the bot's side toward the middle of the map: never inside a wall it stands against
+  const len = Math.hypot(b.x, b.z) || 1;
+  e.peek('grenades').spawn({ gid: 'devbot', owner: 'me', origin: [b.x - (b.x / len) * 0.5, b.y + 0.4, b.z - (b.z / len) * 0.5], vel: [0, 0, 0] });
   const t0 = performance.now();
   while (performance.now() - t0 < 40000 && (P.hp[id] ?? 100) >= 100 && P.alive[id] !== false) await new Promise((r) => setTimeout(r, 200));
-  return { id, hp: P.hp[id], alive: P.alive[id], marker };
+  return { id, hp: P.hp[id], alive: P.alive[id], marker, at: [b.x, b.y, b.z].map((v) => +v.toFixed(2)) };
 });
 console.log('bot after my grenade:', JSON.stringify(botHit));
 if (botHit.hp >= 100 && botHit.alive !== false) fail("the host's own grenade did not hurt a bot");

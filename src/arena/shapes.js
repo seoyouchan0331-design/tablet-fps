@@ -452,3 +452,86 @@ export function edgeGeometries(b, t, fallback = DEFAULT_EDGE) {
   edges.dispose();
   return out;
 }
+
+/* -------------------------------------------------------- stair rails -- */
+
+const RAIL_STEP = 0.25; // sample every 25 cm along a flight
+const RAIL_DROP = 0.9; // a side that drops more than this beside the steps gets a rail
+const DIRS = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] };
+
+/**
+ * Rails where a flight's side needs one, read off the finished map (not set
+ * by hand per flight): each side of every stair is checked every 25 cm, and
+ * gets a rail only where it drops more than RAIL_DROP beside the steps and
+ * nothing already stands there (a wall, a railing, the next flight). A side
+ * drawn with the stone stairs' own wall gets that wall made solid instead.
+ *
+ * Replaces any rails the map's pieces were built with. Pure: the same map
+ * gives the same rails, and a point-symmetric map gets point-symmetric ones.
+ */
+export function autoRails(boxes, killY = null) {
+  const base = boxes.filter((b) => !(b.rail && b.shear));
+  const solid = base.filter((b) => !b.deco && !b.wall && !(b.hidden && !b.ramp && !b.sidewall));
+  const out = [];
+  for (const b of base) {
+    if (!b.ramp || b.ry || b.deco || b.h < 1.0) continue;
+    const f = DIRS[b.ramp];
+    const alongX = f[0] !== 0;
+    const run = alongX ? b.w : b.d, width = alongX ? b.d : b.w;
+    const bottom = b.y - b.h / 2;
+    const right = [-f[1], f[0]];
+    // the stone 'stairs' model draws a wall on one side: find it (its box sticks out past the ramp)
+    const model = base.find((o) => o.prop === 'stairs' && Math.abs(o.x - b.x) < run && Math.abs(o.z - b.z) < run && Math.abs((o.y - o.h / 2) - bottom) < 0.05);
+    for (const s of [1, -1]) {
+      const nx = right[0] * s, nz = right[1] * s;
+      const ex = b.x + nx * (width / 2 + 0.3), ez = b.z + nz * (width / 2 + 0.3);
+      const drawnWall = model && insideXZ(model, ex - nx * 0.15, ez - nz * 0.15, 0);
+      const need = [];
+      const n = Math.max(2, Math.ceil(run / RAIL_STEP));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const cx = b.x + f[0] * (t - 0.5) * run, cz = b.z + f[1] * (t - 0.5) * run;
+        const px = cx + nx * (width / 2 + 0.3), pz = cz + nz * (width / 2 + 0.3);
+        const h = bottom + b.h * t;
+        // something solid already stands beside the steps here
+        const blocked = solid.some((o) => o !== b && insideXZ(o, px, pz, 0.05) && o.y - o.h / 2 < h + 0.9 &&
+          (o.ramp ? topAt(o, px, pz) : o.y + o.h / 2) > h + 0.6);
+        let ground = -Infinity;
+        for (const o of base) {
+          if (o.deco || o.wall || (o.hidden && !o.ramp) || !insideXZ(o, px, pz, 0)) continue;
+          const top = o.ramp ? topAt(o, px, pz) : o.y + o.h / 2;
+          if (top <= h + 0.6) ground = Math.max(ground, top); // (a step up or down beside the stairs is ground, not a drop)
+        }
+        if (ground === -Infinity && killY == null) ground = 0; // nothing under it: open ground (a sky map: the void)
+        need.push(!blocked && h - ground > RAIL_DROP);
+      }
+      // runs of samples that need a rail, at least 0.6 m long
+      for (let i = 0; i <= n; ) {
+        if (!need[i]) { i++; continue; }
+        let j = i;
+        while (j + 1 <= n && need[j + 1]) j++;
+        const t0 = Math.max(0, (i - 0.5) / n), t1 = Math.min(1, (j + 0.5) / n);
+        if ((t1 - t0) * run >= 0.6) out.push(railPiece(b, f, s, t0, t1, run, width, drawnWall));
+        i = j + 1;
+      }
+    }
+  }
+  return [...base, ...out];
+}
+
+/** A leaned bar along one side of a flight, from t0 to t1 of its run (or, beside a drawn wall, that wall made solid). */
+function railPiece(b, f, s, t0, t1, run, width, wall) {
+  const alongX = f[0] !== 0;
+  const right = [-f[1], f[0]];
+  const k = (b.h / run) * (b.ramp[0] === '+' ? 1 : -1);
+  const tc = (t0 + t1) / 2, len = (t1 - t0) * run;
+  const off = s * (width / 2 + (wall ? 0.15 : 0.05));
+  const bottom = b.y - b.h / 2;
+  const x = b.x + f[0] * (tc - 0.5) * run + right[0] * off;
+  const z = b.z + f[1] * (tc - 0.5) * run + right[1] * off;
+  const y = bottom + b.h * tc + (wall ? 0.1 : 0.5);
+  const piece = alongX
+    ? { x, y, z, w: len, h: wall ? 1.6 : 1.0, d: wall ? 0.3 : 0.08 }
+    : { x, y, z, w: wall ? 0.3 : 0.08, h: wall ? 1.6 : 1.0, d: len };
+  return { ...piece, shear: { axis: alongX ? 'x' : 'z', k }, rail: true, ...(wall ? { hidden: true, sidewall: true } : {}) };
+}
