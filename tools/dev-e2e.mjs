@@ -142,14 +142,17 @@ const sky = await p.evaluate(async () => {
   const botId = [...P.players.values()].find((x) => x.bot).id;
   const bot = P._bots.get(botId);
   const hp0 = P.hp[botId] ?? 100;
-  O._crosshairPoint = () => O._aim.set(bot.x, bot.y, bot.z); // aim the beam at the bot, wherever it walks
-  O.fire();
+  O.press(); // LASER: up into the sky view
+  await wait(300);
+  out.sky = O.mode === 'aim' && e.camera.position.y > 30;
+  O.reticle.set(bot.x, bot.y, bot.z);
+  O.press(); // FIRE
   const t1 = performance.now();
-  while (performance.now() - t1 < 7000 && (P.hp[botId] ?? 100) >= hp0 && P.alive[botId] !== false) await wait(100);
+  while (performance.now() - t1 < 7000 && (P.hp[botId] ?? 100) >= hp0 && P.alive[botId] !== false) { O.reticle.set(bot.x, bot.y, bot.z); await wait(100); }
   out.beam = !!O.state.beam || P.alive[botId] === false;
   out.botHp = [hp0, P.hp[botId], P.alive[botId]];
   await wait(6500);
-  out.afterBeam = { holder: O.state.holder, beam: O.state.beam };
+  out.afterBeam = { holder: O.state.holder, beam: O.state.beam, mode: O.mode, control: e.peek('player').controlEnabled };
   // over the edge: dead, by the fall
   mv.teleport(31, 0.05, 3);
   const t2 = performance.now();
@@ -160,7 +163,8 @@ const sky = await p.evaluate(async () => {
 console.log('skybase laser + fall:', JSON.stringify(sky));
 if (!sky.held) fail('walking into the laser did not pick it up');
 if (!(sky.botHp[1] < sky.botHp[0] || sky.botHp[2] === false)) fail('the orbital laser did not burn the bot');
-if (sky.afterBeam.holder != null || sky.afterBeam.beam) fail('the beam did not end');
+if (!sky.sky) fail('LASER did not lift the view into the sky');
+if (sky.afterBeam.holder != null || sky.afterBeam.beam || sky.afterBeam.mode !== 'none' || !sky.afterBeam.control) fail('the beam did not end, or the view did not come back');
 if (!sky.fell) fail('falling into the void did not kill me in a match');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'ffa', map: 'town', bots: 3 }));

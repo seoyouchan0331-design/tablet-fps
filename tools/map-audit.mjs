@@ -27,7 +27,7 @@ for (const [id, m] of Object.entries(MAPS)) {
   const L = m.layout;
   const boxes = L.boxes.filter(solid);
   const plain = boxes.filter((b) => !b.prop && !b.ry && !b.ramp && !b.shear);
-  const issues = { overlap: [], float: [], island: [], prop: [] };
+  const issues = { overlap: [], float: [], island: [], prop: [], stairtop: [] };
 
   // overlap between plain boxes (rotated / props / ramps are loose boxes: skipped)
   for (let i = 0; i < plain.length; i++) {
@@ -57,6 +57,33 @@ for (const [id, m] of Object.entries(MAPS)) {
     const touches = L.boxes.some((o) => o !== b && !o.deco && !o.hidden && inter(
       { x0: A.x0 - 0.06, x1: A.x1 + 0.06, y0: A.y0 - 0.06, y1: A.y1 + 0.06, z0: A.z0 - 0.06, z1: A.z1 + 0.06 }, aabb(o)) > 0);
     if (!touches) issues.float.push(name(b));
+  }
+  // stair tops: walking straight on off a flight's top must not drop you
+  const standAt = (x, z, below) => {
+    let best = L.killY != null ? -Infinity : 0;
+    for (const o of L.boxes) {
+      if (o.deco || o.wall || o.rail || (o.hidden && !o.ramp)) continue;
+      if (!insideXZ(o, x, z, 0)) continue;
+      const t = o.ramp ? topAt(o, x, z) : o.y + o.h / 2;
+      if (t <= below + 0.3) best = Math.max(best, t);
+    }
+    return best;
+  };
+  const wallAt = (x, z, y) => L.boxes.some((o) => !o.deco && !o.rail && insideXZ(o, x, z, 0) && o.y - o.h / 2 < y + 1.0 && o.y + o.h / 2 > y + 0.6);
+  for (const b of L.boxes.filter((o) => o.ramp && !o.ry && o.h > 1.2)) {
+    const f = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] }[b.ramp];
+    const top = b.y + b.h / 2;
+    const half = f[0] ? b.w / 2 : b.d / 2, across = f[0] ? b.d / 2 : b.w / 2;
+    for (const s of [-0.6, 0, 0.6]) {
+      for (const k of [0.1, 0.25, 0.5, 0.8, 1.2]) {
+        const x = b.x + f[0] * (half + k) + (f[0] ? 0 : s * across), z = b.z + f[1] * (half + k) + (f[1] ? 0 : s * across);
+        if (wallAt(x, z, top)) break;
+        if (k >= 0.5 && top - standAt(x, z, top) > 1.0) {
+          issues.stairtop.push(`ramp@${b.x.toFixed(1)},${b.y.toFixed(1)},${b.z.toFixed(1)} ${b.ramp}: drop beyond its top at ${x.toFixed(1)},${z.toFixed(1)}`);
+          break;
+        }
+      }
+    }
   }
   // islands: walk-graph levels below roof height not connected to the main area
   const g = buildNav(L);

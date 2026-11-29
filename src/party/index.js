@@ -604,7 +604,7 @@ export class PartySystem {
         if (this.phase === 'match' && m.shooter === id) this._hostHit(m);
         break;
       case 'p.lz':
-        if (this.phase === 'match') this._powerFire(id);
+        if (this.phase === 'match') this._powerFire(id, m.b);
         break;
       case 'p.lp':
         if (this.phase === 'match') this._powerAim(id, m.b);
@@ -1348,11 +1348,14 @@ export class PartySystem {
     }
   }
 
-  /** Host: the holder pressed LASER. */
-  _powerFire(id) {
+  /** Host: the holder pressed FIRE in the sky view, at `b` (the target ring). */
+  _powerFire(id, b) {
     const P = this._pw;
     if (!P || P.holder !== id || P.beam || this.alive[id] === false) return;
-    const q = this._where(id);
+    const L = MAPS[this.settings.map]?.layout;
+    const ok = Array.isArray(b) && b.length === 3 && b.every(Number.isFinite) && L &&
+      Math.abs(b[0]) < L.size / 2 && Math.abs(b[2]) < (L.depth ?? L.size) / 2 && b[1] > -20 && b[1] < 40;
+    const q = ok ? { x: b[0], y: b[1], z: b[2] } : this._where(id);
     if (!q) return;
     const now = performance.now() / 1000;
     Object.assign(P, { beam: [q.x, q.y, q.z], until: now + BEAM.time, tick: now + 0.4, sent: 0 });
@@ -1363,7 +1366,7 @@ export class PartySystem {
     const P = this._pw;
     if (!P?.beam || P.holder !== id || !Array.isArray(b) || !b.every(Number.isFinite)) return;
     const d = Math.hypot(b[0] - P.beam[0], b[2] - P.beam[2]);
-    const max = BEAM.speed * 0.5 + 1;
+    const max = BEAM.speed * 0.5 + 1.5;
     const k = d > max ? max / d : 1;
     P.beam = [P.beam[0] + (b[0] - P.beam[0]) * k, b[1], P.beam[2] + (b[2] - P.beam[2]) * k];
   }
@@ -1379,9 +1382,9 @@ export class PartySystem {
     else if (m.say === 'taken' && m.holder !== was) banner?.show(m.holder === this.me ? 'You have the orbital laser' : `${playerName(m.holder)} has the laser`, m.holder === this.me ? 'Press LASER' : '');
   }
 
-  /** My LASER button. */
-  orbitalFire() {
-    this._send({ type: 'p.lz' }, true);
+  /** My FIRE (in the sky view), at the target ring. */
+  orbitalFire(at) {
+    this._send({ type: 'p.lz', b: at.map((v) => Math.round(v * 100) / 100) }, true);
   }
 
   /** My beam's foot, ~10 times a second. */

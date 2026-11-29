@@ -71,8 +71,9 @@ function rectMinus(r, holes) {
 const HOLE = { x0: 9.6, x1: 13.4, z0: -7.2, z1: -1.8 }; // under the bridge, (+x) side
 const NOTCH = { x0: 24, x1: HX, z0: 18, z1: HZ }; // the deck's cut corner, (+x, +z)
 const BRIDGE = { x0: 6.5, x1: 16.5, z0: -6.25, z1: -2.75 };
-const ANNEX = { x0: 16.5, x1: 24, z0: -11, z1: -2.5 };
-const HANGAR = { x0: 16.4, x1: 28.4, z0: -23, z1: -11, top: 6.4 };
+const ANNEX = { x0: 16.5, x1: 24, z0: -10, z1: -2.5 };
+const HANGAR = { x0: 14, x1: 28.6, z0: -24.6, z1: -10, top: 8 };
+const DOOR = { z0: -21, z1: -13, h: 5.6 }; // the big door in the hangar's west wall
 const LIFT = { x0: 18, x1: 20, z0: -2.5, z1: -0.5 };
 const PAD = { x: 11.5, z: 4.5 };
 
@@ -147,41 +148,71 @@ const ANNEXES = [
   ...rail(A.x1 - 0.1, A.z0, A.x1 - 0.1, -8.6, FH), // east edge, open where the stair arrives
   ...rail(A.x1 - 0.1, -6.0, A.x1 - 0.1, A.z1, FH),
   ...flight({ x: 24.8, z: -2.5, dir: '-z', y0: 0, rise: FH, rails: 'right' }),
+  // across the stair's top: walking straight on doesn't drop you to the deck
+  ...rail(A.x1, -8.25, 25.7, -8.25, FH),
 ];
 
+/** Thin panel seams on a wall face (drawn only): every `step` metres from a to b. */
+function seams(axis, at, a, b, y0, y1, step = 2.4) {
+  const out = [];
+  for (let u = a + step; u < b - 0.3; u += step) {
+    out.push(axis === 'x'
+      ? { x: u, y: (y0 + y1) / 2, z: at, w: 0.08, h: y1 - y0, d: 0.06, c: 0x9aa2ad, deco: true, noEdge: true }
+      : { x: at, y: (y0 + y1) / 2, z: u, w: 0.06, h: y1 - y0, d: 0.08, c: 0x9aa2ad, deco: true, noEdge: true });
+  }
+  return out;
+}
+
+const T = 0.4; // hangar wall
 const HANGARS = [
-  // walls: north (a side door below, the mezzanine's door above), east, south, west (the big door)
-  B(H.x0, 18.8, 0, H.top, H.z1 - 0.4, H.z1),
-  B(18.8, 20.4, 5.6, H.top, H.z1 - 0.4, H.z1),
-  B(20.4, 25.2, 0, H.top, H.z1 - 0.4, H.z1),
-  B(25.2, 26.8, 2.4, H.top, H.z1 - 0.4, H.z1),
-  B(26.8, H.x1, 0, H.top, H.z1 - 0.4, H.z1),
-  B(18.8, 20.4, 0, FH, H.z1 - 0.4, H.z1, { noEdge: true }),
-  B(H.x1 - 0.4, H.x1, 0, H.top, H.z0, H.z1 - 0.4),
-  B(H.x0, H.x1 - 0.4, 0, H.top, H.z0, H.z0 + 0.4),
-  B(H.x0, H.x0 + 0.4, 0, H.top, H.z0 + 0.4, -20),
-  B(H.x0, H.x0 + 0.4, 0, H.top, -14, H.z1 - 0.4),
-  B(H.x0, H.x0 + 0.4, 4.6, H.top, -20, -14),
-  B(H.x0, H.x1, H.top, H.top + 0.4, H.z0, H.z1), // roof
-  // the mezzanine: along the north wall and down the east wall, its stair
-  // up the south wall
-  B(H.x0 + 0.4, H.x1 - 0.4, FH - 0.3, FH, -14.4, H.z1 - 0.4),
-  B(26.6, H.x1 - 0.4, FH - 0.3, FH, H.z0 + 0.4, -14.4),
-  ...rail(H.x0 + 0.4, -14.5, 26.6, -14.5, FH),
-  ...rail(26.7, -21.0, 26.7, -14.4, FH),
-  ...flight({ x: 21.0, z: -21.8, dir: '+x', y0: 0, rise: FH, rails: 'right' }),
-  // a small aircraft parked inside: cover
-  prop('aircraft', 21.0, -19.0, Math.PI, 0, { deco: true }),
-  B(18.4, 23.6, 0.3, 1.6, -19.6, -18.4, { hidden: true }), // what stops you: its fuselage
-  prop('skycrate', 17.4, -22.0, 0),
-  prop('skycrate', 27.2, -12.6, 0),
+  // north wall: a side door below, the mezzanine's door above (onto the annex)
+  B(H.x0, 18.8, 0, H.top, H.z1 - T, H.z1),
+  B(18.8, 20.4, 5.6, H.top, H.z1 - T, H.z1),
+  B(18.8, 20.4, 0, FH, H.z1 - T, H.z1, { noEdge: true }),
+  B(20.4, 25.2, 0, H.top, H.z1 - T, H.z1),
+  B(25.2, 26.8, 2.4, H.top, H.z1 - T, H.z1),
+  B(26.8, H.x1, 0, H.top, H.z1 - T, H.z1),
+  B(H.x1 - T, H.x1, 0, H.top, H.z0, H.z1 - T), // east
+  B(H.x0, H.x1 - T, 0, H.top, H.z0, H.z0 + T), // south
+  // west, with the big door
+  B(H.x0, H.x0 + T, 0, H.top, H.z0 + T, DOOR.z0),
+  B(H.x0, H.x0 + T, 0, H.top, DOOR.z1, H.z1 - T),
+  B(H.x0, H.x0 + T, DOOR.h, H.top, DOOR.z0, DOOR.z1),
+  B(H.x0 - 0.3, H.x1 + 0.3, H.top, H.top + 0.5, H.z0 - 0.3, H.z1 + 0.3), // roof, its eave proud of the walls
+  // the door's frame: a heavy jamb each side and a lintel, lit
+  B(H.x0 - 0.5, H.x0, 0, DOOR.h + 0.6, DOOR.z0 - 0.6, DOOR.z0, { e: 0x7fd8ff }),
+  B(H.x0 - 0.5, H.x0, 0, DOOR.h + 0.6, DOOR.z1, DOOR.z1 + 0.6, { e: 0x7fd8ff }),
+  B(H.x0 - 0.5, H.x0, DOOR.h, DOOR.h + 0.6, DOOR.z0, DOOR.z1, { e: 0x7fd8ff }),
+  B(H.x0 - 0.8, H.x0 - 0.2, 0.0, 0.12, DOOR.z0 - 0.6, DOOR.z1 + 0.6, { deco: true, e: 0x7fd8ff }), // the threshold strip
+  // a band of glowing stripes over the door (the team's mark)
+  ...[-1.2, 0, 1.2].map((dz) => B(H.x0 - 0.06, H.x0, DOOR.h + 1.0, H.top - 0.6, (DOOR.z0 + DOOR.z1) / 2 + dz - 0.18, (DOOR.z0 + DOOR.z1) / 2 + dz + 0.18, { deco: true, c: 0x6ec3ff })),
+  // panel seams round the outside
+  ...seams('z', H.x0 - 0.03, H.z0, DOOR.z0 - 0.6, 0.3, H.top - 0.2),
+  ...seams('z', H.x0 - 0.03, DOOR.z1 + 0.6, H.z1, 0.3, H.top - 0.2),
+  ...seams('z', H.x1 + 0.03, H.z0, H.z1, 0.3, H.top - 0.2),
+  ...seams('x', H.z0 - 0.03, H.x0, H.x1, 0.3, H.top - 0.2),
+  ...seams('x', H.z1 + 0.03, 20.4, 25.2, FH + 0.2, H.top - 0.2),
+  // the mezzanine: along the north wall and down the east wall, its stair up the south wall
+  B(H.x0 + T, H.x1 - T, FH - 0.3, FH, -13.4, H.z1 - T),
+  B(26.4, H.x1 - T, FH - 0.3, FH, H.z0 + T, -13.4),
+  ...rail(H.x0 + T, -13.5, 26.4, -13.5, FH),
+  ...rail(26.5, -22.6, 26.5, -13.4, FH),
+  ...flight({ x: 20.8, z: -23.4, dir: '+x', y0: 0, rise: FH, rails: 'right' }),
+  // gantry lights under the roof (drawn only)
+  ...[17.5, 21.3, 25.1].map((x) => B(x - 0.15, x + 0.15, H.top - 0.5, H.top - 0.3, H.z0 + 1, H.z1 - 1, { deco: true, e: 0x7fd8ff })),
+  // the aircraft parked inside: cover (its fuselage stops you; the rest is drawn only)
+  prop('aircraft', 20.5, -19.6, Math.PI, 0, { deco: true }),
+  B(17.9, 23.1, 0.3, 1.6, -20.2, -19.0, { hidden: true }),
+  prop('skycrate', 15.2, -23.4, 0),
+  prop('skycrate', 15.2, -11.4, 0),
+  prop('skystack', 27.3, -11.6, Math.PI / 2),
   // on the roof
-  prop('dish', 25.5, -14.0, -Math.PI / 4, H.top + 0.4, { deco: true }),
-  prop('vent', 20.0, -20.0, 0, H.top + 0.4, { deco: true }),
-  prop('antenna', 27.2, -21.8, 0, H.top + 0.4, { deco: true }),
-  prop('vent', 22.5, -12.5, Math.PI / 2, H.top + 0.4, { deco: true }),
+  prop('dish', 25.5, -13.5, -Math.PI / 4, H.top + 0.5, { deco: true }),
+  prop('vent', 18.5, -21.0, 0, H.top + 0.5, { deco: true }),
+  prop('antenna', 27.4, -23.4, 0, H.top + 0.5, { deco: true }),
+  prop('vent', 21.5, -12.0, Math.PI / 2, H.top + 0.5, { deco: true }),
   // the blast wall outside the big door: the tower can't see into the spawn
-  ...parapet({ x0: 13.6, z0: -19.5, x1: 13.6, z1: -14.5, h: 1.5, t: 0.5 }),
+  ...parapet({ x0: 11.2, z0: -20.0, x1: 11.2, z1: -14.0, h: 1.5, t: 0.5 }),
 ];
 
 // ---------------------------------------------------- the deck, its edges --
@@ -201,6 +232,36 @@ const EDGES = [
   ...rail(12.5, HOLE.z1 + 0.1, HOLE.x1, HOLE.z1 + 0.1),
   ...warnPosts([[10.35, HOLE.z1 + 0.15], [12.65, HOLE.z1 + 0.15]]),
 ];
+
+// the deck's paving: tile joints every 4 m (drawn only, cut round the holes)
+// and a glowing rim along its outer face, as in the art
+const CUTS = [HOLE, NOTCH, { x0: -HOLE.x1, x1: -HOLE.x0, z0: -HOLE.z1, z1: -HOLE.z0 }, { x0: -NOTCH.x1, x1: -NOTCH.x0, z0: -NOTCH.z1, z1: -NOTCH.z0 }];
+function spans(a0, a1, cuts) { // [a0, a1] minus the given intervals
+  const out = [];
+  let a = a0;
+  for (const [c0, c1] of cuts.sort((p, q) => p[0] - q[0])) {
+    if (c0 > a) out.push([a, Math.min(c0, a1)]);
+    a = Math.max(a, c1);
+  }
+  if (a < a1) out.push([a, a1]);
+  return out.filter(([p, q]) => q - p > 0.2);
+}
+const JOINT = 0x9ea6b1;
+const TILES = [];
+for (let z = -24; z <= 24; z += 4) {
+  for (const [x0, x1] of spans(-HX, HX, CUTS.filter((c) => z > c.z0 && z < c.z1).map((c) => [c.x0, c.x1]))) {
+    TILES.push({ x: (x0 + x1) / 2, y: 0.005, z, w: x1 - x0, h: 0.012, d: 0.06, c: JOINT, deco: true, noEdge: true });
+  }
+}
+for (let x = -28; x <= 28; x += 4) {
+  for (const [z0, z1] of spans(-HZ, HZ, CUTS.filter((c) => x > c.x0 && x < c.x1).map((c) => [c.z0, c.z1]))) {
+    TILES.push({ x, y: 0.005, z: (z0 + z1) / 2, w: 0.06, h: 0.012, d: z1 - z0, c: JOINT, deco: true, noEdge: true });
+  }
+}
+// the rim: a lit band round the deck's outer faces (the (+x) half: east, north, the notch; its twin the rest)
+const rimX = (x0, x1, z) => ({ x: (x0 + x1) / 2, y: -0.25, z, w: x1 - x0, h: 0.12, d: 0.05, c: 0x8fd6ff, e: 0x7fd8ff, deco: true });
+const rimZ = (z0, z1, x) => ({ x, y: -0.25, z: (z0 + z1) / 2, w: 0.05, h: 0.12, d: z1 - z0, c: 0x8fd6ff, e: 0x7fd8ff, deco: true });
+const RIM = [rimZ(-HZ, NOTCH.z0, HX + 0.03), rimX(-HX, NOTCH.x0, HZ + 0.03), rimX(NOTCH.x0, HX, NOTCH.z0 - 0.03), rimZ(NOTCH.z0, HZ, NOTCH.x0 - 0.03)];
 
 // cover on the open deck
 const COVER = [
@@ -235,7 +296,7 @@ const UNDER = [
   B(20, 28, -3.0, -1.2, 2, 14, { deco: true }),
 ];
 
-const HALF = [...TOWER, ...SKYBRIDGE, ...ANNEXES, ...HANGARS, ...EDGES, ...COVER, ...GADGETS, ...UNDER];
+const HALF = [...TOWER, ...SKYBRIDGE, ...ANNEXES, ...HANGARS, ...EDGES, ...COVER, ...GADGETS, ...UNDER, ...RIM];
 
 const CENTRE = [
   B(-3.5, 3.5, 6.0, 2 * FH, -3.5, 3.5, { sym: true }), // the lookout floor
@@ -294,10 +355,10 @@ export const SKYBASE = {
       { x0: -LIFT.x1, x1: -LIFT.x0, z0: -LIFT.z1, z1: -LIFT.z0, y0: 0, y1: FH },
     ],
     far: FAR,
-    boxes: [...SHELL, ...DECK, ...CENTRE, ...HALF, ...HALF.map(mirror)],
+    boxes: [...SHELL, ...DECK, ...TILES, ...CENTRE, ...HALF, ...HALF.map(mirror)],
     spawns: [
-      { x: 22.4, y: 0, z: -15.6, yaw: Math.PI / 2 },
-      { x: -22.4, y: 0, z: 15.6, yaw: -Math.PI / 2 },
+      { x: 21.3, y: 0, z: -15.6, yaw: Math.PI / 2 },
+      { x: -21.3, y: 0, z: 15.6, yaw: -Math.PI / 2 },
     ],
   },
 };
