@@ -136,7 +136,7 @@ class BcGuest extends Link {
 /* ---------------------------------------------------------------- PeerJS -- */
 
 async function makePeer(id) {
-  const [{ Peer }, servers] = await Promise.all([import('peerjs'), iceServers(buildIceConfig())]);
+  const [{ Peer }, servers] = await Promise.all([import('peerjs').catch(staleBuild), iceServers(buildIceConfig())]);
   return new Peer(id, servers ? { debug: 0, config: { iceServers: servers } } : { debug: 0 });
 }
 
@@ -272,4 +272,10 @@ export async function openPartyGuest(kind, code, { timeout = 15000, signal, gen 
       });
     });
   });
+}
+
+/** The peerjs chunk is gone (the page predates a deploy): reload once for the new build, else fail as before. */
+function staleBuild(err) {
+  globalThis.__reloadForNewBuild?.();
+  throw err;
 }

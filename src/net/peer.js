@@ -44,7 +44,7 @@ class PeerTransport {
   }
 
   static async _peer(id) {
-    const [{ Peer }, servers] = await Promise.all([import('peerjs'), iceServers(buildIceConfig())]);
+    const [{ Peer }, servers] = await Promise.all([import('peerjs').catch(staleBuild), iceServers(buildIceConfig())]);
     // null = PeerJS's own STUN + TURN defaults (see ice.js)
     return new Peer(id, servers ? { debug: 0, config: { iceServers: servers } } : { debug: 0 });
   }
@@ -134,3 +134,9 @@ class PeerTransport {
 }
 
 export { PeerTransport };
+
+/** The peerjs chunk is gone (the page predates a deploy): reload once for the new build, else fail as before. */
+function staleBuild(err) {
+  globalThis.__reloadForNewBuild?.();
+  throw err;
+}

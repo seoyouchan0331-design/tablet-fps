@@ -32,6 +32,31 @@ import { installShotApi } from './dev/shots.js';
 import { prewarm } from './core/prewarm.js';
 
 const params = new URLSearchParams(location.search);
+
+// A page left open (or kept by an in-app browser) across a deploy asks for
+// code chunks that no longer exist (their names change every build). When a
+// lazily loaded chunk fails to load, reload once to pick up the new build.
+const RELOAD_KEY = 'tfps-chunk-reload';
+function reloadForNewBuild() {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+    if (Date.now() - last < 30000) return false; // already tried: don't loop
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    /* no storage: reload anyway */
+  }
+  const u = new URL(location.href);
+  u.searchParams.set('v', String(Date.now() % 1e8)); // past any cached copy of the page
+  location.replace(u.toString());
+  return true;
+}
+addEventListener('vite:preloadError', (e) => {
+  if (reloadForNewBuild()) e.preventDefault?.();
+});
+addEventListener('unhandledrejection', (e) => {
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(String(e.reason?.message ?? e.reason))) reloadForNewBuild();
+});
+globalThis.__reloadForNewBuild = reloadForNewBuild;
 const capture = params.get('capture') === '1';
 // Deterministic shutter for the pixel gate: the engine does not schedule its own
 // frames, the driver advances exactly N of them through window.__PUMP__. Opt-in,

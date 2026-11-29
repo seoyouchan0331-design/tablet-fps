@@ -181,7 +181,10 @@ export class MatchSystem {
       await t.connect();
       return t;
     }
-    const { PeerTransport } = await import('../net/peer.js');
+    const { PeerTransport } = await import('../net/peer.js').catch((err) => {
+      globalThis.__reloadForNewBuild?.(); // a page from before a deploy: get the new build
+      throw err;
+    });
     this._abort = new AbortController();
     const opts = { signal: this._abort.signal };
     return role === 'host' ? PeerTransport.host(code, opts) : PeerTransport.join(code, opts);
