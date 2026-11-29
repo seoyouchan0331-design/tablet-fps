@@ -52,8 +52,10 @@ Rules that keep maps right — each one came from a bug:
   the slab's underside leaves a slot you can see and shoot through.
 - **Doors never open onto stairs.** `building()` already picks the stair wall
   that keeps doors clear; keep that when adding doors.
-- **Stair rails** (`stairRails`) leave the bottom 30 % of a run open, or players
-  can't step on and off sideways.
+- **Stair rails are automatic** (`autoRails` in shapes.js, run on every map in
+  layout.js): a side gets a rail only where it drops > 0.9 m with nothing beside
+  it; the stone `stairs` model's drawn wall is made solid instead. Don't add rails
+  by hand (a flight's `rails` option is ignored); change the geometry instead.
 - **No sunk pieces.** A prop's box inside a wall, a wall poking through a roof
   (coplanar tops z-fight). End a wall at the roof's underside.
 - **Thick boxes trap players.** Physics reads a capsule wholly inside a thick
