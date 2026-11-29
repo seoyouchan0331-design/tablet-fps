@@ -35,6 +35,7 @@ import { grenadeDamage } from '../weapons/grenades.js';
 import { cleanChat } from '../ui/chat.js';
 import { PACK } from '../world/healthpacks.js';
 import { cleanName } from '../ui/party.js';
+import { PowerHost } from '../weapons/orbital-host.js';
 
 const STATE_HZ = 30;
 /** Both sides ping every second; silence this long means the other device is gone. */
@@ -303,6 +304,8 @@ export class MatchSystem {
       ui.state.mode = 'DUEL';
       ui.state.scoreUs = ui.state.scoreThem = 0;
     }
+    this._pw = null;
+    this.ctx.peek('orbital')?.setState({}, this.role);
     if (this.role === 'host') {
       this.mode = new RoundsMode({ winTarget: this.settings.winTarget, roundTime: MAPS[this.settings.map]?.roundTime ?? 30 });
       this._broadcastRound(this.mode.start());
@@ -535,6 +538,71 @@ export class MatchSystem {
     }
   }
 
+  // ------------------------------------------------- the orbital laser --
+  /** Host: the power weapon (weapons/orbital-host.js) on a map that has one. */
+  _hostPower() {
+    const L = MAPS[this.settings.map]?.layout;
+    if (!L?.power || !this.live || this.mode?.state !== 'live') return;
+    this._pw ??= new PowerHost({
+      layout: L,
+      players: () => [{ id: 'host' }, { id: 'guest' }],
+      alive: (id) => !!this.alive[id],
+      where: (id) => {
+        const q = id === this.role ? this.ctx.peek('player')?.position : this.ctx.peek('opponent')?.avatar?.position;
+        return q ? { x: q.x, y: q.y, z: q.z } : null;
+      },
+      canHit: (a, v) => a !== v,
+      damage: (a, v, amount, pos) => this._hostHurt(v, amount, pos, 'laser'),
+      send: (st) => {
+        this._send(MSG.POWER, st);
+        this._applyPower(st);
+      },
+    });
+    this._pw.tick();
+  }
+
+  /** Host: damage from no bullet (a blast, a beam): HP, both sides told, maybe the round. */
+  _hostHurt(victim, amount, from, weapon) {
+    if (!this.alive[victim]) return;
+    const r = applyDamage(this.hp[victim], amount, 'body');
+    this.hp[victim] = r.hp;
+    const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from, weapon };
+    this._send(MSG.HP, body);
+    this._applyHp(body);
+    if (r.killed) {
+      this.alive[victim] = false;
+      this._broadcastRound(this.mode.kill(victim));
+    }
+  }
+
+  /** Both: what the host says about the laser (drawn by the orbital system). */
+  _applyPower(m) {
+    const orb = this.ctx.peek('orbital');
+    const was = orb?.state.holder;
+    orb?.setState(m, this.role);
+    const banner = this.ctx.peek('ui')?.banner;
+    if (m.say === 'soon') banner?.show('Orbital laser', 'in 10 s · tower top');
+    else if (m.say === 'ready') banner?.show('Orbital laser', 'on the tower top');
+    else if (m.say === 'taken' && m.holder !== was) banner?.show(m.holder === this.role ? 'You have the orbital laser' : 'They have the laser', m.holder === this.role ? 'Press LASER' : '');
+  }
+
+  /** My FIRE (in the sky view), at the target ring. */
+  orbitalFire(at) {
+    const b = at.map((v) => Math.round(v * 100) / 100);
+    if (this.role === 'host') this._pw?.fire(this.role, b);
+    else this._send(MSG.LASER, { b });
+  }
+
+  /** My beam's foot, ~10 times a second. */
+  orbitalAim(at) {
+    const now = performance.now() / 1000;
+    if (now - (this._aimSent ?? 0) < 0.1) return;
+    this._aimSent = now;
+    const b = at.map((v) => Math.round(v * 100) / 100);
+    if (this.role === 'host') this._pw?.aim(this.role, b);
+    else this._send(MSG.LASERAIM, { b });
+  }
+
   /** Host: a hurt player on a ready health pack gets +50 (both sides hear of it). */
   _hostPickups() {
     const pk = this.ctx.peek('pickups');
@@ -601,8 +669,8 @@ export class MatchSystem {
       if (m.killed) this._onKilled(m);
       this._from.fromArray(m.from ?? [0, 0, 0]);
       ev.emit('damage:dealt', { target: this.ctx.peek('player'), amount: m.amount, headshot: m.headshot, killed: m.killed, from: this._from, confirmed: true });
-    } else if (!m.killed && m.weapon === 'grenade') {
-      // my grenade hurt the opponent: a hit marker (bullets get theirs on the shot)
+    } else if (!m.killed && (m.weapon === 'grenade' || m.weapon === 'laser')) {
+      // my grenade or laser hurt the opponent: a hit marker (bullets get theirs on the shot)
       const opp = this.ctx.peek('opponent');
       ev.emit('damage:dealt', { target: opp.target, amount: m.amount, headshot: false, killed: false, point: opp.avatar.position, confirmed: true });
     } else if (m.killed) {
@@ -697,6 +765,15 @@ export class MatchSystem {
       case MSG.HEAL:
         if (this.role === 'guest') this._applyHeal(m);
         break;
+      case MSG.POWER:
+        if (this.role === 'guest') this._applyPower(m);
+        break;
+      case MSG.LASER:
+        if (this.role === 'host') this._pw?.fire(this.other, m.b);
+        break;
+      case MSG.LASERAIM:
+        if (this.role === 'host') this._pw?.aim(this.other, m.b);
+        break;
       case MSG.NADE:
         if (this.phase === 'match' && this.live && typeof m.gid === 'string') {
           this._nadeOwner.set(m.gid, this.other);
@@ -745,6 +822,7 @@ export class MatchSystem {
       this._broadcastRound(this.mode.tick(rawDt, this.hp));
       this._hostPickups();
       this._hostFalls();
+      this._hostPower();
     }
 
     const ui = ctx.peek('ui');

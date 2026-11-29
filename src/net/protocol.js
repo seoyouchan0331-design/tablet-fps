@@ -21,6 +21,9 @@ export const MSG = Object.freeze({
   NADE: 'nade',
   CHAT: 'chat',
   HEAL: 'heal',
+  POWER: 'pw', // host -> guest: the orbital laser's state
+  LASER: 'lz', // guest -> host: FIRE at the target ring
+  LASERAIM: 'lp', // guest -> host: my beam's foot
 });
 
 const TYPES = new Set(Object.values(MSG));

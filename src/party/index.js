@@ -28,7 +28,7 @@ import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { packState, unpackState } from './wire.js';
 import { grenadeDamage } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
-import { BEAM } from '../weapons/orbital.js';
+import { PowerHost } from '../weapons/orbital-host.js';
 import { insideXZ } from '../arena/shapes.js';
 import { MAPS } from '../arena/layout.js';
 import { PartyUI, playerName, names, levels, cleanName } from '../ui/party.js';
@@ -1176,8 +1176,8 @@ export class PartySystem {
       // the host's HP is the truth: a kill always empties the local bar
       const amount = m.killed ? Math.max(Number(m.amount) || 0, player?.health?.value ?? 0) : m.amount;
       ev.emit('damage:dealt', { target: player, amount, headshot: m.headshot, killed: m.killed, from: this._from, confirmed: true });
-    } else if (!m.killed && m.attacker === this.me && m.weapon === 'grenade') {
-      // my grenade hurt someone: a hit marker (bullets get theirs on the shot)
+    } else if (!m.killed && m.attacker === this.me && (m.weapon === 'grenade' || m.weapon === 'laser')) {
+      // my grenade or laser hurt someone: a hit marker (bullets get theirs on the shot)
       const r = this.ctx.peek('opponent')?.get(m.victim);
       if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: false, killed: false, point: r.avatar.position, confirmed: true });
     } else if (m.killed && m.attacker === this.me) {
@@ -1283,92 +1283,33 @@ export class PartySystem {
   }
 
   // ------------------------------------------------- the orbital laser --
-  /** Host: the power weapon's life (weapons/orbital.js): spawn, pickup, drop, beam and its damage. */
+  /** Host: the power weapon (weapons/orbital-host.js), made on the first tick of a match on a map that has one. */
   _hostPower() {
+    if (this.phase !== 'match' || !this.live) return;
     const L = MAPS[this.settings.map]?.layout;
-    const spot = L?.power;
-    if (!spot || this.phase !== 'match' || !this.live) return;
-    const now = performance.now() / 1000;
-    const P = (this._pw ??= { at: null, holder: null, beam: null, until: 0, next: now + BEAM.first, drop: 0, warned: false, tick: 0, sent: 0 });
-    let say = null, changed = false;
-    if (!P.at && P.holder == null && !P.beam) {
-      if (!P.warned && now >= P.next - BEAM.warn) { P.warned = true; say = 'soon'; }
-      if (now >= P.next) { P.at = [spot.x, spot.y, spot.z]; P.drop = 0; say = 'ready'; changed = true; }
-    }
-    if (P.at) {
-      if (P.drop && now > P.drop) {
-        Object.assign(P, { at: null, drop: 0, next: now + BEAM.first, warned: false });
-        changed = true;
-      } else {
-        for (const p of this.players.values()) {
-          if (p.bot || this.alive[p.id] === false) continue;
-          const q = this._where(p.id);
-          if (!q || Math.hypot(q.x - P.at[0], q.z - P.at[2]) > 1.3 || Math.abs(q.y - P.at[1]) > 1.5) continue;
-          Object.assign(P, { holder: p.id, at: null, drop: 0 });
-          say = 'taken';
-          changed = true;
-          break;
-        }
-      }
-    }
-    if (P.holder != null && this.alive[P.holder] === false) {
-      if (P.beam) Object.assign(P, { beam: null, next: now + BEAM.every, warned: false });
-      else {
-        // dropped where they fell (unless that was into the void)
-        const q = this._where(P.holder);
-        const ok = q && (L.killY == null || q.y > L.killY + 2);
-        Object.assign(P, ok ? { at: [q.x, q.y, q.z], drop: now + BEAM.drop } : { at: null, next: now + BEAM.first, warned: false });
-      }
-      P.holder = null;
-      changed = true;
-    }
-    if (P.beam) {
-      if (now >= P.until) {
-        Object.assign(P, { beam: null, holder: null, next: now + BEAM.every, warned: false });
-        changed = true;
-      } else {
-        if (now >= P.tick) {
-          P.tick = now + BEAM.tick;
-          const [bx, by, bz] = P.beam;
-          for (const p of this.players.values()) {
-            if (p.id === P.holder || this.alive[p.id] === false || !this.rules?.canHit(P.holder, p.id)) continue;
-            const q = this._where(p.id);
-            if (!q || Math.hypot(q.x - bx, q.z - bz) > BEAM.radius || q.y < by - 1.2 || q.y > by + 2.5) continue;
-            this._hostDamage(P.holder, p.id, BEAM.damage, 'body', [bx, by, bz], 'laser');
-          }
-        }
-        if (now - P.sent > 0.1) changed = true; // the foot moves: everyone draws it
-      }
-    }
-    if (changed || say) {
-      P.sent = now;
-      const m = { type: 'p.pw', at: P.at, holder: P.holder, beam: P.beam, say };
-      this.link?.broadcast(m);
-      this._applyPower(m);
-    }
+    if (!L?.power) return;
+    this._pw ??= new PowerHost({
+      layout: L,
+      players: () => this.players.values(),
+      alive: (id) => this.alive[id] !== false,
+      where: (id) => this._where(id),
+      canHit: (a, v) => !!this.rules?.canHit(a, v),
+      damage: (a, v, amount, pos) => this._hostDamage(a, v, amount, 'body', pos, 'laser'),
+      send: (st) => {
+        const m = { type: 'p.pw', ...st };
+        this.link?.broadcast(m);
+        this._applyPower(m);
+      },
+    });
+    this._pw.tick();
   }
 
-  /** Host: the holder pressed FIRE in the sky view, at `b` (the target ring). */
   _powerFire(id, b) {
-    const P = this._pw;
-    if (!P || P.holder !== id || P.beam || this.alive[id] === false) return;
-    const L = MAPS[this.settings.map]?.layout;
-    const ok = Array.isArray(b) && b.length === 3 && b.every(Number.isFinite) && L &&
-      Math.abs(b[0]) < L.size / 2 && Math.abs(b[2]) < (L.depth ?? L.size) / 2 && b[1] > -20 && b[1] < 40;
-    const q = ok ? { x: b[0], y: b[1], z: b[2] } : this._where(id);
-    if (!q) return;
-    const now = performance.now() / 1000;
-    Object.assign(P, { beam: [q.x, q.y, q.z], until: now + BEAM.time, tick: now + 0.4, sent: 0 });
+    this._pw?.fire(id, b);
   }
 
-  /** Host: the holder's beam foot moved (no faster than the beam can). */
   _powerAim(id, b) {
-    const P = this._pw;
-    if (!P?.beam || P.holder !== id || !Array.isArray(b) || !b.every(Number.isFinite)) return;
-    const d = Math.hypot(b[0] - P.beam[0], b[2] - P.beam[2]);
-    const max = BEAM.speed * 0.5 + 1.5;
-    const k = d > max ? max / d : 1;
-    P.beam = [P.beam[0] + (b[0] - P.beam[0]) * k, b[1], P.beam[2] + (b[2] - P.beam[2]) * k];
+    this._pw?.aim(id, b);
   }
 
   /** Everyone: what the host says about the laser (drawn by the orbital system). */

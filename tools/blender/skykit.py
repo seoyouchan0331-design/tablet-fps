@@ -222,26 +222,92 @@ box(0.12, 0.12, 0.12, 0, -0.6, 2.35, bevel=0.02)
 export('dish')
 
 # --------------------------------------------------------------- aircraft --
-# a small VTOL, 5.4 m long along x (nose +x), 4.8 m wingspan
+# a sleek fighter after the hangar art: 7 m long along x (nose +x), 5.6 m
+# span. A lofted fuselage (octagonal sections), a low canopy, swept wings,
+# twin canted tails, side intakes, two engines with lit nozzles, gear.
+
+
+def loft(sections, name='part'):
+    """A closed tube through cross sections [(x, half_width, half_height, z_centre)], each an
+    eight-sided chamfered ring; the ends are capped (a point section closes itself)."""
+    bm = bmesh.new()
+    rings = []
+    for (x, w, h, zc) in sections:
+        pts = [(w, 0.55 * h), (0.6 * w, h), (-0.6 * w, h), (-w, 0.55 * h),
+               (-w, -0.5 * h), (-0.55 * w, -h), (0.55 * w, -h), (w, -0.5 * h)]
+        rings.append([bm.verts.new((x, y, zc + z)) for (y, z) in pts])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(8):
+            bm.faces.new((a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def plate(outline, z, t, name='part'):
+    """A flat plate t thick through a 2D outline [(x, y)] at height z."""
+    bm = bmesh.new()
+    lo = [bm.verts.new((x, y, z - t / 2)) for (x, y) in outline]
+    hi = [bm.verts.new((x, y, z + t / 2)) for (x, y) in outline]
+    n = len(outline)
+    bm.faces.new(lo[::-1])
+    bm.faces.new(hi)
+    for k in range(n):
+        bm.faces.new((lo[k], lo[(k + 1) % n], hi[(k + 1) % n], hi[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
 reset()
-box(3.2, 1.2, 0.9, x=0.2, z=1.0, bevel=0.18)  # fuselage
-nose = cyl(0.55, 1.3, x=2.4, z=1.0, verts=8, r2=0.12, rot=(0, math.pi / 2, 0))
-box(1.4, 0.95, 0.45, x=0.9, z=1.55, bevel=0.15)  # canopy
-box(1.2, 0.9, 0.5, x=-1.8, z=1.05, bevel=0.12)  # tail boom
+Z = 1.15  # fuselage centre height
+loft([(3.5, 0.02, 0.02, Z - 0.05), (2.9, 0.22, 0.17, Z - 0.03), (2.0, 0.46, 0.32, Z), (0.9, 0.66, 0.42, Z + 0.02),
+      (-0.6, 0.78, 0.46, Z + 0.02), (-2.2, 0.72, 0.42, Z), (-3.0, 0.6, 0.36, Z)])
+# canopy: a low bubble on the spine, and its frame
+loft([(2.25, 0.02, 0.02, Z + 0.3), (1.8, 0.24, 0.16, Z + 0.4), (1.0, 0.34, 0.24, Z + 0.47), (0.1, 0.3, 0.2, Z + 0.45), (-0.6, 0.12, 0.08, Z + 0.42)])
+# a dorsal spine behind the canopy
+box(2.2, 0.36, 0.18, x=-1.6, z=Z + 0.44, bevel=0.06)
+# side intakes
 for sy in (-1, 1):
-    wing = box(1.4, 2.0, 0.12, x=0.0, y=sy * 1.5, z=1.15, bevel=0.03)
-    pod = cyl(0.36, 1.2, x=0.2, y=sy * 2.45, z=1.15, verts=12, rot=(0, math.pi / 2, 0))
-    neon(N, 0.5, 0.5, x=0.82, y=sy * 2.45, z=1.15)  # engine glow ring (square)
-    fin = box(0.6, 0.08, 0.7, x=-2.2, y=sy * 0.4, z=1.6, bevel=0.02)
-    fin.rotation_euler = (sy * 0.35, 0, 0)
-    _apply(fin)
-    neon(0.5, N, N, x=-2.2, y=sy * 0.55, z=1.95)
-    # skids
-    box(2.6, 0.08, 0.08, x=0.2, y=sy * 0.55, z=0.12)
-    for x in (-0.8, 1.0):
-        box(0.08, 0.08, 0.5, x=x, y=sy * 0.55, z=0.4)
-neon(1.0, N, N, x=0.9, y=-0.49, z=1.4)
-neon(1.0, N, N, x=0.9, y=0.49, z=1.4)
+    loft([(1.0, 0.02, 0.24, Z - 0.05), (0.6, 0.22, 0.3, Z - 0.05), (-1.4, 0.24, 0.32, Z - 0.05)], name='part').location = (0, sy * 0.86, 0)
+# swept wings, root along the fuselage, a little dihedral down
+for sy in (-1, 1):
+    plate([(0.9, sy * 0.6), (-1.7, sy * 0.6), (-2.0, sy * 2.8), (-1.25, sy * 2.8)], Z - 0.12, 0.12)
+    # tailplanes
+    plate([(-2.1, sy * 0.5), (-3.05, sy * 0.5), (-3.25, sy * 1.55), (-2.8, sy * 1.55)], Z - 0.05, 0.08)
+    # twin tails, canted out
+    fin = plate([(-1.9, 0.0), (-3.0, 0.0), (-3.25, 1.2), (-2.75, 1.2)], 0.0, 0.08)
+    fin.rotation_euler = (math.pi / 2 - sy * 0.35, 0, 0)
+    fin.location = (0, sy * 0.45, Z + 0.3)
+    # engines and their lit nozzles
+    cyl(0.3, 0.8, x=-3.1, y=sy * 0.36, z=Z, verts=12, rot=(0, math.pi / 2, 0))
+    cyl(0.27, 0.06, x=-3.52, y=sy * 0.36, z=Z, verts=12, rot=(0, math.pi / 2, 0), name='neon')
+    # leading-edge light, a stripe down the flank
+    # along the wing's leading edge, (0.9, 0.6) to (-1.25, 2.8)
+    le = neon(math.hypot(2.15, 2.2), 0.05, 0.05, x=-0.175, y=sy * 1.7, z=Z - 0.12)
+    le.rotation_euler = (0, 0, math.atan2(sy * 2.2, -2.15))
+    neon(2.6, N, N, x=0.4, y=sy * 0.79, z=Z + 0.16)
+    # main gear
+    box(0.08, 0.08, 0.75, x=-0.9, y=sy * 1.0, z=0.55)
+    cyl(0.2, 0.16, x=-0.9, y=sy * 1.0, z=0.2, verts=12, rot=(math.pi / 2, 0, 0))
+# nose gear
+box(0.07, 0.07, 0.75, x=2.1, z=0.55)
+cyl(0.16, 0.12, x=2.1, z=0.17, verts=12, rot=(math.pi / 2, 0, 0))
+neon(0.9, N, N, x=1.1, y=0, z=Z + 0.72)  # canopy spine light
+bpy.ops.object.select_all(action='SELECT')
+for o in bpy.context.selected_objects:
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 export('aircraft')
 
 # ----------------------------------------------------- floating island --

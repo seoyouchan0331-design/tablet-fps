@@ -206,7 +206,7 @@ const HANGARS = [
   ...[17.5, 21.3, 25.1].map((x) => B(x - 0.15, x + 0.15, H.top - 0.5, H.top - 0.3, H.z0 + 1, H.z1 - 1, { deco: true, e: 0x7fd8ff })),
   // the aircraft parked inside: cover (its fuselage stops you; the rest is drawn only)
   prop('aircraft', 20.5, -19.6, Math.PI, 0, { deco: true }),
-  B(17.9, 23.1, 0.3, 1.6, -20.2, -19.0, { hidden: true }),
+  B(17.3, 23.8, 0.3, 1.7, -20.7, -18.5, { hidden: true }),
   prop('skycrate', 15.2, -23.4, 0),
   prop('skycrate', 15.2, -11.4, 0),
   prop('skystack', 27.3, -11.6, Math.PI / 2),

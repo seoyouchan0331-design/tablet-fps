@@ -113,6 +113,17 @@ const gad = await p.evaluate(async () => {
   mv.teleport(30.3, 0.05, 3);
   await wait(2500); await settle();
   out.fall = { x: +mv.position.x.toFixed(2), y: +mv.position.y.toFixed(2), rescues: e.peek('unstuck').rescues };
+  // practice: the orbital laser burns the dummy
+  const O = e.peek('orbital'); const pr = e.peek('practice');
+  O.state.at = null; O.state.holder = 'me'; O.me = 'me';
+  const hp0 = pr.dummy.hp;
+  O.press(); await wait(300);
+  const a = pr.avatar.position; O.reticle.set(a.x, a.y, a.z);
+  O.press();
+  const t3 = performance.now();
+  while (performance.now() - t3 < 4000 && pr.dummy.hp >= hp0 && pr.avatar.alive) { const q = pr.avatar.position; O.reticle.set(q.x, q.y, q.z); await wait(100); }
+  out.dummy = [hp0, pr.dummy.hp, pr.avatar.alive, O.mode];
+  await wait(6500);
   return out;
 });
 console.log('skybase gadgets:', JSON.stringify(gad));
@@ -120,5 +131,6 @@ const near = (a, b, d) => Math.abs(a - b) < d;
 if (!(gad.pad.launches >= 1 && near(gad.pad.y, 3.2, 0.25) && near(gad.pad.z, -4.5, 1.6))) { fail++; console.log('FAIL jump pad did not land on the bridge'); }
 if (!(gad.liftTop > 3.0 && near(gad.lift.y, 3.2, 0.25) && gad.lift.z < -2.6)) { fail++; console.log('FAIL the lift did not carry me onto the annex'); }
 if (!(gad.fall.y > -0.5 && Math.abs(gad.fall.x) < 29)) { fail++; console.log('FAIL falling off the edge alone did not bring me back'); }
+if (!(gad.dummy[1] < gad.dummy[0] || gad.dummy[2] === false)) { fail++; console.log('FAIL the orbital laser did not burn the practice dummy'); }
 await b.close();
 process.exit(fail ? 1 : 0);

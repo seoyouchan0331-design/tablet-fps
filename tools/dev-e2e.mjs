@@ -134,7 +134,7 @@ const sky = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const O = e.peek('orbital'); const mv = e.peek('player').movement;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = {};
-  P._pw = null; P._hostPower(); P._pw.next = 0; // the laser now
+  P._pw = null; P._hostPower(); P._pw.s.next = 0; // the laser now
   mv.teleport(0, 6.45, 0);
   const t0 = performance.now();
   while (performance.now() - t0 < 8000 && O.state.holder !== P.me) await wait(100);

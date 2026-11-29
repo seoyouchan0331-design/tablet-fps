@@ -24,6 +24,16 @@
 import * as THREE from 'three';
 
 export const BEAM = { time: 6, speed: 4, radius: 4, tick: 0.25, damage: 10, every: 90, first: 30, drop: 10, warn: 10 };
+/**
+ * Does a beam whose foot is at b burn someone standing at q? Within its
+ * radius, and on the level it struck: the beam stops at the first surface
+ * it meets (a roof shields the room under it), but it scorches a couple of
+ * metres up and down there (stairs, crates, a jump).
+ */
+export function burns(b, q) {
+  return Math.hypot(q.x - b[0], q.z - b[2]) <= BEAM.radius && q.y > b[1] - 2.0 && q.y < b[1] + 3.0;
+}
+
 const SKY = { height: 44, back: 14, pan: 30, stick: 16 }; // the sky view: metres up and behind, pan per radian / per second
 
 const CSS = `
@@ -134,9 +144,12 @@ export class OrbitalSystem {
     return this.mode !== 'none';
   }
 
-  /** Is a party match deciding (not this system)? */
+  /** Who decides: a party match or a duel (their host), or null (alone: this system). */
   _party() {
-    return this.ctx.peek('party')?.phase === 'match' ? this.ctx.peek('party') : null;
+    const party = this.ctx.peek('party');
+    if (party?.phase === 'match') return party;
+    const duel = this.ctx.peek('match');
+    return duel?.phase === 'match' ? duel : null;
   }
 
   /** The host's word (party): what to draw and who holds it. */
@@ -217,6 +230,13 @@ export class OrbitalSystem {
       s.at = null;
       s.holder = 'me';
       this.ctx.peek('ui')?.banner?.show?.('Orbital laser', 'Press LASER');
+    }
+    // the practice dummy burns (alone, nobody else decides)
+    const pr = this.ctx.peek('practice');
+    if (s.beam && pr?.active !== false && pr?.avatar?.alive && this._clock >= (loc.tick ?? 0)) {
+      loc.tick = this._clock + BEAM.tick;
+      const q = pr.avatar.position;
+      if (burns(s.beam, q)) this.ctx.events.emit('damage:dealt', { target: pr.dummy, amount: BEAM.damage, headshot: false, point: q, weapon: 'laser' });
     }
     if (s.beam && this._clock >= loc.until) {
       s.beam = null;
