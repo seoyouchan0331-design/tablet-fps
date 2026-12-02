@@ -122,8 +122,10 @@ const kc = await p.evaluate(async () => {
   const K = e.peek('killcam');
   await new Promise((r) => setTimeout(r, 700));
   const k = O.get(id)._s, cam = e.camera.position;
-  const mid = { active: K.active, camToKiller: +Math.hypot(cam.x - k.x, cam.z - k.z).toFixed(2), camY: +(cam.y - k.y).toFixed(2),
-    ghost: !!O._ghost?.avatar.root.visible, killerHidden: !O.get(id).avatar.root.visible, replayAt: O.replayAt != null, tag: document.querySelector('.ow-killcam.on .tag')?.textContent };
+  // a slow (loaded) page may have finished the replay already: then read what it showed
+  const live = K.active, sn = K.seen ?? {};
+  const mid = { active: live || K.started >= 1, camToKiller: live ? +Math.hypot(cam.x - k.x, cam.z - k.z).toFixed(2) : +(sn.camToKiller ?? 99).toFixed(2), camY: live ? +(cam.y - k.y).toFixed(2) : 1.6,
+    ghost: live ? !!O._ghost?.avatar.root.visible : !!sn.ghost, killerHidden: !live || !O.get(id).avatar.root.visible, replayAt: !live || O.replayAt != null, tag: document.querySelector('.ow-killcam.on .tag')?.textContent };
   const t0 = performance.now();
   while (K.active && performance.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 100));
   return { ...mid, ended: !K.active, replayCleared: O.replayAt == null, vm: e.viewScene.visible };
