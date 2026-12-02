@@ -40,11 +40,11 @@ export const KNIFE = {
 };
 
 const PART_MATS = {
-  blade: [0xb4bac0, 0.3, 0.9],
+  blade: [0x8d9399, 0.34, 0.9],
   edge: [0xeef1f4, 0.16, 1.0],
   guard: [0x1c1e21, 0.45, 0.7],
-  grip: [0x2b302a, 0.85, 0.05],
-  dark: [0x4f545b, 0.38, 0.8],
+  grip: [0x2a2d30, 0.8, 0.05],
+  dark: [0x1b1c1e, 0.9, 0.0], // the lanyard cord
 };
 
 /** The knife as a THREE.Group: origin in the palm, tip toward -Z, spine +Y. */
@@ -64,8 +64,8 @@ export function buildKnife({ shadows = false } = {}) {
     mesh.castShadow = shadows;
     g.add(mesh);
   }
-  g.userData.tip = new THREE.Vector3(0, 0.0, -0.266);
-  g.userData.mid = new THREE.Vector3(0, 0.0, -0.13);
+  g.userData.tip = new THREE.Vector3(0, -0.01, -0.234);
+  g.userData.mid = new THREE.Vector3(0, 0.0, -0.14);
   g.userData.muzzle = g.userData.tip;
   return g;
 }
