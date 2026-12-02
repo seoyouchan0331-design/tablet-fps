@@ -147,6 +147,39 @@ const botHit = await p.evaluate(async () => {
 });
 console.log('bot after my grenade:', JSON.stringify(botHit));
 if (botHit.hp >= 100 && botHit.alive !== false) fail("the host's own grenade did not hurt a bot");
+// the knife: 3 takes it out; a slash at a bot in reach goes through the host's check and hurts it
+const knife = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const P = e.peek('party'); const M = e.peek('melee'); const pl = e.peek('player'); const mv = pl.movement;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false && (P.hp[x.id] ?? 100) >= 60)?.id ?? [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false).id;
+  const b = P._bots.get(id); b.update = () => ({}); // hold it still
+  P.hp[P.me] = 100; pl.health.value = 100;
+  const tap = async (code) => { e.input.touchButton(code, true); await wait(80); e.input.touchButton(code, false); };
+  await tap('TouchKnife');
+  await wait(700);
+  const out = { id, active: M.active, hud: document.querySelector('.ow-ammo-name')?.textContent, gunHidden: !e.peek('weapons').viewmodel.anchor.visible, w: P._weaponId() };
+  const r = P.ctx.peek('opponent').get(id); const at = r.avatar.position;
+  // stand 1.2 m from it, facing its chest
+  const ang = Math.atan2(at.x, at.z);
+  mv.teleport(at.x - Math.sin(ang) * 1.2, at.y + 0.05, at.z - Math.cos(ang) * 1.2);
+  await wait(300);
+  const eye = pl.eyePosition;
+  mv.yaw = Math.atan2(-(at.x - eye.x), -(at.z - eye.z)); mv.pitch = Math.atan2(at.y + 1.0 - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z));
+  const hp0 = P.hp[id] ?? 100;
+  await wait(200);
+  { const ph = e.peek('physics'); const cam = e.camera; cam.updateMatrixWorld(); const o = cam.position.clone().setFromMatrixPosition(cam.matrixWorld); const f = cam.position.clone().set(0, 0, -1).transformDirection(cam.matrixWorld); const h = ph.raycast(o, f, 3, ph.MASK.BULLET); out.ray = [h.hit, +h.distance.toFixed(2), !!h.actor, h.actor?.remoteId]; out.at = [at.x, at.y, at.z].map((v) => +v.toFixed(2)); out.me = [mv.position.x, mv.position.y, mv.position.z].map((v) => +v.toFixed(2)); }
+  await tap('KeyF'); // fire (touch FIRE drives Mouse0 itself)
+  await wait(700);
+  out.hp0 = hp0; out.hp1 = P.hp[id] ?? 100; out.hits = M.hits; out.swings = M.swings;
+  await tap('TouchKnife'); // back to the gun
+  await wait(300);
+  out.back = !M.active && e.peek('weapons').viewmodel.anchor.visible;
+  return out;
+});
+console.log('knife', JSON.stringify(knife));
+if (!knife.active || knife.hud !== 'KNIFE' || !knife.gunHidden || knife.w !== 'knife') fail('3 / KNIFE should take the knife out instead of the gun');
+if (!(knife.swings >= 1 && knife.hits >= 1 && knife.hp1 < knife.hp0)) fail('a knife slash in reach should hurt the bot (through the host)');
+if (!knife.back) fail('KNIFE again should put it away for the gun');
 await click('party-kill');
 // health packs in a match: the host decides (solo, offline: I am the host)
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());

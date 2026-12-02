@@ -24,13 +24,14 @@ export const ACTIONS = {
   fire: ['KeyF'],
   ads: ['KeyX'],
   swapWeapon: ['Tab', 'TouchSwap'],
+  knife: ['Digit3', 'TouchKnife'],
   pause: ['Escape'],
 };
 
 /** Virtual codes the touch overlay presses; they stay bound whatever the keyboard map is. */
 const TOUCH_CODES = {
   sprint: ['TouchSprint'], dash: ['TouchDash'], jump: ['TouchJump'], crouch: ['TouchCrouch'],
-  reload: ['TouchReload'], swapWeapon: ['TouchSwap'], grenade: ['TouchNade'],
+  reload: ['TouchReload'], swapWeapon: ['TouchSwap'], grenade: ['TouchNade'], knife: ['TouchKnife'],
   leanLeft: ['TouchLeanL'], leanRight: ['TouchLeanR'],
 };
 const LEAN_TOUCH = ['TouchLeanL', 'TouchLeanR'];

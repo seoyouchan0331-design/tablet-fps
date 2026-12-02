@@ -114,8 +114,9 @@ const dr = await B.evaluate(() => {
   const n = document.querySelector('[data-act="death-recap"]');
   const e = window.__ENGINE__.ctx; const K = e.peek('killcam'); const s = e.peek('opponent').duel._s;
   const cam = e.camera.position;
-  const off = K.active ? Math.hypot(cam.x - s.x, cam.z - s.z) : 99;
-  return { shown: n && getComputedStyle(n).display, text: n?.textContent ?? '', active: K.active, camOff: off, ghost: !!e.peek('opponent')._ghost?.avatar.root.visible };
+  // a slow page may have finished the 2.5 s replay already: read what it showed
+  const seen = K.active ? { camToKiller: Math.hypot(cam.x - s.x, cam.z - s.z), ghost: !!e.peek('opponent')._ghost?.avatar.root.visible } : K.seen;
+  return { shown: n && getComputedStyle(n).display, text: n?.textContent ?? '', active: K.active || K.started >= 1, camOff: seen?.camToKiller ?? 99, ghost: !!seen?.ghost };
 });
 step(`B recap "${dr.text.slice(0, 80)}", killcam ${dr.active ? 'on' : 'off'}, camera ${dr.camOff.toFixed(2)} m from A, ghost ${dr.ghost}`);
 if (dr.shown !== 'block') fail('no death recap on the victim');

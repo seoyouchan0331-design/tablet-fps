@@ -76,6 +76,8 @@ export class OpponentSystem {
     /** Killcam replay: when set, every remote is drawn at this past time instead of now. */
     this.replayAt = null;
     this._ghost = null;
+    // built now, while loading: making it at the first death froze the game ~1 s
+    this.ghost();
   }
 
   /** The duel opponent ('opp') or a party player, by id. */

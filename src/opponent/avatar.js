@@ -20,6 +20,7 @@ import { HITBOX, HITBOX_CROUCH, hitboxAt } from './hitbox.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pickClip } from './gait.js';
 import { buildGun, GUN_IDS, HOLD } from './gun.js';
+import { buildKnife } from '../weapons/knife.js';
 import { solveElbow, aimBone } from './armik.js';
 
 const MODEL_URL = 'models/robot.glb';
@@ -372,6 +373,15 @@ export class Avatar {
       this.gunRoot.add(g);
       this.guns[id] = g;
     }
+    // the knife: held in the right hand only, swung on fire()
+    const kn = buildKnife({ shadows: true });
+    kn.visible = false;
+    kn.scale.setScalar(1.5); // reads at a distance
+    this.gunRoot.add(kn);
+    this.guns.knife = kn;
+    this._slashT = 9; // time since the last swing
+    this._slashKind = 'light';
+    this._slashSide = 1;
     this.weapon = 'rifle';
     this._shown = 'rifle';
     this.guns.rifle.visible = true;
@@ -406,9 +416,41 @@ export class Avatar {
   }
 
   /** They fired: the gun kicks back and up (harder for heavy guns). */
-  fire() {
+  fire(kind = 'light') {
+    if (this.weapon === 'knife') {
+      this._slashT = 0;
+      this._slashKind = kind === 'heavy' ? 'heavy' : 'light';
+      this._slashSide = -this._slashSide; // forehand, backhand, ...
+      return;
+    }
     const heavy = this.weapon === 'sniper' ? 1.8 : this.weapon === 'shotgun' ? 1.5 : this.weapon === 'pistol' ? 0.8 : 0.55;
     this._kickV += 9 * heavy;
+  }
+
+  /** The knife in the hand: idle forward, a slash sweeps across, a heavy stabs down. */
+  _knifeSwing(dt, gr, reach) {
+    this._slashT += dt;
+    const t = this._slashT;
+    gr.position.z = -reach * 0.75;
+    gr.position.x += 0.12;
+    // held up and out, tip forward and a little up and inward: it reads from the front
+    gr.rotation.x += 0.55;
+    gr.rotation.y += 0.35;
+    gr.rotation.z -= 0.6;
+    if (this._slashKind === 'heavy') {
+      const up = t < 0.3 ? Math.sin((t / 0.3) * Math.PI * 0.5) : t < 0.45 ? 1 - (t - 0.3) / 0.15 : 0;
+      const down = t >= 0.3 && t < 0.8 ? Math.sin(Math.min(1, (t - 0.3) / 0.15) * Math.PI * 0.5) * (t < 0.6 ? 1 : 1 - (t - 0.6) / 0.2) : 0;
+      gr.position.y += up * 0.35 - down * 0.12;
+      gr.position.z -= down * 0.2;
+      gr.rotation.x += up * 1.4 - down * 0.9;
+    } else if (t < 0.4) {
+      const u = Math.min(1, t / 0.22);
+      const sweep = (u * 2 - 1) * this._slashSide; // -1 .. 1 across the body
+      const amt = Math.sin(Math.min(1, t / 0.4) * Math.PI);
+      gr.position.x -= sweep * 0.28 * amt;
+      gr.rotation.y += sweep * 0.9 * amt;
+      gr.rotation.z += -this._slashSide * 1.3 * amt;
+    }
   }
 
   /** World position of the muzzle of the gun they hold. */
@@ -495,14 +537,19 @@ export class Avatar {
       -rl * 0.65 - this._leanAng,
       'YXZ'
     );
+    if (id === 'knife') this._knifeSwing(dt, gr, reach);
     if (!b) return; // mannequin / no rig: gun only
     this.root.updateMatrixWorld(true);
 
     // ---- hand targets on the gun ----
-    const hold = HOLD[id];
+    const hold = HOLD[id] ?? HOLD.pistol;
     const [tR, tL, , pole] = this._v;
-    gr.localToWorld(tR.fromArray(hold.right));
-    if (rl > 0.02) {
+    gr.localToWorld(tR.fromArray(id === 'knife' ? [0, 0, 0] : hold.right));
+    if (id === 'knife') {
+      // the free hand stays up in front of the chest
+      tL.set(-0.2, shoulderY - 0.18, -0.22);
+      this.root.localToWorld(tL);
+    } else if (rl > 0.02) {
       // support hand goes down to the magazine and back
       const ph = Math.sin(Math.min(1, this._reloadT / 1.6) * Math.PI);
       const m = this._v[2].fromArray(hold.mag);

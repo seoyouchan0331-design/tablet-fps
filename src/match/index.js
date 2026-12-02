@@ -22,6 +22,7 @@ import { makeRoomCode, isRoomCode, isPartyCode, normaliseRoomCode } from '../net
 import { BroadcastTransport } from '../net/transport.js';
 import { RoundsMode } from './rounds.js';
 import { validateHit, HitLedger } from './validate.js';
+import { KNIFE } from '../weapons/knife.js';
 import { ClockSync } from './interp.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Lobby } from '../ui/lobby.js';
@@ -416,7 +417,9 @@ export class MatchSystem {
     this._recordShot(this.role, seq, t);
     // Both sides announce shots: the host books them for hit checks, and the
     // other player hears and sees the opponent's gun go off.
-    this._send(MSG.FIRE, { seq, t, weapon: e?.weapon?.id ?? this._weaponId() });
+    const fire = { seq, t, weapon: e?.weapon?.id ?? this._weaponId() };
+    if (e?.melee && e.kind === 'heavy') fire.k = 1; // a knife's heavy stab
+    this._send(MSG.FIRE, fire);
   }
 
   /** The opponent fired: muzzle flash and gunshot at their gun. */
@@ -428,9 +431,11 @@ export class MatchSystem {
       remote: true, weapon: 'rifle', origin: new THREE.Vector3(), dir: new THREE.Vector3(), seed: 0, flashScale: 0.8,
     });
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
+    e.kind = m.k ? 'heavy' : 'light';
+    e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     opp.avatar.setWeapon?.(e.weapon);
-    opp.avatar.fire?.(); // the held gun kicks
-    this.ctx.peek('killcam')?.noteFire('opp', e.weapon);
+    opp.avatar.fire?.(e.kind); // the held gun kicks (the knife slashes)
+    this.ctx.peek('killcam')?.noteFire('opp', e.weapon, e.kind);
     if (opp.avatar.muzzleWorld) opp.avatar.muzzleWorld(e.origin);
     else e.origin.set(at.x, at.y + 1.35, at.z);
     const eye = this.ctx.peek('player')?.eyePosition;
@@ -441,6 +446,7 @@ export class MatchSystem {
   }
 
   _weaponId() {
+    if (this.ctx.peek('melee')?.active) return 'knife';
     return this.ctx.peek('weapons')?.activeId ?? 'rifle';
   }
 
@@ -478,7 +484,8 @@ export class MatchSystem {
     const shot = this._shots[c.shooter].get(c.seq);
     if (!shot) return; // unknown shot
     const weapons = this.ctx.peek('weapons');
-    const def = weapons?.states?.get(c.weapon)?.def;
+    const def = c.weapon === 'knife' ? KNIFE : weapons?.states?.get(c.weapon)?.def;
+    if (c.weapon === 'knife' && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= KNIFE.maxClaim)) return; // out of reach
     const maxHits = def?.pellets ?? 1; // a shotgun shell lands once per pellet
     const physics = this.ctx.peek('physics');
     const res = validateHit({ ...c, t: shot.t }, {

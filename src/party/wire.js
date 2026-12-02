@@ -15,7 +15,7 @@
  * Only how OTHER players are drawn uses this. Hit claims (where I shot from
  * and what I hit) still travel at full precision.
  */
-export const WEAPONS = ['rifle', 'smg', 'pistol', 'shotgun', 'sniper'];
+export const WEAPONS = ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'knife'];
 
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 

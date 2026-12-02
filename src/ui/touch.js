@@ -54,6 +54,7 @@ const BUTTONS = [
   ['swap', 'SWAP', 'TouchSwap', 'calc(7% + 190px)', 'calc(26% + 10px)'],
   ['dash', 'DASH', 'TouchDash', 'calc(7% + 108px)', 'calc(26% + 118px)'],
   ['nade', 'NADE', 'TouchNade', 'calc(7% + 190px)', 'calc(26% + 84px)'],
+  ['knife', 'KNIFE', 'TouchKnife', 'calc(7% + 190px)', 'calc(26% - 64px)'],
   // lean (Q/E): a pair above the arc, reachable by the aiming thumb
   ['leanL', '◀', 'TouchLeanL', 'calc(7% + 150px)', 'calc(26% + 192px)'],
   ['leanR', '▶', 'TouchLeanR', 'calc(7% + 82px)', 'calc(26% + 192px)'],

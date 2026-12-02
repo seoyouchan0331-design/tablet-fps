@@ -11,7 +11,9 @@
  *     as muzzle flashes and gunshots at the moment they happened.
  *
  * The camera sits at the killer's eye with their aim (and crouch/lean); their
- * own robot and my first-person gun are hidden meanwhile.
+ * robot is hidden, and the first-person gun is THEIR gun (their weapon, its
+ * kick and flash on each of their shots, their reloads) — my own gun and HUD
+ * (ammo, health, touch buttons) are hidden meanwhile.
  *
  *   killcam.start(killerId)   killerId: 'opp' in a duel, a party id otherwise
  *   killcam.active            true while it plays
@@ -34,6 +36,9 @@ const CSS = `
   font: 800 16px "Inter","Helvetica Neue",Arial,sans-serif; white-space: nowrap; }
 .ow-killcam .bar { position: absolute; left: 20%; right: 20%; bottom: 18px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); }
 .ow-killcam .bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #ff4a4a; }
+.ow-killcam-on .ow-touch, .ow-killcam-on .ow-vitals, .ow-killcam-on .ow-ammo, .ow-killcam-on .ow-cross,
+.ow-killcam-on .ow-hit, .ow-killcam-on .ow-dmg, .ow-killcam-on .ow-blood, .ow-killcam-on .ow-desat,
+.ow-killcam-on .ow-lowbeat, .ow-killcam-on .ow-hitflash, .ow-killcam-on .ow-scope { visibility: hidden !important; }
 `;
 
 export class KillcamSystem {
@@ -65,9 +70,9 @@ export class KillcamSystem {
   }
 
   /** Someone else fired (duel: 'opp'; party: their id). */
-  noteFire(id, weapon) {
+  noteFire(id, weapon, kind = 'light') {
     const t = this.ctx.time.raw;
-    this._shots.push({ t, id, weapon: typeof weapon === 'string' ? weapon : 'rifle' });
+    this._shots.push({ t, id, weapon: typeof weapon === 'string' ? weapon : 'rifle', kind });
     while (this._shots.length && t - this._shots[0].t > KEEP) this._shots.shift();
   }
 
@@ -93,10 +98,11 @@ export class KillcamSystem {
     this.paused = false; // tests can hold a frame
     this._lastRaw = now;
     opp.replayAt = this.at;
-    if (this.ctx.viewScene) this.ctx.viewScene.visible = false;
+    this._killerGun(true);
     if (this.el) {
       this.tag.textContent = name ? `KILLCAM · ${name}` : 'KILLCAM';
       this.el.classList.add('on');
+      document.body.classList.add('ow-killcam-on');
     }
     return true;
   }
@@ -112,11 +118,56 @@ export class KillcamSystem {
       if (av) av.root.visible = av.alive;
     }
     this.killer = null;
-    if (this.ctx.viewScene) this.ctx.viewScene.visible = true;
+    this._killerGun(false);
     this.el?.classList.remove('on');
+    if (typeof document !== 'undefined') document.body.classList.remove('ow-killcam-on');
     // back to my own eyes
     const pl = this.ctx.peek('player');
     pl?.rig?.applyTo?.(this.ctx.camera);
+  }
+
+  /**
+   * The first-person gun shows the killer's weapon while the replay plays,
+   * and mine again after. Only the viewmodel's look changes: my weapon state
+   * (ammo, active id) is untouched.
+   */
+  _killerGun(on) {
+    const wp = this.ctx.peek('weapons');
+    const vm = wp?.viewmodel;
+    if (this.ctx.viewScene) this.ctx.viewScene.visible = true;
+    if (!vm) {
+      if (on && this.ctx.viewScene) this.ctx.viewScene.visible = false; // nothing to show instead
+      return;
+    }
+    vm.stopClip?.();
+    if (on) {
+      this._gunId = null;
+      this._gunReload = false;
+      this._showGun(this.killer?._s?.w);
+    } else {
+      this._gunId = null;
+      this.ctx.peek('melee')?.view(false);
+      if (wp.activeId) vm.setActive(wp.activeId);
+    }
+  }
+
+  _showGun(id) {
+    const vm = this.ctx.peek('weapons')?.viewmodel;
+    if (!vm) return;
+    const melee = this.ctx.peek('melee');
+    if (id === 'knife' && melee) {
+      if (this._gunId !== 'knife') melee.view(true);
+      this._gunId = 'knife';
+      if (this.ctx.viewScene) this.ctx.viewScene.visible = true;
+      return;
+    }
+    if (!vm.weapons?.has?.(id)) id = 'rifle';
+    if (id === this._gunId) return;
+    if (this._gunId === 'knife') melee?.view(false);
+    this._gunId = id;
+    vm.setActive(id);
+    vm.play?.('draw');
+    if (this.ctx.viewScene) this.ctx.viewScene.visible = !!vm.weapons?.has?.(id);
   }
 
   _record() {
@@ -167,6 +218,18 @@ export class KillcamSystem {
     );
     this._euler.set(pitch, yaw, -ln * LEAN.roll);
     cam.quaternion.setFromEuler(this._euler);
+    cam.updateMatrixWorld();
+    // what the last replay showed (tests read it after the fact)
+    const gh = ctx.peek('opponent')._ghost?.avatar;
+    this.seen = { camToKiller: Math.hypot(cam.position.x - s.x, cam.position.z - s.z), ghost: !!gh?.root.visible, gun: this._gunId };
+
+    // their gun in hand: weapon switches and reloads as they happened
+    const vm = ctx.peek('weapons')?.viewmodel;
+    if (vm) {
+      if (s.w) this._showGun(s.w);
+      if (s.rl && !this._gunReload) vm.play?.('reloadTac');
+      this._gunReload = !!s.rl;
+    }
 
     // their shots, at the moment they were fired
     while (this._shotIdx < this._shots.length && this._shots[this._shotIdx].t <= this.at) {
@@ -175,13 +238,29 @@ export class KillcamSystem {
       if (!r) continue;
       const e = this._fireEv;
       e.weapon = sh.weapon;
+      e.kind = sh.kind;
+      e.fx = sh.weapon !== 'knife';
       r.avatar.setWeapon?.(sh.weapon);
-      r.avatar.fire?.();
-      if (r === k) {
-        // from my (the killer's) eye: the flash just under the view, along the aim
+      r.avatar.fire?.(sh.kind);
+      if (r === k && sh.weapon === 'knife') {
+        // their knife: the first-person blade swings as they swung it
+        if (this._gunId !== 'knife') this._showGun('knife');
+        ctx.peek('melee')?.swing(sh.kind);
+        e.origin.copy(cam.position);
         cam.getWorldDirection(e.dir);
-        e.origin.copy(cam.position).addScaledVector(e.dir, 0.6);
-        e.origin.y -= 0.18;
+      } else if (r === k) {
+        // their shot from their gun: the first-person gun kicks, the flash at its muzzle
+        cam.getWorldDirection(e.dir);
+        if (vm) {
+          if (sh.weapon !== this._gunId) this._showGun(sh.weapon);
+          vm.stopClip?.();
+          vm.addRecoil(0.012, (Math.random() - 0.5) * 0.004, this._lastKillerShot == null || sh.t - this._lastKillerShot > 0.3);
+          vm.muzzleWorld(e.origin);
+        } else {
+          e.origin.copy(cam.position).addScaledVector(e.dir, 0.6);
+          e.origin.y -= 0.18;
+        }
+        this._lastKillerShot = sh.t;
       } else {
         r.avatar.muzzleWorld(e.origin);
         const ry = r.avatar.root.rotation.y, rp = r._s?.pitch ?? 0;

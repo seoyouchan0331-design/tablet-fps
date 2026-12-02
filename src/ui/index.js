@@ -202,7 +202,7 @@ export class UiSystem {
     });
 
     on('weapon:fire', (e) => {
-      if (e?.remote) return; // the duel opponent's shot, not ours
+      if (e?.remote || e?.melee) return; // the duel opponent's shot, not ours (nor a knife swing)
       this.crosshair.onFire(e?.recoil ?? 1);
       if (this.scope.on) this.scope.kick(1);
       if (this.state.simulate) return;

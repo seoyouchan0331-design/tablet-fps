@@ -11,7 +11,7 @@ export const BINDABLE = [
   'forward', 'back', 'left', 'right',
   'jump', 'crouch', 'sprint', 'dash',
   'leanLeft', 'leanRight',
-  'fire', 'ads', 'reload', 'swapWeapon', 'grenade',
+  'fire', 'ads', 'reload', 'swapWeapon', 'grenade', 'knife',
 ];
 
 export const ACTION_LABELS = {
@@ -19,6 +19,7 @@ export const ACTION_LABELS = {
   jump: 'Jump', crouch: 'Crouch / slide', sprint: 'Sprint', dash: 'Dash',
   leanLeft: 'Lean left', leanRight: 'Lean right',
   fire: 'Fire', ads: 'Aim (hold)', reload: 'Reload', swapWeapon: 'Swap weapon', grenade: 'Throw grenade',
+  knife: 'Knife',
 };
 
 export const DEFAULT_BINDINGS = Object.freeze({
@@ -37,6 +38,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   reload: ['KeyR'],
   swapWeapon: ['Tab'],
   grenade: ['KeyG'],
+  knife: ['Digit3'],
 });
 
 /** Keys that can't be bound (they open the menu or belong to the browser). */

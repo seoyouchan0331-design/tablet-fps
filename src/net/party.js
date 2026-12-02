@@ -237,35 +237,60 @@ export async function openPartyHost(kind, code, { signal, gen = 0 } = {}) {
   if (kind === 'bc') return new BcHost(code, gen);
   const peer = await makePeer(roomId(code, gen));
   return new Promise((resolve, reject) => {
+    let host = null;
     const fail = (err) => { peer.destroy(); reject(err); };
-    signal?.addEventListener('abort', () => fail(new Error('cancelled')), { once: true });
+    signal?.addEventListener('abort', () => { if (!host) fail(new Error('cancelled')); }, { once: true });
     peer.on('error', (e) => {
       if (e?.type === 'peer-unavailable') return; // a guest that vanished: not our failure
+      if (host) return; // once open, a broker hiccup must not tear down the room (players are connected directly)
       const err = new Error(e?.type === 'unavailable-id' ? 'room-taken' : 'network');
       err.detail = e?.type ?? String(e?.message ?? e); // which PeerJS error: for the message on screen
       fail(err);
     });
-    peer.on('open', () => resolve(new PeerHost(peer)));
+    peer.on('open', () => {
+      if (host) return; // a reconnect re-opens with the same id
+      resolve((host = new PeerHost(peer)));
+    });
+    // The broker link (a websocket) drops on its own — a phone that slept, a
+    // Wi-Fi blip, the broker's idle timeout. Players already in keep playing
+    // (WebRTC is direct), but nobody NEW can find the room until we're back:
+    // that was "two got in, the third can't". Reconnect, with backoff.
+    let tries = 0;
+    peer.on('disconnected', () => {
+      if (!host || host.closed || peer.destroyed) return;
+      const again = () => {
+        if (host.closed || peer.destroyed || !peer.disconnected) return;
+        tries++;
+        try { peer.reconnect(); } catch { /* next round */ }
+        setTimeout(again, Math.min(15000, 1000 * 2 ** Math.min(tries, 4)));
+      };
+      setTimeout(again, 500);
+    });
+    peer.on('open', () => { tries = 0; });
   });
 }
 
 /** Join a party room. Errors: room-not-found, room-full, timeout, network. */
-export async function openPartyGuest(kind, code, { timeout = 15000, signal, gen = 0 } = {}) {
+export async function openPartyGuest(kind, code, { timeout = 25000, signal, gen = 0 } = {}) {
   if (kind === 'bc') return new BcGuest(code, gen).connect(Math.min(timeout, 5000));
   const peer = await makePeer(undefined);
   return new Promise((resolve, reject) => {
+    let done = false;
     const timer = setTimeout(() => fail(new Error('timeout')), timeout);
-    const fail = (err) => { clearTimeout(timer); peer.destroy(); reject(err); };
+    const fail = (err) => { if (done) return; clearTimeout(timer); peer.destroy(); reject(err); };
     signal?.addEventListener('abort', () => fail(new Error('cancelled')), { once: true });
+    // once in, a broker error doesn't drop me: the link to the host is direct
     peer.on('error', (e) => fail(new Error(e?.type === 'peer-unavailable' ? 'room-not-found' : 'network')));
     peer.on('open', () => {
+      if (done) return;
       const conn = peer.connect(roomId(code, gen), { reliable: true, serialization: 'json' });
       const guest = new PeerGuest(peer, conn); // keeps what arrives until the caller listens
       conn.on('data', (d) => { if (d?.type === '_full') fail(new Error('room-full')); });
       conn.on('open', () => {
         // the host answers a full room within a moment: wait for it before succeeding
         setTimeout(() => {
-          if (!conn.open || guest.closed) return;
+          if (!conn.open || guest.closed || done) return;
+          done = true;
           clearTimeout(timer);
           resolve(guest);
         }, 350);

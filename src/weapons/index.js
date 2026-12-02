@@ -70,6 +70,8 @@ export class WeaponSystem {
 
   constructor() {
     this.viewmodel = null;
+    /** true while the knife is out (melee.js): the gun takes no input */
+    this.holstered = false;
     this.sim = null;
     this.states = new Map();
     this.activeId = 'rifle';
@@ -275,7 +277,7 @@ export class WeaponSystem {
     if (!s) return h;
     const a = this.ammo;
     const vm = this.viewmodel;
-    h.name = s.def.label ?? s.def.id;
+    h.name = this.holstered ? 'KNIFE' : s.def.label ?? s.def.id;
     h.mode = s.mode;
     // `a.mag` counts the chambered round, so a topped-off rifle is 31. The HUD
     // draws one pip per round against magSize, so clamp the *display* to the
@@ -658,7 +660,8 @@ export class WeaponSystem {
 
     // ---- gather state ----------------------------------------------------
     // (not while the orbital laser's sky view has the screen)
-    const live = !input.frozen && input.enabled !== false && this.debugMode === null && !this.ctx.peek('orbital')?.aiming;
+    // (nor while the knife is out: melee.js has the buttons then)
+    const live = !this.holstered && !input.frozen && input.enabled !== false && this.debugMode === null && !this.ctx.peek('orbital')?.aiming;
     st.ads = live ? input.ads || player?.adsRequested === true : this.debugMode === 'ads';
     st.sprint = live ? player?.sprinting === true && this._sinceShot > 0.3 : false;
     st.speed = player?.horizontalSpeed ?? player?.speed ?? 0;

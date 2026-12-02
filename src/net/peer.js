@@ -70,10 +70,21 @@ class PeerTransport {
         peer.destroy(); // releases the room id on the broker
         reject(err);
       };
-      signal?.addEventListener('abort', () => fail(new Error('cancelled')), { once: true });
-      peer.on('error', (e) => fail(new Error(e?.type === 'unavailable-id' ? 'room-taken' : 'network')));
+      let done = false;
+      signal?.addEventListener('abort', () => { if (!done) fail(new Error('cancelled')); }, { once: true });
+      peer.on('error', (e) => {
+        if (done || e?.type === 'peer-unavailable') return; // connected: a broker hiccup is not fatal
+        fail(new Error(e?.type === 'unavailable-id' ? 'room-taken' : 'network'));
+      });
+      // waiting in the room: if the broker link drops, the guest can't find us — reconnect
+      peer.on('disconnected', () => {
+        if (done || peer.destroyed) return;
+        setTimeout(() => { if (!done && !peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch { /* retried on the next drop */ } }, 800);
+      });
       peer.on('connection', (conn) => {
         conn.on('open', () => {
+          if (done) return conn.close();
+          done = true;
           clearTimeout(timer);
           resolve(new PeerTransport(peer, conn));
         });
@@ -91,11 +102,17 @@ class PeerTransport {
         peer.destroy();
         reject(err);
       };
-      signal?.addEventListener('abort', () => fail(new Error('cancelled')), { once: true });
-      peer.on('error', (e) => fail(new Error(e?.type === 'peer-unavailable' ? 'room-not-found' : 'network')));
+      let done = false;
+      signal?.addEventListener('abort', () => { if (!done) fail(new Error('cancelled')); }, { once: true });
+      peer.on('error', (e) => {
+        if (done) return; // in the match: the broker going away doesn't end it
+        fail(new Error(e?.type === 'peer-unavailable' ? 'room-not-found' : 'network'));
+      });
       peer.on('open', () => {
+        if (done) return;
         const conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
         conn.on('open', () => {
+          done = true;
           clearTimeout(timer);
           resolve(new PeerTransport(peer, conn));
         });

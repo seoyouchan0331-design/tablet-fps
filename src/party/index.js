@@ -21,6 +21,7 @@ import { openPartyHost, openPartyGuest, OfflineHub } from '../net/party.js';
 import { makeRoomCode } from '../net/roomcode.js';
 import { smoothRtt } from '../net/ice.js';
 import { validateHit } from '../match/validate.js';
+import { KNIFE } from '../weapons/knife.js';
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
@@ -599,6 +600,7 @@ export class PartySystem {
         if (this.phase === 'match' && Number.isFinite(m.seq) && Number.isFinite(m.t)) {
           this._recordShot(id, m.seq, m.t);
           const out = { type: 'p.fire', id, seq: m.seq, weapon: m.weapon };
+          if (m.k) out.k = 1; // a knife's heavy stab
           this.link.broadcast(out, p?.peer);
           this._applyFire(out);
         }
@@ -636,8 +638,9 @@ export class PartySystem {
     if (!R || !Number.isInteger(c.target) || !this.players.has(c.target)) return;
     const shot = this._shots.get(c.shooter)?.get(c.seq);
     if (!shot || !R.canHit(c.shooter, c.target)) return;
-    const def = this.ctx.peek('weapons')?.states?.get(c.weapon)?.def;
+    const def = c.weapon === 'knife' ? KNIFE : this.ctx.peek('weapons')?.states?.get(c.weapon)?.def;
     const physics = this.ctx.peek('physics');
+    if (c.weapon === 'knife' && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= KNIFE.maxClaim)) return; // out of reach
     const res = validateHit({ ...c, t: shot.t }, {
       live: true,
       alive: { [c.shooter]: true, [c.target]: true },
@@ -1171,9 +1174,11 @@ export class PartySystem {
     if (!av?.root?.visible) return;
     const e = this._fireEv ?? (this._fireEv = { remote: true, weapon: 'rifle', origin: new THREE.Vector3(), dir: new THREE.Vector3(), seed: 0, flashScale: 0.8 });
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
+    e.kind = m.k ? 'heavy' : 'light';
+    e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     av.setWeapon?.(e.weapon);
-    av.fire?.();
-    this.ctx.peek('killcam')?.noteFire(m.id, e.weapon);
+    av.fire?.(e.kind);
+    this.ctx.peek('killcam')?.noteFire(m.id, e.weapon, e.kind);
     if (av.muzzleWorld) av.muzzleWorld(e.origin);
     else e.origin.set(av.position.x, av.position.y + 1.35, av.position.z);
     const yaw = av.root.rotation.y, pitch = r._s?.pitch ?? 0;
@@ -1207,14 +1212,17 @@ export class PartySystem {
     const t = this.ctx.time.raw;
     const seq = ++this._seq;
     const weapon = e?.weapon?.id ?? this._weaponId();
+    const k = e?.melee && e.kind === 'heavy' ? 1 : 0;
     if (this.host) {
       this._recordShot(this.me, seq, t);
       const out = { type: 'p.fire', id: this.me, seq, weapon };
+      if (k) out.k = 1;
       this.link.broadcast(out);
-    } else this._send({ type: 'p.fire', seq, t, weapon });
+    } else this._send(k ? { type: 'p.fire', seq, t, weapon, k } : { type: 'p.fire', seq, t, weapon });
   }
 
   _weaponId() {
+    if (this.ctx.peek('melee')?.active) return 'knife';
     return this.ctx.peek('weapons')?.activeId ?? 'rifle';
   }
 
