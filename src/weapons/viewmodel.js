@@ -958,6 +958,11 @@ export class Viewmodel {
       back = res.lhand.back;
       pose = res.lhand.pose;
     }
+    // The pistol is held one-handed: the support hand only shows while a clip
+    // actually uses it (reload, inspect), never on the grip.
+    const showL = w.id !== 'pistol' || (res.active && res.lhand.weight > 0.5);
+    this.armL.root.visible = showL;
+    if (!showL) return;
     this._handPosL.set(pos[0], pos[1], pos[2]);
     handBasis(this._handQuatL, finger, back);
     if (pose !== this.armL.pose) this.armL.setPose(pose);

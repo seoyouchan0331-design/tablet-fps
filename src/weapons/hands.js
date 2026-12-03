@@ -46,7 +46,149 @@ import { box, blob, latheZ, rodZ, dome, extrude, roundRect, ring, mergeAll } fro
  * hierarchy so poses, grips and reload animation are untouched.
  * Set it before the viewmodel constructs its Arms.
  */
-export const HAND_DETAIL = { simple: false };
+export const HAND_DETAIL = { simple: false, faceted: false };
+
+/* ---- faceted low-poly hand (HAND_DETAIL.faceted; preview only for now) ---- */
+
+/** Rectangle with its four corners cut off: an 8-gon in the XY plane. */
+function chamfer(cx, cy, w, h, cut = 0.28) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2;
+  const k = Math.min(w, h) * cut;
+  return [[x1 - k, y0], [x1, y0 + k], [x1, y1 - k], [x1 - k, y1], [x0 + k, y1], [x0, y1 - k], [x0, y0 + k], [x0 + k, y0]];
+}
+
+/**
+ * Flat-shaded loft between two convex sections of equal vertex count, at za and
+ * zb. Every face is planar, no smoothing: the hand reads as cut facets, like
+ * the low-poly guns. Winding is fixed per triangle against the loft's own axis,
+ * so the sections can be listed in either direction.
+ */
+function loft(a, za, b, zb) {
+  const pos = [];
+  const cen = (s) => s.reduce((m, p) => [m[0] + p[0] / s.length, m[1] + p[1] / s.length], [0, 0]);
+  const ca = cen(a), cb = cen(b);
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), nrm = new THREE.Vector3(), out = new THREE.Vector3();
+  const tri = (p, q, r, ref) => {
+    v.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    w.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]);
+    nrm.crossVectors(v, w);
+    out.set((p[0] + q[0] + r[0]) / 3 - ref[0], (p[1] + q[1] + r[1]) / 3 - ref[1], (p[2] + q[2] + r[2]) / 3 - ref[2]);
+    if (nrm.dot(out) < 0) [q, r] = [r, q];
+    pos.push(...p, ...q, ...r);
+  };
+  const n = a.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const A = [a[i][0], a[i][1], za], B = [a[j][0], a[j][1], za];
+    const C = [b[j][0], b[j][1], zb], D = [b[i][0], b[i][1], zb];
+    const ref = [(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2, (za + zb) / 2];
+    tri(A, B, C, ref);
+    tri(A, C, D, ref);
+  }
+  const refA = [cb[0], cb[1], zb], refB = [ca[0], ca[1], za];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    tri([ca[0], ca[1], za], [a[i][0], a[i][1], za], [a[j][0], a[j][1], za], refA);
+    tri([cb[0], cb[1], zb], [b[i][0], b[i][1], zb], [b[j][0], b[j][1], zb], refB);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pos.length / 3) * 2).fill(0), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Multi-station loft: [[section, z], ...] along the hand. */
+function loftChain(stations) {
+  const parts = [];
+  for (let i = 0; i + 1 < stations.length; i++) parts.push(loft(stations[i][0], stations[i][1], stations[i + 1][0], stations[i + 1][1]));
+  return mergeAll(parts);
+}
+
+/** One finger: three tapered 8-sided segments with a crease at each knuckle and a cut tip. */
+function buildFingerFaceted(materials, spec) {
+  const { lengths, radii, curl } = spec;
+  const root = new THREE.Object3D();
+  const joints = [];
+  let parent = root;
+  for (let i = 0; i < 3; i++) {
+    const j = new THREE.Object3D();
+    j.rotation.x = -curl[i];
+    parent.add(j);
+    const L = lengths[i];
+    const r0 = radii[i] * 1.6, r1 = radii[i + 1] * 1.6;
+    const z0 = -L * 0.05, z1 = -L * (i === 2 ? 0.98 : 0.93);
+    // Dorsal face a little flatter than the pad side: the finger reads from above.
+    const st = [[chamfer(0, 0, r0, r0 * 0.9), z0], [chamfer(0, 0, r1, r1 * 0.88), z1 * 0.8]];
+    if (i === 2) st.push([chamfer(0, -r1 * 0.12, r1 * 0.72, r1 * 0.55, 0.35), z1]);
+    else st.push([chamfer(0, 0, r1 * 0.92, r1 * 0.8), z1]);
+    j.add(new THREE.Mesh(loftChain(st), materials.glove));
+    const next = new THREE.Object3D();
+    next.position.z = -L;
+    j.add(next);
+    parent = next;
+    joints.push(j);
+  }
+  return { root, joints };
+}
+
+/**
+ * Hand body, wrist at the origin, fingers along -Z, palm -Y, thumb side +X.
+ * Tapered from a 58 mm wrist to an 80 mm knuckle line, thicker at the heel,
+ * with a knuckle bump per finger, a thenar wedge running out to the thumb root
+ * and a short 8-sided cuff. The knuckle stations match the MCP row at z -0.096.
+ */
+function buildGloveFaceted(materials, scale) {
+  const root = new THREE.Object3D();
+  const s = scale;
+  const body = loftChain([
+    [chamfer(0, -0.004 * s, 0.056 * s, 0.03 * s, 0.32), 0.004 * s],
+    [chamfer(0.002 * s, -0.005 * s, 0.07 * s, 0.03 * s, 0.3), -0.035 * s],
+    [chamfer(0, -0.005 * s, 0.08 * s, 0.025 * s, 0.3), -0.078 * s],
+    [chamfer(0, -0.006 * s, 0.076 * s, 0.02 * s, 0.34), -0.1 * s],
+  ]);
+  root.add(new THREE.Mesh(body, materials.glove));
+  const xs = [0.0298, 0.0102, -0.0104, -0.0298];
+  const bumps = xs.map((x, i) =>
+    loftChain([
+      [chamfer(x * s, 0.007 * s, 0.015 * s, 0.006 * s, 0.4), -0.074 * s],
+      [chamfer(x * s, 0.008 * s, 0.017 * s, 0.008 * s, 0.4), -0.088 * s],
+      [chamfer(x * s, 0.005 * s, 0.014 * s, 0.006 * s, 0.4), -(i === 3 ? 0.096 : 0.1) * s],
+    ])
+  );
+  root.add(new THREE.Mesh(mergeAll(bumps), materials.glove));
+  const thenar = loftChain([
+    [chamfer(0.017 * s, -0.012 * s, 0.024 * s, 0.022 * s, 0.35), 0.0],
+    [chamfer(0.027 * s, -0.014 * s, 0.026 * s, 0.022 * s, 0.35), -0.025 * s],
+    [chamfer(0.034 * s, -0.011 * s, 0.018 * s, 0.017 * s, 0.35), -0.048 * s],
+  ]);
+  root.add(new THREE.Mesh(thenar, materials.glove));
+  const cuff = loftChain([
+    [chamfer(0, -0.004 * s, 0.058 * s, 0.033 * s, 0.38), 0.018 * s],
+    [chamfer(0, -0.004 * s, 0.06 * s, 0.034 * s, 0.38), 0.002 * s],
+  ]);
+  root.add(new THREE.Mesh(cuff, materials.pad));
+  return root;
+}
+
+function buildThumbFaceted(materials, scale, spec) {
+  const root = new THREE.Object3D();
+  const j1 = new THREE.Object3D();
+  root.add(j1);
+  const l0 = spec.l0 * scale, l1 = spec.l1 * scale;
+  const a = spec.r0 * scale * 1.75, b = spec.r1 * scale * 1.7, c = spec.r2 * scale * 1.7;
+  j1.add(new THREE.Mesh(loftChain([[chamfer(0, 0, a, a * 0.9), -l0 * 0.04], [chamfer(0, 0, b, b * 0.85), -l0 * 0.93]]), materials.glove));
+  const j2 = new THREE.Object3D();
+  j2.position.z = -l0;
+  j1.add(j2);
+  j2.add(
+    new THREE.Mesh(
+      loftChain([[chamfer(0, 0, b * 0.95, b * 0.85), -l1 * 0.06], [chamfer(0, 0, c, c * 0.8), -l1 * 0.75], [chamfer(0, -c * 0.12, c * 0.7, c * 0.5, 0.35), -l1 * 0.97]]),
+      materials.glove
+    )
+  );
+  return { root, joints: [j1, j2] };
+}
 
 function simpleBox(w, h, d, x, y, z) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -114,6 +256,7 @@ function segmentSeam(len, r0, r1, sx) {
  * @returns {{root: THREE.Object3D, joints: THREE.Object3D[]}}
  */
 function buildFinger(materials, spec) {
+  if (HAND_DETAIL.faceted) return buildFingerFaceted(materials, spec);
   if (HAND_DETAIL.simple) return buildFingerSimple(materials, spec);
   const { lengths, radii, curl, seamSide } = spec;
   const root = new THREE.Object3D();
@@ -201,6 +344,7 @@ function buildGloveSimple(materials, scale) {
 
 function buildGlove(materials, opts = {}) {
   const scale = opts.scale ?? 1;
+  if (HAND_DETAIL.faceted) return buildGloveFaceted(materials, scale);
   if (HAND_DETAIL.simple) return buildGloveSimple(materials, scale);
   const w = 0.088 * scale;
   const h = 0.032 * scale;
@@ -325,6 +469,7 @@ function buildGlove(materials, opts = {}) {
  * one absorbs it: 50 + 32 = 82 mm, which reaches with 10 mm of flexion in hand.
  */
 function buildThumb(materials, scale = 1, spec = THUMB) {
+  if (HAND_DETAIL.faceted) return buildThumbFaceted(materials, scale, spec);
   if (HAND_DETAIL.simple) {
     const root = new THREE.Object3D();
     const j1 = new THREE.Object3D();
