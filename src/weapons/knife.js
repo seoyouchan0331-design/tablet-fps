@@ -8,7 +8,7 @@
  *   FIRE (left click)    light combo of four: diagonal down, backhand across,
  *                        rising thrust, diagonal down (then round again)
  *   ADS (right click)    heavy: flip to a reverse grip, thrust, hold, flip back
- *   Y                    inspect: twirl, both faces, the spine, up close
+ *   R / Y                inspect: twirl, both faces, the spine, up close
  *
  * The motions (src/weapons/knife-clips.js) follow the reference clips frame by
  * frame. Only the knife hand is shown: no arm, no free hand.
@@ -413,7 +413,7 @@ export class MeleeSystem {
       if (!this.busy) {
         if (heavyPress) this._swingMine('heavy');
         else if (input.fire && !adsNow) this._swingMine('light');
-        else if (input.pressed('KeyY') || input.pressed('KeyI')) this._play('inspect');
+        else if (input.actionPressed('reload') || input.pressed('KeyY') || input.pressed('KeyI')) this._play('inspect'); // R (reload) inspects too
       }
     }
     this._adsPrev = adsNow && !input._adsToggled;

@@ -214,6 +214,10 @@ const karam = await p.evaluate(async () => {
   await wait(700);
   const h = look();
   const out = { ray: [h.hit, +h.distance.toFixed(2), h.actor?.remoteId, id], skin: M.knife.userData.skin, clip, combo: M.set.combo, swung: M.swings - s0, hit: M.hits - h0, pivot: M.knife.userData.pivot.length() };
+  await wait(600);
+  await tap('KeyR'); // R (reload) inspects the knife
+  await wait(60);
+  out.rInspect = M.clipName;
   await tap('TouchKnife');
   await wait(300);
   M.setSkin('combat');
@@ -222,6 +226,7 @@ const karam = await p.evaluate(async () => {
 console.log('karambit', JSON.stringify(karam));
 if (karam.skin !== 'karambit' || karam.clip !== 'slash1' || karam.combo.length !== 2 || !(karam.pivot > 0.04)) fail('the karambit should swing with its own motions about its ring');
 if (karam.swung !== 1 || karam.hit < 1) fail('a karambit slash in reach should hit like the knife');
+if (karam.rInspect !== 'inspect') fail('R should inspect the knife');
 await click('party-kill');
 // health packs in a match: the host decides (solo, offline: I am the host)
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
