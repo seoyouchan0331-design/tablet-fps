@@ -294,27 +294,27 @@ export const WEAPON_DEFS = {
  */
 const RIFLE = WEAPON_DEFS.rifle;
 
-/** Semi-auto magazine shotgun: 8 pellets, a kill up close, a scratch at range. */
+/** Semi-auto magazine shotgun: 8 pellets, a sure kill up close, still a real hit at mid range. */
 WEAPON_DEFS.shotgun = {
   ...RIFLE,
   id: 'shotgun',
   label: 'VX-12',
   class: 'shotgun',
   caliber: '12ga',
-  rpm: 85,
+  rpm: 140, // a miss is followed up in 0.43 s, not 0.7
   modes: ['semi'],
   burstCount: 1,
-  burstRpm: 85,
-  magSize: 6,
-  reserve: 36,
+  burstRpm: 140,
+  magSize: 8,
+  reserve: 40,
   pellets: 8,
-  pelletSpread: 3.0, // cone half-angle (deg) from the hip: ~26 cm at 5 m
-  pelletSpreadAds: 2.2,
+  pelletSpread: 2.4, // cone half-angle (deg) from the hip: ~21 cm at 5 m
+  pelletSpreadAds: 1.7,
   muzzleVelocity: 420,
-  damage: 16, // per pellet: 7 of 8 kill
+  damage: 20, // per pellet: 5 of 8 kill
   penetration: 0, // a pellet stops in the first body it hits
-  dropoff: 0.18,
-  maxRange: 42,
+  dropoff: 0.35,
+  maxRange: 50,
   dragK: 0.9,
   tracerEvery: 1,
   spreadHip: 0.8,
@@ -327,7 +327,7 @@ WEAPON_DEFS.shotgun = {
   shake: 0.16,
   adsTime: 0.2,
   adsFov: 0.84,
-  reloadTac: 2.3,
+  reloadTac: 2.0,
   reloadEmpty: 2.8,
   drawTime: 0.6,
 };
