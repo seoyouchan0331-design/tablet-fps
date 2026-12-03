@@ -265,6 +265,7 @@ export function buildClips(nodes, def) {
       { t: 0.16 * emp, name: 'magout' },
       { t: 0.3 * emp, name: 'magdrop' },
       { t: 0.71 * emp, name: 'magin' },
+      { t: 0.84 * emp, name: 'grab' },
       { t: 0.885 * emp, name: 'charge' },
       { t: 0.908 * emp, name: 'boltrelease' },
       { t: 0.995 * emp, name: 'end' },

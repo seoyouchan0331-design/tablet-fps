@@ -58,7 +58,7 @@ const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
  * EVENTS EMITTED  (all canonical, see ARCHITECTURE.md)
  *   weapon:fire    { weapon, origin, dir, seed }
  *   weapon:shell   { position, velocity }
- *   weapon:reload  { weapon, phase: 'start'|'magout'|'magin'|'end' }
+ *   weapon:reload  { weapon, phase: 'start'|'magout'|'magin'|'slap'|'grab'|'charge'|'boltrelease'|'end' }
  *   bullet:tracer  { from, to, speed }
  * `bullet:impact` comes from physics, because physics owns penetration.
  * Anything else (ammo counts, fire mode, the current weapon) is a getter on
@@ -512,8 +512,14 @@ export class WeaponSystem {
           this._completeReload(clipName === 'reloadEmpty');
         }
         break;
+      case 'slap':
+      case 'grab':
+      case 'charge':
+        if (isReload) this._emitReload(name);
+        break;
       case 'boltrelease':
         this.viewmodel.boltHold = 0;
+        if (isReload) this._emitReload('boltrelease');
         break;
       case 'end':
         if (isReload) {

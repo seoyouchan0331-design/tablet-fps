@@ -20,6 +20,7 @@
  * bark, setMasterVolume...) as harmless no-ops so callers never break.
  */
 import { SHOT_PROFILES, profileFor, synthShot, synthStep } from './synth.js';
+import { synthMech, MECH_LEVEL, synthKnife } from './mech.js';
 import { KILL_PACKS, killRate, killLevel, synthKill, synthHitTick, synthHeadDing } from './killsounds.js';
 
 /** Recorded files per weapon id (public/sfx). */
@@ -31,6 +32,10 @@ const FX_FILES = ['boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'lase
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
+/** Synthesised footsteps, all of them (own and opponents'): they sat too loud over the guns. */
+const STEP_GAIN = 0.45;
+/** Reload phase -> the handling sounds it plays (mech.js). `grab` also starts the pull. */
+const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
 
 const GESTURES = ['pointerdown', 'touchstart', 'keydown', 'mousedown'];
 const VARIANTS = 4;
@@ -70,7 +75,8 @@ export class DuelAudioSystem {
     this._offs = [
       ctx.events.on('weapon:fire', (e) => this._onFire(e)),
       ctx.events.on('explosion', (e) => this._onBlast(e)),
-      ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('thud')),
+      ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
+      ctx.events.on('weapon:reload', (e) => this._onReload(e)),
       ctx.events.on('player:footstep', (e) => this._step(e?.stance === 'crouch' ? 'crouch' : e?.running ? 'run' : 'walk', null, 1)),
       ctx.events.on('player:land', (e) => {
         const v = Math.abs(typeof e?.velocity === 'number' ? e.velocity : 4);
@@ -142,6 +148,9 @@ export class DuelAudioSystem {
       ding: buf(synthHeadDing(sr)),
       neon: [1, 2, 3, 4, 5].map((l) => buf(synthKill(l, sr))),
     };
+    this._mech = {};
+    for (const k of Object.keys(MECH_LEVEL)) this._mech[k] = buf(synthMech(k, sr));
+    this._knife = { light: buf(synthKnife('light', sr)), heavy: buf(synthKnife('heavy', sr)), hit: buf(synthKnife('hit', sr)) };
     this._steps = {};
     for (const k of ['walk', 'run', 'crouch', 'land']) {
       this._steps[k] = [];
@@ -220,48 +229,25 @@ export class DuelAudioSystem {
     return { src, g };
   }
 
-  /**
-   * A knife cutting the air: band-passed noise whose band sweeps up then down
-   * (a 'whoosh'), heavier and longer for the stab. `thud`: the blade landing.
-   * Synthesised once per kind.
-   */
+  /** The knife (mech.js synthKnife): an airy blade swish, heavier for the stab; `hit` the blade landing. */
   _melee(kind, at) {
-    const actx = this.actx;
-    if (!actx) return;
-    this._meleeBufs ??= {};
-    let buf = this._meleeBufs[kind];
-    if (!buf) {
-      const sr = actx.sampleRate;
-      const len = kind === 'heavy' ? 0.34 : kind === 'thud' ? 0.16 : 0.22;
-      buf = actx.createBuffer(1, Math.floor(sr * len), sr);
-      const d = buf.getChannelData(0);
-      let seed = kind === 'heavy' ? 7 : kind === 'thud' ? 11 : 3;
-      let y1 = 0, y2 = 0, lp = 0;
-      for (let i = 0; i < d.length; i++) {
-        seed = (seed * 1103515245 + 12345) >>> 0;
-        const n = (seed / 4294967296) * 2 - 1;
-        const u = i / d.length;
-        if (kind === 'thud') {
-          // a dull knock: low-passed noise and a falling low tone
-          lp += (n - lp) * 0.08;
-          const tone = Math.sin(2 * Math.PI * (140 - 60 * u) * (i / sr));
-          d[i] = (lp * 1.6 + tone * 0.7) * Math.exp(-u * 9);
-        } else {
-          // resonant band-pass whose centre sweeps 600 -> 2600 -> 900 Hz
-          const f = 600 + 2000 * Math.sin(Math.PI * Math.min(1, u * 1.3));
-          const w = (2 * Math.PI * f) / sr, q = 3.2;
-          const a = Math.sin(w) / (2 * q), c = Math.cos(w);
-          const y = (a * n + 2 * c * y1 - (1 - a) * y2) / (1 + a);
-          y2 = y1;
-          y1 = y;
-          d[i] = y * 2.6 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 1.5;
-        }
-      }
-      this._meleeBufs[kind] = buf;
-    }
+    const buf = this._knife?.[kind];
+    if (!buf) return;
     this._n++;
-    const level = kind === 'thud' ? 0.9 : kind === 'heavy' ? 0.75 : 0.6;
-    this._voice(buf, at ?? null, level, 0.94 + ((this._n * 0.37) % 1) * 0.12);
+    const level = kind === 'hit' ? 0.85 : kind === 'heavy' ? 0.7 : 0.6;
+    this._voice(buf, at ?? null, level, 0.93 + ((this._n * 0.37) % 1) * 0.14);
+  }
+
+  /** Reload handling sounds, head-locked: only our own weapon emits clip phases. */
+  _onReload(e) {
+    if (!this.running || !this._mech || e?.actor) return;
+    const kinds = RELOAD_SOUNDS[e?.phase];
+    if (!kinds) return;
+    this._n++;
+    // the pistol's parts are smaller and lighter: a touch higher
+    const base = e.weapon === 'pistol' || e.weapon?.id === 'pistol' ? 1.12 : 1;
+    for (const k of kinds) this._voice(this._mech[k], null, MECH_LEVEL[k], base * (0.97 + ((this._n * 0.37) % 1) * 0.06));
+    this.stats.mech = (this.stats.mech ?? 0) + 1;
   }
 
   _onFire(e) {
@@ -386,7 +372,7 @@ export class DuelAudioSystem {
       return;
     }
     const list = this._steps?.[kind];
-    if (list) this._voice(list[this._n % list.length], at, level, 0.97 + ((this._n * 0.61) % 1) * 0.06);
+    if (list) this._voice(list[this._n % list.length], at, level * STEP_GAIN, 0.97 + ((this._n * 0.61) % 1) * 0.06);
   }
 
   /** Other players' footsteps from how far each avatar has moved on the ground. */
