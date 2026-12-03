@@ -71,6 +71,8 @@ const PUMP_SLICES = {
   pumpback: ['reload_shotgun', 0.03, 0.15], // pump back (the clack at 0.10)
   pumpfwd: ['reload_shotgun', 0.19, 0.24], // pump forward (0.24)
 };
+/** The pump recording is hot (RMS ~8 dB over the shot): keep it ~14 dB under the shotgun's blast. */
+const PUMP_LEVEL = 0.09;
 const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
 const RELOAD_FILE_LEVEL = 0.55;
 const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
@@ -120,7 +122,7 @@ export class DuelAudioSystem {
         if (!this.running) return;
         const pump = PUMP_SLICES[e?.phase];
         if (pump) {
-          if (this._files.fx[pump[0]]) this._voice(this._files.fx[pump[0]], null, 0.7, 1, 9, [pump[1], pump[2]]);
+          if (this._files.fx[pump[0]]) this._voice(this._files.fx[pump[0]], null, PUMP_LEVEL, 1, 9, [pump[1], pump[2]]);
         } else if (this._files.fx.bolt_sniper) this._voice(this._files.fx.bolt_sniper, null, 0.6);
       }),
       ctx.events.on('player:footstep', (e) => this._step(e?.stance === 'crouch' ? 'crouch' : e?.running ? 'run' : 'walk', null, 1)),
