@@ -55,13 +55,25 @@ const PART_MATS = {
 /**
  * Knife looks (cosmetic: the same reach and damage). Each: its model, a turn
  * about X that lays its handle along the fist, and where its tip and the
- * middle of its edge are (model space, before the turn).
+ * middle of its edge are (model space, before the turn). Optional: `mats`
+ * (per-part [color, roughness, metalness]) and `smooth` (parts drawn with
+ * smooth normals; the rest is flat-shaded).
  */
 export const KNIFE_SKINS = {
-  // smooth: the model is a sculpted height field (tools/blender/karambit_mesh.py): smooth normals
   combat: { label: 'COMBAT', model: KNIFE_MODEL, tilt: 0, tip: [0, -0.01, -0.234], mid: [0, 0, -0.14] },
-  // tools/blender/karambit.py: the handle runs 15° down toward the ring
-  karambit: { label: 'KARAMBIT', model: KARAMBIT_MODEL, smooth: true, tilt: -0.26, tip: [0, -0.036, -0.128], mid: [0, -0.03, -0.09] },
+  // tools/blender/karambit.py: hard-edged metal (flat-shaded), a soft leather
+  // grip (smooth); the handle runs 15° down toward the ring
+  karambit: {
+    label: 'KARAMBIT', model: KARAMBIT_MODEL, smooth: ['dark'], tilt: -0.26, tip: [0, -0.036, -0.128], mid: [0, -0.03, -0.09],
+    mats: {
+      blade: [0x9da3a9, 0.38, 0.9],
+      edge: [0xc9ced3, 0.26, 1.0],
+      grip: [0x3b3f45, 0.42, 0.85], // gunmetal
+      guard: [0x2b2e33, 0.4, 0.85],
+      plate: [0xa9afb6, 0.3, 0.9], // the silver plate behind the guard
+      dark: [0x1d1e21, 0.88, 0.0], // leather and its cords
+    },
+  },
 };
 
 /** The knife as a THREE.Group: origin in the palm, tip toward -Z, spine +Y. */
@@ -78,9 +90,9 @@ export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
     geo.setIndex(d.indices);
     geo.computeVertexNormals();
-    const [color, roughness, metalness, emissive] = PART_MATS[part] ?? PART_MATS.dark;
-    // a sculpted (height-field) model reads clean with smooth normals; flat faces sparkle
-    const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !sk.smooth });
+    const [color, roughness, metalness, emissive] = sk.mats?.[part] ?? PART_MATS[part] ?? PART_MATS.dark;
+    // metal reads crisp flat-shaded; soft parts (leather) are listed in `smooth`
+    const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !sk.smooth?.includes(part) });
     if (emissive) {
       m.emissive.setHex(emissive);
       m.emissiveIntensity = 1.6;

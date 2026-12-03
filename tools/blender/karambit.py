@@ -8,6 +8,7 @@ domed cushion (drawn smooth).
   python3 -I tools/blender/karambit_trace.py tools/blender/ref/karambit_side.png <out_dir>/trace.json
   blender -b -P tools/blender/karambit.py -- <out_dir>/trace.json <out_dir>
   python3 tools/blender/knife2json.py <out_dir>/karambit.glb src/weapons/models/karambit.json
+  python3 -I tools/blender/karambit_leather.py <out_dir>/trace.json src/weapons/models/karambit.json
 
 Blender frame as in knife.py: +Y toward the tip, +Z up, X the thickness,
 origin in the middle of the grip. Parts (one object per material):
@@ -43,9 +44,23 @@ def apply_all(o):
     for m in list(o.modifiers):
         bpy.ops.object.modifier_apply(modifier=m.name)
 
-def boolean(target, cutter, op='DIFFERENCE'):
+def boolean(target, cutter, op='DIFFERENCE', solver='EXACT'):
+    """EXACT, unless it wipes the mesh out (it can on clamped bevels): then FAST."""
+    if solver == 'EXACT':
+        keep = target.data.copy()
+        n0 = len(target.data.polygons)
+        m = target.modifiers.new('b', 'BOOLEAN')
+        m.operation = op; m.object = cutter; m.solver = 'EXACT'
+        bpy.context.view_layer.objects.active = target
+        bpy.ops.object.modifier_apply(modifier='b')
+        if len(target.data.polygons) >= n0 * 0.5:
+            bpy.data.objects.remove(cutter)
+            bpy.data.meshes.remove(keep)
+            return
+        target.data = keep
+        print('  EXACT failed on', target.name, '- FAST')
     m = target.modifiers.new('b', 'BOOLEAN')
-    m.operation = op; m.object = cutter; m.solver = 'EXACT'
+    m.operation = op; m.object = cutter; m.solver = 'FAST'
     bpy.context.view_layer.objects.active = target
     bpy.ops.object.modifier_apply(modifier='b')
     bpy.data.objects.remove(cutter)
@@ -64,9 +79,11 @@ def slab(name, pts, half):
         f.append([i, j, n + j, n + i])
     return mesh_obj(name, v, f)
 
-def bevel(o, w, seg=1):
+def bevel(o, w, seg=1, angle=35, clamp=True):
+    """One flat chamfer (seg 1) on every edge sharper than `angle`; it clamps
+    where the shape is thin (needle tips), so it never folds over itself."""
     m = o.modifiers.new('bv', 'BEVEL'); m.width = w; m.segments = seg; m.limit_method = 'ANGLE'
-    m.angle_limit = math.radians(35)
+    m.angle_limit = math.radians(angle); m.use_clamp_overlap = clamp
     apply_all(o)
 
 def chamfer(o, steps):
@@ -133,7 +150,7 @@ for k, i in enumerate(idx):
 body = [B[(S0 + L - 1 + k) % n] for k in range(n - L + 2)]  # last edge pt .. round the spine .. first edge pt
 body = body[1:-1]
 body = [grind[-1]] + body + [grind[0]] + grind[1:-1]
-blade = slab('blade', body, [half(p[0]) * (0.8 if p not in grind else 1.0) for p in body])
+blade = slab('blade', body, [half(p[0]) for p in body])  # half() is linear in y: the flats stay planar
 # edge: quads from the grind line (full thickness) to the edge (zero)
 ev, ef = [], []
 for k, i in enumerate(idx):
@@ -144,52 +161,82 @@ for k in range(L - 1):
     a, b = 3 * k, 3 * (k + 1)
     ef += [[a, a + 1, b + 1, b], [a + 1, a + 2, b + 2, b + 1]]
 edge = mesh_obj('edge', ev, ef)
-bevel(blade, 0.0007, 1)  # a crisp chamfer along the spine
+bevel(blade, 0.0009, 1)  # a crisp chamfer round the spine and the hooks
 
 # ------------------------------------------------------------ the handle --
 FR = [tuple(p) for p in T['frame']]
 HF = 0.0085  # half the frame's thickness at its flat top (17 mm)
-grip = slab('grip', [tuple(p) for p in T['frame']], HF - 0.0028)
-chamfer(grip, [(0.0030, 0.0028)])  # 45° sides up to a flat top
-hole = [tuple(p) for p in T['hole']]
-hc = Vector((sum(p[0] for p in hole) / len(hole), sum(p[1] for p in hole) / len(hole)))
-bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=math.dist(hole[0], hc), depth=0.06,
-                                    location=(0, hc.x, hc.y), rotation=(0, math.pi / 2, 0))
-boolean(grip, bpy.context.object)
-bevel(grip, 0.0006, 1)  # the ring's hole: a small crisp break
-# the leather's pocket: 1.2 mm deep, crisp walls (the cushion itself is
-# karambit_leather.py: a soft height field, merged in after export)
-POCKET = HF - 0.0012
-for side in (1, -1):
-    cut = slab('pocket', [tuple(p) for p in T['wrap']], 0.0065)
-    cut.location.x = side * (POCKET + 0.0065)
-    apply_all(cut)
-    bpy.ops.object.transform_apply(location=True)
-    boolean(grip, cut)
-guard = slab('guard', [tuple(p) for p in T['bolster']], HF + 0.0004)
-bevel(guard, 0.0018, 1)
+def chamfered_obj(name, g):
+    """karambit_trace.py's chamfered slab (crisp 45° sides, a flat top, a
+    ridge where it is thin): both faces from its triangles, walls round it."""
+    n = len(g['pts'])
+    v = [(p[2], p[0], p[1]) for p in g['pts']] + [(-p[2], p[0], p[1]) for p in g['pts']]
+    f = [list(t) for t in g['tris']] + [[n + t[0], n + t[2], n + t[1]] for t in g['tris']]
+    for lp in g['loops']:
+        for i in range(len(lp)):
+            a, b = lp[i], lp[(i + 1) % len(lp)]
+            f.append([a, b, n + b, n + a])
+    return mesh_obj(name, v, f)
+
+grip = chamfered_obj('grip', T['grip_mesh'])  # 45° sides up to a flat top
+
+def pocket(target, pts, top, depth, out=0.03):
+    """Cut `pts` into both flat faces of `target`, from `top` down `depth`."""
+    for side in (1, -1):
+        cut = slab('cut', pts, out / 2)
+        for v in cut.data.vertices:
+            v.co.x += side * (top - depth + out / 2)
+        boolean(target, cut)
+
+# the ring's inner band: a step 1 mm down round the hole
+rc, rr = Vector(T['ring']['c']), T['ring']['r']
+band = [tuple(rc + Vector((math.cos(a), math.sin(a))) * (rr + 0.0024)) for a in [i * math.tau / 40 for i in range(40)]]
+pocket(grip, band, HF, 0.0010)
+# the leather's pocket: 2 mm deep; the rim's edge broken by the bevel below
+POCKET = HF - 0.0020
+pocket(grip, [tuple(p) for p in T['wrap']], HF, 0.0020)
+bevel(grip, 0.0006, 1, 60)  # break the pockets' square rims
+
+# the raised silver plate behind the guard
+plate = slab('plate', [tuple(p) for p in T['plate']], HF + 0.0012)
+bevel(plate, 0.0015)
+# the guard: the bolster plate, and the arrowhead over it (the thickest part)
+gbody = slab('guard', [tuple(p) for p in T['guard_body']], HF + 0.0004)
+bevel(gbody, 0.0012)
+gtop = slab('guard', [tuple(p) for p in T['guard_top']], HF + 0.0014)
+bevel(gtop, 0.0018)
+pocket(gtop, [tuple(p) for p in T['window']], HF + 0.0014, 0.0012)
 
 # ---------------------------------------------------------------- inlays --
+# each sits in a channel cut 0.9 mm into the surface, a little below its lip
 glows = []
 for g in T['glow']:
     pts = [tuple(p) for p in g['pts']]
     if g['on'] == 'blade':
-        h = half(sum(p[0] for p in pts) / len(pts)) * 0.8 + 0.00025
-        glows.append(slab('glow', pts, h))
+        top = half(sum(p[0] for p in pts) / len(pts))
+        pocket(blade, pts, top, 0.0009)
     else:
-        # follow the frame: on its flat top, or down its 45° chamfer
-        h = [min(HF, HF - 0.0028 + edge_dist(p, FR)) + 0.0003 for p in pts]
-        glows.append(slab('glow', pts, h))
+        top = min(HF, HF - 0.0028 + min(edge_dist(p, FR) for p in pts))
+        pocket(grip, pts, top, 0.0009)
+    glows.append(slab('glow', pts, top - 0.0004))
 bpy.ops.object.select_all(action='DESELECT')
 for o in glows: o.select_set(True)
 bpy.context.view_layer.objects.active = glows[0]
 bpy.ops.object.join()
 glow = bpy.context.object
-glow.name = 'glow'
 
-objs = {'blade': blade, 'edge': edge, 'guard': guard, 'grip': grip, 'glow': glow}
+def join_as(objs, name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    return bpy.context.object
+
+guard = join_as([gbody, gtop], 'guard')
+objs = {'blade': blade, 'edge': edge, 'guard': guard, 'grip': grip, 'plate': plate, 'glow': glow}
 for k, o in objs.items():
     o.name = k
+    o.data.name = k
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=os.path.join(out, 'karambit.glb'), export_format='GLB', use_selection=True,
                           export_apply=True, export_yup=True, export_normals=True,

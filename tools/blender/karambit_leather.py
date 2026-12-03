@@ -1,11 +1,12 @@
 """
 The karambit's leather grip: a soft, domed cushion over the panel outline
-(karambit_trace.py's `wrap`), set into the 1.2 mm pocket karambit.py cuts in
-the frame. Added to the model json as the part `dark` (drawn smooth-shaded).
+(karambit_trace.py's `wrap`), set into the 2 mm pocket karambit.py cuts in
+the frame, with round cords wrapped across it in an X (`straps`). Added to the model json as the part `dark` (drawn smooth-shaded).
   python3 -I tools/blender/karambit_leather.py <trace.json> src/weapons/models/karambit.json
 
-A height field: the thickness rises from the pocket floor at the outline to
-2.4 mm above it, easing in over 4.5 mm (a padded, rounded edge).
+A height field: the cushion rises from the pocket floor at the outline to just
+under the frame's rim, easing in over 4.5 mm (a padded, rounded edge); each
+cord adds a rounded ridge 7 mm wide that stands a little proud of the rim.
 """
 import json, sys
 import cv2, numpy as np
@@ -14,8 +15,9 @@ T = json.load(open(sys.argv[1]))
 out = sys.argv[2]
 model = json.load(open(out))
 HF = 0.0085
-FLOOR = HF - 0.0012          # the pocket's floor (karambit.py)
-RISE, EASE = 0.0024, 0.0045  # the dome: how high, over how far in
+FLOOR = HF - 0.0020          # the pocket's floor (karambit.py)
+RISE, EASE = 0.0016, 0.0045  # the dome: how high, over how far in
+CORD_R, CORD_H = 0.0035, 0.0012  # a cord's half width and height
 R = 0.00012                  # metres per raster pixel
 
 # the outline in the game frame: (z, y) = (-blender y, blender z)
@@ -32,7 +34,7 @@ Hh, Ww = mask.shape
 seg = np.linalg.norm(np.diff(np.vstack([pix, pix[:1]]).astype(float), axis=0), axis=1)
 acc = np.concatenate([[0], np.cumsum(seg)])
 closed = np.vstack([pix, pix[:1]]).astype(float)
-STEP = 12  # px (1.4 mm)
+STEP = 9  # px (1.1 mm): fine enough for the cords
 tt = np.linspace(0, acc[-1], max(8, int(acc[-1] / (STEP * 0.6))), endpoint=False)
 pts = list(zip(np.interp(tt, acc, closed[:, 0]), np.interp(tt, acc, closed[:, 1])))
 gy, gx = np.mgrid[STEP // 2:Hh:STEP, STEP // 2:Ww:STEP]
@@ -57,6 +59,15 @@ for t in sub.getTriangleList():
 d = dist[np.clip(P[:, 1].round().astype(int), 0, Hh - 1), np.clip(P[:, 0].round().astype(int), 0, Ww - 1)]
 u = np.clip(d / EASE, 0, 1)
 h = FLOOR + RISE * (1 - (1 - u) ** 2)
+zy0 = P * R + lo
+def seg_dist(p, a, b):
+    ab = b - a
+    t = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1)
+    return np.linalg.norm(p - (a + np.outer(t, ab)), axis=1)
+for st in T['straps']:
+    line = np.array([[-q[0], q[1]] for q in st])
+    ds = np.min([seg_dist(zy0, line[i], line[i + 1]) for i in range(len(line) - 1)], axis=0)
+    h += CORD_H * np.sqrt(np.clip(1 - (ds / CORD_R) ** 2, 0, 1)) * np.clip(d / 0.0015, 0, 1)
 
 pos, idx = [], []
 zy = P * R + lo
