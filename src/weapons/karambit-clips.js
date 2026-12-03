@@ -141,6 +141,7 @@ function inspectClip() {
   keys.push(key(end + 1.0, 0.8, 0.66, [0.1, 1, 0], FACE, H.up, 'out'));
   keys.push(k(end + 1.2, scr(0.8, 0.7, D), IDLE.r, 0, 0, 'out'));
   keys.push(idle(end + 1.45));
+  keys.spline = true; // dense keys: joined by a smooth curve, not straight lines
   return keys;
 }
 

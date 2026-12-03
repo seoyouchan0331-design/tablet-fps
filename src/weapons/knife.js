@@ -151,6 +151,7 @@ const _hb = new THREE.Quaternion();
 export function sampleClip(clip, t, out, gripQ = null) {
   let i = 0;
   while (i < clip.length - 2 && clip[i + 1].t <= t) i++;
+  if (clip.spline) return sampleBaked(bakeClip(clip, gripQ), t, out);
   const a = clip[i], b = clip[Math.min(i + 1, clip.length - 1)];
   const span = b.t - a.t;
   const u = span > 0 ? EASE[b.ease ?? 'smooth'](Math.min(1, Math.max(0, (t - a.t) / span))) : 1;
@@ -168,6 +169,149 @@ export function sampleClip(clip, t, out, gripQ = null) {
   out.s = a.s + (b.s - a.s) * u;
   out.l = (a.l ?? 1) + ((b.l ?? 1) - (a.l ?? 1)) * u;
   out.o = (u < 0.5 ? a.o : b.o) ?? 0;
+  return out;
+}
+
+const _q4 = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const _h4 = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+
+/** Cubic Hermite through b and c (times tb, tc), tangents from the neighbours a and d (non-uniform Catmull-Rom). */
+function hermite(a, b, c, d, ta, tb, tc, td, t) {
+  const h = tc - tb;
+  const u = h > 0 ? Math.min(1, Math.max(0, (t - tb) / h)) : 1;
+  const mb = ((c - a) / Math.max(1e-6, tc - ta)) * h;
+  const mc = ((d - b) / Math.max(1e-6, td - tb)) * h;
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * mb + (-2 * u3 + 3 * u2) * c + (u3 - u2) * mc;
+}
+
+/** Quaternions of 4 keys on one hemisphere (so the curve takes the short way). */
+function quats4(clip, ids, outQ, outH, gripQ) {
+  for (let j = 0; j < 4; j++) {
+    const key = clip[ids[j]];
+    outQ[j].setFromEuler(_e.set(key.r[1], key.r[0], key.r[2], 'YXZ'));
+    if (key.h) outH[j].setFromEuler(_e.set(key.h[1], key.h[0], key.h[2], 'YXZ'));
+    else outH[j].copy(outQ[j]).multiply(gripQ ?? _ha.identity());
+  }
+  for (const Q of [outQ, outH]) {
+    for (const j of [0, 2]) if (Q[j].dot(Q[1]) < 0) Q[j].set(-Q[j].x, -Q[j].y, -Q[j].z, -Q[j].w);
+    if (Q[3].dot(Q[2]) < 0) Q[3].set(-Q[3].x, -Q[3].y, -Q[3].z, -Q[3].w);
+  }
+}
+
+/**
+ * A clip marked `spline`: dense keys (taken off a reference frame by frame)
+ * joined by a smooth curve through every key, position and both turns, so
+ * the motion carries through a key instead of changing course at it. A key
+ * with ease 'out' is a stop: the curve arrives there at rest.
+ */
+function sampleSpline(clip, i, t, out, gripQ) {
+  const n = clip.length - 1;
+  const ib = i, ic = Math.min(i + 1, n);
+  const stopB = clip[ib].ease === 'out' || ib === 0, stopC = clip[ic].ease === 'out' || ic === n;
+  const ia = stopB ? ib : Math.max(0, i - 1), id = stopC ? ic : Math.min(n, i + 2);
+  const A = clip[ia], B = clip[ib], C = clip[ic], Dk = clip[id];
+  // at a stop the curve's tangent is zero: use the key itself as its neighbour on that side
+  const ta = stopB ? B.t - 1 : A.t, td = stopC ? C.t + 1 : Dk.t;
+  const f = (sel) => hermite(stopB ? sel(B) : sel(A), sel(B), sel(C), stopC ? sel(C) : sel(Dk), ta, B.t, C.t, td, t);
+  out.p.set(f((k) => k.p[0]), f((k) => k.p[1]), f((k) => k.p[2]));
+  quats4(clip, [ia, ib, ic, id], _q4, _h4, gripQ);
+  const fq = (Q, o) => {
+    const g = (j) => (stopB && j === 0 ? Q[1] : stopC && j === 3 ? Q[2] : Q[j]);
+    o.set(
+      hermite(g(0).x, Q[1].x, Q[2].x, g(3).x, ta, B.t, C.t, td, t),
+      hermite(g(0).y, Q[1].y, Q[2].y, g(3).y, ta, B.t, C.t, td, t),
+      hermite(g(0).z, Q[1].z, Q[2].z, g(3).z, ta, B.t, C.t, td, t),
+      hermite(g(0).w, Q[1].w, Q[2].w, g(3).w, ta, B.t, C.t, td, t),
+    ).normalize();
+  };
+  fq(_q4, out.q);
+  if (out.h) fq(_h4, out.h);
+  out.s = f((k) => k.s);
+  out.l = 1;
+  const u = C.t > B.t ? (t - B.t) / (C.t - B.t) : 1;
+  out.o = (u < 0.5 ? B.o : C.o) ?? 0;
+  return out;
+}
+
+const BAKE_HZ = 60;
+const BAKE_SIGMA = 0.035; // s: how much the baked motion is smoothed
+const _bq = new THREE.Quaternion();
+const _bo = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, l: 1, o: 0 };
+
+/**
+ * A `spline` clip is baked once per hand grip: sampled on its curve at 60 Hz,
+ * then smoothed in time (Gaussian, BAKE_SIGMA), so neither the knife nor the
+ * hand changes course or speed abruptly at a key. Keys that are stops (ease
+ * 'out') are left sharp: the smoothing does not reach across them.
+ */
+function bakeClip(clip, gripQ) {
+  if (clip._bake && clip._bakeGrip === gripQ) return clip._bake;
+  const T = clip[clip.length - 1].t;
+  const n = Math.ceil(T * BAKE_HZ) + 1;
+  const raw = { p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), o: new Uint8Array(n), seg: new Int32Array(n) };
+  // segments split at stops: smoothing stays inside one
+  const stops = clip.map((k, i) => (i === 0 || k.ease === 'out' ? k.t : null)).filter((x) => x != null);
+  let prevQ = null, prevH = null;
+  for (let j = 0; j < n; j++) {
+    const t = Math.min(T, j / BAKE_HZ);
+    let i = 0;
+    while (i < clip.length - 2 && clip[i + 1].t <= t) i++;
+    sampleSpline(clip, i, t, _bo, gripQ);
+    if (prevQ && _bo.q.dot(prevQ) < 0) _bo.q.set(-_bo.q.x, -_bo.q.y, -_bo.q.z, -_bo.q.w);
+    if (prevH && _bo.h.dot(prevH) < 0) _bo.h.set(-_bo.h.x, -_bo.h.y, -_bo.h.z, -_bo.h.w);
+    _bo.p.toArray(raw.p, j * 3);
+    _bo.q.toArray(raw.q, j * 4);
+    _bo.h.toArray(raw.h, j * 4);
+    raw.s[j] = _bo.s;
+    raw.o[j] = _bo.o;
+    raw.seg[j] = stops.filter((x) => x <= t + 1e-6).length;
+    prevQ = (prevQ ?? new THREE.Quaternion()).copy(_bo.q);
+    prevH = (prevH ?? new THREE.Quaternion()).copy(_bo.h);
+  }
+  // Gaussian smoothing within a segment
+  const R = Math.ceil(BAKE_SIGMA * BAKE_HZ * 2.5);
+  const w = [];
+  for (let k = -R; k <= R; k++) w.push(Math.exp(-0.5 * (k / (BAKE_SIGMA * BAKE_HZ)) ** 2));
+  const bake = { n, T, p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), o: raw.o };
+  for (let j = 0; j < n; j++) {
+    let W = 0;
+    const acc = new Float64Array(12);
+    for (let k = -R; k <= R; k++) {
+      const m = j + k;
+      if (m < 0 || m >= n || raw.seg[m] !== raw.seg[j]) continue;
+      const wk = w[k + R];
+      W += wk;
+      for (let c = 0; c < 3; c++) acc[c] += raw.p[m * 3 + c] * wk;
+      for (let c = 0; c < 4; c++) acc[3 + c] += raw.q[m * 4 + c] * wk;
+      for (let c = 0; c < 4; c++) acc[7 + c] += raw.h[m * 4 + c] * wk;
+      acc[11] += raw.s[m] * wk;
+    }
+    for (let c = 0; c < 3; c++) bake.p[j * 3 + c] = acc[c] / W;
+    _bq.set(acc[3], acc[4], acc[5], acc[6]).normalize().toArray(bake.q, j * 4);
+    _bq.set(acc[7], acc[8], acc[9], acc[10]).normalize().toArray(bake.h, j * 4);
+    bake.s[j] = acc[11] / W;
+  }
+  clip._bake = bake;
+  clip._bakeGrip = gripQ;
+  return bake;
+}
+
+const _bq2 = new THREE.Quaternion();
+function sampleBaked(B, t, out) {
+  const x = Math.min(B.n - 1, Math.max(0, t * BAKE_HZ));
+  const j = Math.min(B.n - 2, Math.floor(x));
+  const u = x - j;
+  out.p.set(
+    B.p[j * 3] + (B.p[j * 3 + 3] - B.p[j * 3]) * u,
+    B.p[j * 3 + 1] + (B.p[j * 3 + 4] - B.p[j * 3 + 1]) * u,
+    B.p[j * 3 + 2] + (B.p[j * 3 + 5] - B.p[j * 3 + 2]) * u,
+  );
+  out.q.fromArray(B.q, j * 4).slerp(_bq2.fromArray(B.q, j * 4 + 4), u);
+  if (out.h) out.h.fromArray(B.h, j * 4).slerp(_bq2.fromArray(B.h, j * 4 + 4), u);
+  out.s = B.s[j] + (B.s[j + 1] - B.s[j]) * u;
+  out.l = 1;
+  out.o = B.o[u < 0.5 ? j : j + 1];
   return out;
 }
 
@@ -544,7 +688,9 @@ export class MeleeSystem {
       this._handP.copy(this._gripAt).applyQuaternion(P.h).negate().add(P.p);
       this.armR.solve(this._handP, this._handQ);
       const grip = this._poses[P.o ? 1 : 0]; // twirls ride on open fingers
-      if (this.armR.pose !== grip) this.armR.setPose(grip);
+      // the fingers open and close over ~0.06 s (no snap); held still (tests), straight there
+      if (dt > 0) this.armR.easePose(grip, 1 - Math.exp(-dt / 0.03));
+      else if (this.armR.pose !== grip) this.armR.setPose(grip);
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----

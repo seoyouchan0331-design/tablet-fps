@@ -1168,6 +1168,30 @@ export class Arm {
   }
 
   /** Static finger poses. The trigger finger is driven separately. */
+  /**
+   * Ease the fingers toward pose `name` (k: 0..1 of the way this call), so a
+   * hand opens and closes over a few frames instead of snapping.
+   */
+  easePose(name, k) {
+    const P = this.poses?.[name] ?? HAND_POSES[name] ?? HAND_POSES.wrap;
+    const to = (o, v) => o + (v - o) * k;
+    for (let i = 0; i < 4; i++) {
+      const curl = P.fingers[i];
+      for (let j = 0; j < 3; j++) {
+        const r = this.fingers[i].joints[j].rotation;
+        r.x = to(r.x, -curl[j]);
+      }
+    }
+    this.thumb.joints[0].rotation.x = to(this.thumb.joints[0].rotation.x, -P.thumb[0]);
+    this.thumb.joints[1].rotation.x = to(this.thumb.joints[1].rotation.x, -P.thumb[1]);
+    if (P.thumbBase) {
+      const r = this.thumb.root.rotation;
+      r.set(to(r.x, P.thumbBase[0]), to(r.y, P.thumbBase[1]), to(r.z, P.thumbBase[2]));
+    }
+    this.pose = name;
+    return this;
+  }
+
   setPose(name) {
     const P = this.poses?.[name] ?? HAND_POSES[name] ?? HAND_POSES.wrap;
     for (let i = 0; i < 4; i++) {
