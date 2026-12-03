@@ -113,6 +113,18 @@ export const WEAPON_DEFS = {
     // the pistol grip are on screen (hands only: there is no arm to read).
     hipPos: [0.114, -0.165, -0.3],
     hipRot: [-0.05, 0.081, -0.135],
+    /**
+     * Support hand held from the thumb side: wrist low, hand standing up the
+     * near flank of the handguard, palm under it, fingers wrapped out of sight
+     * on the far side. Built on the faceted hand (see Viewmodel._makeThumbSideArm).
+     * gripL is in weapon space against the low-poly handguard (r 21.5 mm).
+     */
+    support: {
+      style: 'thumbSide',
+      handguardR: 0.0215,
+      shoulderL: [-0.26, -0.42, 0.0],
+      gripL: { pos: [-0.0475, -0.015, -0.1357], finger: [0.298, 0.596, -0.745], back: [-0.795, -0.276, -0.539] },
+    },
     adsCant: [0, 0, 0.004],
     /* Eye to the rear lens.
      *
@@ -286,6 +298,7 @@ const RIFLE = WEAPON_DEFS.rifle;
 WEAPON_DEFS.shotgun = {
   ...RIFLE,
   id: 'shotgun',
+  support: null, // keeps the standard clamp until it is fitted to this gun
   label: 'VX-12',
   class: 'shotgun',
   caliber: '12ga',
@@ -329,6 +342,7 @@ WEAPON_DEFS.shotgun = {
 WEAPON_DEFS.sniper = {
   ...RIFLE,
   id: 'sniper',
+  support: null, // keeps the standard clamp until it is fitted to this gun
   label: 'LR-7',
   class: 'sniper',
   caliber: '.308',

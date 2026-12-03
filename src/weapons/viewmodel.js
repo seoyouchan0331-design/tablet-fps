@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Arm, HAND_POSES } from './hands.js';
+import { Arm, HAND_POSES, HAND_DETAIL } from './hands.js';
 import { buildClips, makeSampleResult } from './clips.js';
 import { triCount, mergeAll } from './geometry.js';
 import {
@@ -152,6 +152,12 @@ export class Viewmodel {
     });
     this.rig.add(this.armR.root);
     this.rig.add(this.armL.root);
+    // The thumb-side support hand (weapons whose def.support.style says so).
+    // setActive swaps it in as this.armL; only one left arm is ever visible.
+    this.armLStd = this.armL;
+    this.armLThumb = this._makeThumbSideArm(handMats);
+    this.armLThumb.root.visible = false;
+    this.rig.add(this.armLThumb.root);
     /**
      * The arms get the SAME curvature-mask treatment the weapon does. Without
      * this every wear/grime/AO number in `sleeve`, `glove`, `glove_pad` and
@@ -462,10 +468,48 @@ export class Viewmodel {
    * `orm.r *= 1 - vColor.b * wear[2]`; wear[2] is 0.5 on every weapon material,
    * so a mask of 0.9 is the 0.55 multiply asked for.
    */
+  /**
+   * The faceted left hand for the thumb-side hold. From the camera only the
+   * wrist, the palm and the stub of the index finger show, standing up the near
+   * flank of the handguard, so the thumb is hidden (it only ever crossed the
+   * gun or speared the palm), the index keeps its first segment only, and the
+   * whole arm wears one material so sleeve, cuff and glove read as one block.
+   */
+  _makeThumbSideArm(handMats) {
+    const prev = HAND_DETAIL.faceted;
+    HAND_DETAIL.faceted = true;
+    const arm = new Arm(-1, handMats, { scale: 0.97, shoulderX: 0.2, shoulderY: -0.22, shoulderZ: 0.02, pose: 'clamp' });
+    HAND_DETAIL.faceted = prev;
+    arm.hand.scale.set(1.2, 1.6, 1.05);
+    arm.thumb.root.visible = false;
+    for (const c of arm.fingers[0].joints[1].children) c.visible = false;
+    arm.root.traverse((o) => {
+      if (o.material) o.material = handMats.glove;
+    });
+    return arm;
+  }
+
   _fitSupportHand(w) {
-    const hg = w.model.nodes.handguard;
+    const hg0 = w.model.nodes.handguard;
+    const sup = w.def?.support;
+    if (sup?.style === 'thumbSide' && hg0) {
+      w.gripL = { ...w.gripL, ...sup.gripL };
+      w.shoulderL = new THREE.Vector3().fromArray(sup.shoulderL);
+      w.armL = this.armLThumb;
+    }
+    const hg = sup?.handguardR && hg0 ? { ...hg0, r: sup.handguardR } : hg0;
     const gL = w.gripL;
     if (!hg || !gL || w.id === 'pistol') return;
+    const std = this.armL;
+    if (w.armL) this.armL = w.armL;
+    try {
+      this._fitSupportHandOn(w, hg, gL);
+    } finally {
+      this.armL = std;
+    }
+  }
+
+  _fitSupportHandOn(w, hg, gL) {
     this._handPosL.fromArray(gL.pos);
     handBasis(this._handQuatL, gL.finger ?? [0.82, 0.5, -0.28], gL.back ?? [-0.5, 0.32, -0.8]);
     const poseName = `clamp:${w.id}`;
@@ -533,6 +577,12 @@ export class Viewmodel {
     this.magInHand = 0;
     this.magVisible = true;
     this.armR.setPose('grip');
+    const armL = w.armL ?? this.armLStd;
+    if (armL !== this.armL) {
+      this.armL.root.visible = false;
+      this.armL = armL;
+      this.armL.root.visible = true;
+    }
     // The FITTED clamp for this weapon, not the authored one — see _fitSupportHand.
     this.armL.setPose(w.lhandPose ?? (id === 'pistol' ? 'cup' : 'clamp'));
     return w;
@@ -936,7 +986,7 @@ export class Viewmodel {
     _q.copy(this.rig.quaternion).invert();
     _v.copy(this.shoulderR).sub(this.rig.position).applyQuaternion(_q);
     this.armR.shoulder.copy(_v);
-    _v.copy(this.shoulderL).sub(this.rig.position).applyQuaternion(_q);
+    _v.copy(w.shoulderL ?? this.shoulderL).sub(this.rig.position).applyQuaternion(_q);
     this.armL.shoulder.copy(_v);
 
     // ---- shooting hand: welded to the grip ----
@@ -1085,7 +1135,8 @@ export class Viewmodel {
       for (const m of w.meshes) m.geometry.dispose();
     }
     this.weapons.clear();
-    this.armL.dispose();
+    this.armLStd.dispose();
+    this.armLThumb.dispose();
     this.armR.dispose();
     for (const g of this._reticleGeo) g.dispose();
     this.anchor.removeFromParent();
