@@ -28,7 +28,7 @@ const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'sho
 // footsteps are synthesised (synth.js synthStep), not recorded: no files
 const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
-const FX_FILES = ['reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
+const FX_FILES = ['knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
@@ -247,10 +247,12 @@ export class DuelAudioSystem {
 
   /** The knife (mech.js synthKnife): an airy blade swish, heavier for the stab; `hit` the blade landing. */
   _melee(kind, at) {
-    const buf = this._knife?.[kind];
+    // swings: the user's recordings once decoded (knife_light / knife_heavy); the hit stays synthesised
+    const file = kind === 'hit' ? null : this._files.fx[`knife_${kind}`];
+    const buf = file ?? this._knife?.[kind];
     if (!buf) return;
     this._n++;
-    const level = kind === 'hit' ? 0.85 : kind === 'heavy' ? 0.7 : 0.6;
+    const level = kind === 'hit' ? 0.85 : file ? (kind === 'heavy' ? 0.8 : 0.75) : kind === 'heavy' ? 0.7 : 0.6;
     this._voice(buf, at ?? null, level, 0.93 + ((this._n * 0.37) % 1) * 0.14);
   }
 

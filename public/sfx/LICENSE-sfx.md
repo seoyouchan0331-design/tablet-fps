@@ -46,3 +46,10 @@ Reload sounds (mono MP3, re-encoded; the game plays slices of them on the reload
 
 These two are not from the CC0 libraries above; their licence is the owner's to confirm.
 Until they decode, synthesised versions play (src/audio/mech.js).
+
+Knife swings (mono MP3, re-encoded), supplied by the project owner; licence is the owner's to confirm:
+
+| file | source |
+|---|---|
+| knife_light.mp3 | konpeito_sound knife_swish02 (261130), +1.2 dB |
+| knife_heavy.mp3 | musicholder sword sound (260274), leading silence trimmed, tail faded, +6 dB |
