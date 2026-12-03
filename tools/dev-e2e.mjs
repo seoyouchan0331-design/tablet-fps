@@ -224,7 +224,7 @@ const karam = await p.evaluate(async () => {
   return out;
 });
 console.log('karambit', JSON.stringify(karam));
-if (karam.skin !== 'karambit' || karam.clip !== 'slash1' || karam.combo.length !== 2 || !(karam.pivot > 0.04)) fail('the karambit should swing with its own motions about its ring');
+if (karam.skin !== 'karambit' || karam.clip !== 'slash1' || karam.combo.length !== 3 || !(karam.pivot > 0.04)) fail('the karambit should swing with its own motions about its ring');
 if (karam.swung !== 1 || karam.hit < 1) fail('a karambit slash in reach should hit like the knife');
 if (karam.rInspect !== 'inspect') fail('R should inspect the knife');
 await click('party-kill');
