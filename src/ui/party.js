@@ -156,14 +156,14 @@ export class PartyUI {
       b.classList.toggle('on', s.settings.map === id);
       b.disabled = locked;
     }
-    const sl = set({ tdm: 'TEAM KILLS TO WIN', koth: 'HILL POINTS TO WIN', gun: 'KILLS (4 GUNS × 2)' }[s.settings.mode] ?? 'KILLS TO WIN');
+    const sl = set({ tdm: 'TEAM KILLS TO WIN', koth: 'HILL POINTS TO WIN', gun: 'KILLS (4 GUNS × 2)', bomb: 'ROUNDS TO WIN' }[s.settings.mode] ?? 'KILLS TO WIN');
     for (const n of PARTY_MODES[s.settings.mode].limits) {
       const b = this._btn(sl, String(n), `limit-${n}`, () => this.on.settings({ ...s.settings, scoreLimit: n }));
       b.classList.toggle('on', s.settings.scoreLimit === n);
       b.disabled = locked;
     }
-    const tl = set('TIME');
-    for (const t of TIME_LIMITS) {
+    const tl = PARTY_MODES[s.settings.mode].rounds ? null : set('TIME'); // a round has its own clock
+    for (const t of tl ? TIME_LIMITS : []) {
       const b = this._btn(tl, `${t / 60} MIN`, `time-${t}`, () => this.on.settings({ ...s.settings, timeLimit: t }));
       b.classList.toggle('on', s.settings.timeLimit === t);
       b.disabled = locked;

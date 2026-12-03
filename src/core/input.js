@@ -25,13 +25,14 @@ export const ACTIONS = {
   ads: ['KeyX'],
   swapWeapon: ['Tab', 'TouchSwap'],
   knife: ['Digit3', 'TouchKnife'],
+  use: ['Digit4', 'TouchUse'], // bomb mode: hold to plant / defuse
   pause: ['Escape'],
 };
 
 /** Virtual codes the touch overlay presses; they stay bound whatever the keyboard map is. */
 const TOUCH_CODES = {
   sprint: ['TouchSprint'], dash: ['TouchDash'], jump: ['TouchJump'], crouch: ['TouchCrouch'],
-  reload: ['TouchReload'], swapWeapon: ['TouchSwap'], grenade: ['TouchNade'], knife: ['TouchKnife'],
+  reload: ['TouchReload'], swapWeapon: ['TouchSwap'], grenade: ['TouchNade'], knife: ['TouchKnife'], use: ['TouchUse'],
   leanLeft: ['TouchLeanL'], leanRight: ['TouchLeanR'],
 };
 const LEAN_TOUCH = ['TouchLeanL', 'TouchLeanR'];

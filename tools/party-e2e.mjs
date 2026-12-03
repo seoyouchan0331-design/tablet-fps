@@ -253,6 +253,32 @@ step(`hill: ${JSON.stringify(hill)}`);
 if (hill.ring !== '2fd8ff') fail('the hill ring should be cyan (ours) for A');
 if (hill.hud < 2) fail("A's HUD does not show the hill points");
 
+// ---- bomb: the guest carries the bomb into a site and plants it with the hold button ---------
+await backToRoom();
+await click(A, 'mode-bomb');
+await waitP(B, () => window.__ENGINE__.ctx.peek('party').settings.mode === 'bomb', 15000).catch(() => fail('bomb mode did not reach the guest'));
+for (const p of [A, B]) await click(p, 'ready');
+await Promise.all([A, B].map((p) => waitP(p, () => window.__ENGINE__.ctx.peek('party').live === true, 60000).catch(() => fail('bomb match never went live'))));
+const bTeam = await A.evaluate(() => {
+  const P = window.__ENGINE__.ctx.peek('party'); const R = P.rules;
+  R.attack = P.players.get(1).team;
+  R.bomb = { state: 'carried', carrier: 1, pos: null, site: null, fuse: 0 };
+  P._hostEvents([R._bombEv()]);
+  window.__ENGINE__.ctx.peek('player').movement.teleport(0, 0.03, 0);
+  return R.attack;
+});
+// B's own view of whose round it is comes from the round event: set it as the host just did
+await B.evaluate((t) => { const P = window.__ENGINE__.ctx.peek('party'); P._bombPlay.attack = t; const s = P._bombPlay.sites[0]; window.__ENGINE__.ctx.peek('player').movement.teleport(s.x, (s.y ?? 0) + 0.1, s.z); }, bTeam);
+await waitP(B, () => !document.querySelector('[data-act=bomb-use]').hidden, 10000).catch(() => fail('the guest carrying the bomb in a site sees no PLANT button'));
+await B.evaluate(() => window.__ENGINE__.ctx.input.touchButton('TouchUse', true));
+await waitP(A, () => window.__ENGINE__.ctx.peek('party').rules.bomb.state === 'planted', 12000).catch(() => fail("the host never booked the guest's plant"));
+await B.evaluate(() => window.__ENGINE__.ctx.input.touchButton('TouchUse', false));
+await waitP(B, () => window.__ENGINE__.ctx.peek('party')._bombPlay?.bomb.state === 'planted', 10000).catch(() => fail('the guest did not see its bomb planted'));
+await waitP(A, () => document.querySelector('[data-act=bomb-hud]')?.textContent.includes('PLANTED'), 10000).catch(() => fail("the host's HUD does not show the plant"));
+step(`bomb: the guest planted at ${await A.evaluate(() => window.__ENGINE__.ctx.peek('party').rules.bomb.site)}`);
+await A.evaluate(() => { const P = window.__ENGINE__.ctx.peek('party'); P._hostEvents([P.rules._end()]); });
+await Promise.all([A, B].map((p) => waitAct(p, 'result', 20000).catch(() => fail('no results after the bomb match'))));
+
 // ---- gun game ------------------------------------------------------------------------------
 await backToRoom();
 await click(A, 'mode-gun');

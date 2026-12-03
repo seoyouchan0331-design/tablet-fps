@@ -252,6 +252,59 @@ if (!sky.sky) fail('LASER did not lift the view into the sky');
 if (sky.afterBeam.holder != null || sky.afterBeam.beam || sky.afterBeam.mode !== 'none' || !sky.afterBeam.control) fail('the beam did not end, or the view did not come back');
 if (!sky.fell) fail('falling into the void did not kill me in a match');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
+// BOMB: rounds, no respawns; hold use in a site to plant, the defender's defuse, sides swap
+await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'town', bots: 1 }));
+await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
+const bomb = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const P = e.peek('party'); const R = P.rules; const B = P._bombPlay;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (f, ms) => { const t = performance.now(); while (performance.now() - t < ms && !f()) await wait(100); return f(); };
+  const out = { sites: B.sites.length, hud: !document.querySelector('[data-act=bomb-hud]').hidden };
+  const botId = [...P.players.values()].find((x) => x.bot).id;
+  const bot = P._bots.get(botId);
+  const mv = e.peek('player').movement;
+  const freeze = () => { bot.place(-34, 0, 0, 0); bot.update = () => ({}); }; // the bot stands still out of the way
+  freeze();
+  // whoever attacks, I play the attacker this round: give me the bomb, walk into site A, hold use
+  R.attack = P.players.get(P.me).team; B.attack = R.attack;
+  R.bomb = { state: 'carried', carrier: P.me, pos: null, site: null, fuse: 0 }; P._hostEvents([R._bombEv()]);
+  const s = B.sites[0];
+  mv.teleport(s.x, (s.y ?? 0) + 0.1, s.z);
+  await wait(300);
+  out.useShown = !document.querySelector('[data-act=bomb-use]').hidden;
+  e.input.touchButton('TouchUse', true);
+  out.planted = await until(() => R.bomb.state === 'planted', 7000);
+  e.input.touchButton('TouchUse', false);
+  out.clockIsFuse = Math.abs(R.timeLeft - 40) < 3;
+  // the defender (the bot) dies: a round for the attackers
+  P._hostDamage(P.me, botId, 999, 'body', [0, 0, 0], 'rifle');
+  out.won = await until(() => R.state === 'post' && R.wins[R.attack] === 1, 3000);
+  out.noRespawn = P.alive[botId] === false;
+  // next round: everybody back, my side may have swapped
+  out.round2 = await until(() => R.round === 2 && R.state === 'live', 15000);
+  out.botBack = P.alive[botId] !== false;
+  // now I defend: the bot planted at B; I defuse
+  freeze();
+  R.attack = 1 - P.players.get(P.me).team; B.attack = R.attack;
+  const sb = B.sites[1];
+  R.bomb = { state: 'planted', carrier: null, pos: { x: sb.x, y: sb.y ?? 0, z: sb.z }, site: 'B', fuse: 40 }; R.timeLeft = 40; P._hostEvents([R._bombEv()]);
+  mv.teleport(sb.x + 0.8, (sb.y ?? 0) + 0.1, sb.z);
+  await wait(300);
+  out.defuseShown = document.querySelector('[data-act=bomb-use]')?.textContent.includes('DEFUSE');
+  e.input.touchButton('TouchUse', true);
+  out.defused = await until(() => R.state === 'post' && R.wins[1 - R.attack] >= 1 && R.bomb.state === 'defused', 10000);
+  e.input.touchButton('TouchUse', false);
+  return out;
+});
+console.log('bomb:', JSON.stringify(bomb));
+if (bomb.sites !== 2 || !bomb.hud) fail('bomb mode: no sites or no HUD');
+if (!bomb.useShown) fail('bomb: no PLANT button in a site with the bomb');
+if (!bomb.planted) fail('bomb: holding use in a site did not plant');
+if (!bomb.clockIsFuse) fail('bomb: the clock did not switch to the fuse');
+if (!bomb.won || !bomb.noRespawn) fail('bomb: killing the last defender after a plant did not win the round (or it respawned)');
+if (!bomb.round2 || !bomb.botBack) fail('bomb: no next round with everybody back');
+if (!bomb.defuseShown || !bomb.defused) fail('bomb: the defender could not defuse');
+await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'ffa', map: 'town', bots: 3 }));
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 await click('party-kill');

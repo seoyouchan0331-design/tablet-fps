@@ -25,6 +25,8 @@ export const PARTY_MODES = {
   tdm: { label: 'TEAM DEATHMATCH', limits: [20, 40, 60], def: 40, team: true },
   koth: { label: 'KING OF THE HILL', limits: [60, 100, 150], def: 100, team: true, unit: 'POINTS' },
   gun: { label: 'GUN GAME', limits: [8], def: 8 },
+  // rounds, no respawns: party/bomb.js
+  bomb: { label: 'BOMB', limits: [3, 5, 7], def: 5, team: true, unit: 'ROUNDS', rounds: true },
 };
 export const isTeamMode = (mode) => !!PARTY_MODES[mode]?.team;
 /** Gun game: the primary for a number of kills (2 kills a step). */

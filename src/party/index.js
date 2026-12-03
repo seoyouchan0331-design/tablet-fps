@@ -27,6 +27,8 @@ import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor, HILL, botShotDamage } from './rules.js';
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
+import { Demolition, bombSites } from './bomb.js';
+import { BombPlay } from './bombplay.js';
 import { packState, unpackState } from './wire.js';
 import { grenadeDamage } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
@@ -296,8 +298,10 @@ export class PartySystem {
     this._rejoinUntil = performance.now() / 1000 + 20;
     if (this.phase === 'match' || this.phase === 'results') {
       const wall = performance.now() / 1000;
-      this.rules = new Deathmatch({ mode: this.settings.mode, scoreLimit: this.settings.scoreLimit, timeLimit: this.settings.timeLimit });
+      this.rules = this._makeRules();
+      const bp = this._bombPlay;
       this.rules.restore({
+        wins: bp?.wins, round: bp?.round, attack: bp?.attack,
         state: this.phase === 'results' ? 'end' : this.live ? 'live' : 'countdown',
         timeLeft: this.live && this._roundEndsAt ? Math.max(1, this._roundEndsAt - wall) : this.live ? this.settings.timeLimit : 1,
         players: [...this.players.values()].map((p) => ({ id: p.id, team: p.team, kills: this._scores?.[p.id]?.[0] ?? 0, deaths: this._scores?.[p.id]?.[1] ?? 0, alive: this.alive[p.id] !== false })),
@@ -532,8 +536,8 @@ export class PartySystem {
     if (!this.host || this.phase !== 'lobby' || this.players.size < 2) return;
     if (![...this.players.values()].every((p) => p.ready)) return;
     if (isTeamMode(this.settings.mode) && new Set([...this.players.values()].map((p) => p.team)).size < 2) return;
-    this.rules = new Deathmatch({ mode: this.settings.mode, scoreLimit: this.settings.scoreLimit, timeLimit: this.settings.timeLimit });
     this._cands = this._spawnCands();
+    this.rules = this._makeRules();
     const roster = this._roster();
     const evs = this.rules.start(roster);
     const spawns = {};
@@ -543,6 +547,13 @@ export class PartySystem {
     this._applyStart(m);
     this._startBots(spawns);
     this._hostEvents(evs);
+  }
+
+  /** The rules for the room's mode: rounds with a bomb, or a deathmatch. */
+  _makeRules() {
+    const s = this.settings;
+    if (s.mode === 'bomb') return new Demolition({ rounds: s.scoreLimit, sites: bombSites(MAPS[s.map].layout, this._spawnCands()) });
+    return new Deathmatch({ mode: s.mode, scoreLimit: s.scoreLimit, timeLimit: s.timeLimit });
   }
 
   _backToRoom() {
@@ -608,6 +619,9 @@ export class PartySystem {
       case 'p.hit':
         if (this.phase === 'match' && m.shooter === id) this._hostHit(m);
         break;
+      case 'p.use':
+        if (this.phase === 'match') this._bombPlay?.setUse(id, !!m.on);
+        break;
       case 'p.lz':
         if (this.phase === 'match') this._powerFire(id, m.b);
         break;
@@ -664,7 +678,7 @@ export class PartySystem {
     const m = { type: 'p.hp', victim: target, attacker: shooter, amount: r.amount, hp: r.hp, headshot: part === 'head', killed: r.killed, from, weapon };
     this.link.broadcast(m);
     this._applyHp(m);
-    if (r.killed) this._hostEvents(this.rules.kill(shooter, target).map((e) => (e.type === 'kill' ? { ...e, weapon, headshot: part === 'head' } : e)));
+    if (r.killed) this._hostEvents(this.rules.kill(shooter, target, this._where(target)).map((e) => (e.type === 'kill' ? { ...e, weapon, headshot: part === 'head' } : e)));
   }
 
   // ------------------------------------------------------------ host: bots --
@@ -782,7 +796,13 @@ export class PartySystem {
       let r = {};
       // king of the hill: with nobody in sight, bots head for the hill
       const H = this._hillDef();
-      const goal = this.settings.mode === 'koth' ? { x: H.x + ((id * 2.3) % 5) - 2.5, y: Math.max(0, H.y0 + 0.5), z: H.z + ((id * 1.7) % 5) - 2.5 } : null;
+      let goal = this.settings.mode === 'koth' ? { x: H.x + ((id * 2.3) % 5) - 2.5, y: Math.max(0, H.y0 + 0.5), z: H.z + ((id * 1.7) % 5) - 2.5 } : null;
+      if (this._bombPlay && live && bot.alive) {
+        // bomb: carry it to a site and plant, pick it up, guard, defuse
+        const plan = this._bombPlay.botPlan(id, bot);
+        goal = plan.goal;
+        this._bombPlay.setUse(id, plan.use);
+      }
       if (live) for (let left = dt; left > 1e-6 && !r.fire; left -= 0.1) r = bot.update(Math.min(0.1, left), { enemies, los, goal });
       if (r.fire) {
         this.botShots = (this.botShots ?? 0) + 1;
@@ -825,6 +845,7 @@ export class PartySystem {
 
   /** A spawn far from the living enemies of player `id` (and from spawns already handed out). */
   _pickSpawn(id, taken = {}) {
+    if (this._bombPlay && this.phase === 'match') return this._bombPlay.spawn(id);
     const me = this.players.get(id);
     const tdm = isTeamMode(this.settings.mode);
     const enemies = [];
@@ -972,6 +993,8 @@ export class PartySystem {
     if (this.settings.mode === 'gun') ctx.peek('weapons')?.setLoadout(gunFor(0), 'pistol');
     else ctx.peek('weapons')?.setLoadout(me?.primary ?? 'rifle');
     this._showHill(this.settings.mode === 'koth');
+    this._bombPlay?.dispose();
+    this._bombPlay = this.settings.mode === 'bomb' ? new BombPlay(this) : null;
     ctx.peek('grenades')?.clear();
     ctx.peek('grenades')?.refill();
     this._holder = undefined;
@@ -1018,7 +1041,7 @@ export class PartySystem {
     }
     const ui = ctx.peek('ui');
     if (ui?.state) {
-      ui.state.mode = { ffa: 'FFA', tdm: 'TDM', koth: 'HILL', gun: 'GUN' }[this.settings.mode] ?? 'FFA';
+      ui.state.mode = { ffa: 'FFA', tdm: 'TDM', koth: 'HILL', gun: 'GUN', bomb: 'BOMB' }[this.settings.mode] ?? 'FFA';
       ui.state.scoreUs = ui.state.scoreThem = 0;
     }
     if (m.late) this._hud();
@@ -1043,6 +1066,8 @@ export class PartySystem {
       nades.enabled = true;
     }
     this._showHill(false);
+    this._bombPlay?.dispose();
+    this._bombPlay = null;
     this.ctx.peek('opponent')?.clearParty();
     this.ctx.peek('world')?.load?.('grid');
     const player = this.ctx.peek('player');
@@ -1058,9 +1083,11 @@ export class PartySystem {
     const ctx = this.ctx;
     const player = ctx.peek('player');
     const ui = ctx.peek('ui');
+    const bomb = this._bombPlay;
+    if (bomb?.event(ev)) return;
     if (ev.type === 'countdown') {
       const M = PARTY_MODES[this.settings.mode];
-      const goal = this.settings.mode === 'koth' ? `Hold the hill: first to ${this.settings.scoreLimit} points` : this.settings.mode === 'gun' ? 'A new gun every 2 kills: finish the ladder' : `First to ${this.settings.scoreLimit}`;
+      const goal = bomb ? `First to ${this.settings.scoreLimit} rounds · no respawns` : this.settings.mode === 'koth' ? `Hold the hill: first to ${this.settings.scoreLimit} points` : this.settings.mode === 'gun' ? 'A new gun every 2 kills: finish the ladder' : `First to ${this.settings.scoreLimit}`;
       ui?.banner?.show(M?.label ?? 'Party', goal);
     } else if (ev.type === 'live') {
       this.live = true;
@@ -1085,7 +1112,7 @@ export class PartySystem {
       }
       if (ev.victim === this.me) {
         player?.setControlEnabled?.(false);
-        this._deadUntil = performance.now() / 1000 + 3;
+        this._deadUntil = performance.now() / 1000 + (bomb ? 1e6 : 3); // bomb: out until the next round
         if (ev.killer === ev.victim) ui?.banner?.show(ev.weapon === 'fall' ? 'You fell' : 'You died', '');
         else {
           ui?.banner?.show(`Killed by ${playerName(ev.killer)}`, String(ev.weapon ?? '').toUpperCase());
@@ -1098,7 +1125,8 @@ export class PartySystem {
       this.alive[ev.id] = true;
       this.hp[ev.id] = MAX_HP;
       // spawn protection (rules.protect, 3 s): a shell on them, a note for me
-      if (ev.id !== this.me) ctx.peek('opponent')?.get(ev.id)?.avatar?.shield(PROTECT_S);
+      if (bomb) { /* a round start: nobody is shielded */ }
+      else if (ev.id !== this.me) ctx.peek('opponent')?.get(ev.id)?.avatar?.shield(PROTECT_S);
       else ui?.banner?.show('Protected', `${PROTECT_S} s`);
       if (ev.id === this.me) {
         this._deadUntil = null;
@@ -1110,7 +1138,7 @@ export class PartySystem {
         if (player?.health) player.health.regenEnabled = false;
         ctx.peek('weapons')?.refillAll?.();
         ctx.peek('grenades')?.refill();
-        player?.setControlEnabled?.(true);
+        player?.setControlEnabled?.(!(bomb?.prep)); // a bomb round's prep: frozen until 'live'
       }
     } else if (ev.type === 'zone') {
       this._teams = ev.teams ?? this._teams;
@@ -1264,7 +1292,7 @@ export class PartySystem {
   /** Host: anyone hurt standing on a ready health pack gets +50, and everyone hears of it. */
   _hostPickups() {
     const pk = this.ctx.peek('pickups');
-    if (!pk?.packs.length || !this.live) return;
+    if (!pk?.packs.length || !this.live || this._bombPlay) return; // bomb: no healing within a round
     for (const p of this.players.values()) {
       if (this.alive[p.id] === false || (this.hp[p.id] ?? MAX_HP) >= MAX_HP) continue;
       const q = this._where(p.id);
@@ -1314,7 +1342,7 @@ export class PartySystem {
   // ------------------------------------------------- the orbital laser --
   /** Host: the power weapon (weapons/orbital-host.js), made on the first tick of a match on a map that has one. */
   _hostPower() {
-    if (this.phase !== 'match' || !this.live) return;
+    if (this.phase !== 'match' || !this.live || this._bombPlay) return;
     const L = MAPS[this.settings.map]?.layout;
     if (!L?.power) return;
     this._pw ??= new PowerHost({
@@ -1492,6 +1520,7 @@ export class PartySystem {
     }
     if (this.phase !== 'match') return;
     this._stepKillcam(ctx.time.dt || dt);
+    this._bombPlay?.update();
     const nades = ctx.peek('grenades');
     if (nades) nades.enabled = this.live && this.alive[this.me] !== false;
     const raw = ctx.time.raw;
@@ -1504,7 +1533,9 @@ export class PartySystem {
     const wallDt = Math.min(1, wall - (this._lastWall ?? wall));
     this._lastWall = wall;
     if (this.host && this.rules) {
-      this._hostEvents(this.rules.tick(wallDt, this.settings.mode === 'koth' ? { inZone: this._inZone() } : undefined));
+      const w = this.settings.mode === 'koth' ? { inZone: this._inZone() }
+        : this._bombPlay ? { where: (id) => this._where(id), using: this._bombPlay.using } : undefined;
+      this._hostEvents(this.rules.tick(wallDt, w));
       this._hostPickups();
       this._hostFalls();
       this._hostPower();
@@ -1521,7 +1552,8 @@ export class PartySystem {
     if (this._deadUntil != null && !replaying && wall - (this._boardAt ?? -1) > 0.1) {
       this._boardAt = wall;
       const left = Math.max(0, this._deadUntil - wall);
-      this.ui.showBoard({ standings: this._standings(), teams: this._teams, mode: this.settings.mode, me: this.me, sub: `Respawn in ${left.toFixed(1)} s` });
+      const sub = this._bombPlay ? 'Out until the next round' : `Respawn in ${left.toFixed(1)} s`;
+      this.ui.showBoard({ standings: this._standings(), teams: this._teams, mode: this.settings.mode, me: this.me, sub });
     }
     this._stateAcc += rawDt;
     if (this._stateAcc < 1 / STATE_HZ) return;
