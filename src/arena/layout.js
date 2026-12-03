@@ -13,6 +13,7 @@ import { mirrorPiece as mirror, windowWall, building, prop, autoRails } from './
 import { arcade, bridge, tower, flight, parapet } from './town.js';
 import { SKYBASE } from './skybase.js';
 import { CANAL } from './canal.js';
+import { MONASTERY } from './monastery.js';
 const SIZE = 30;
 const H = SIZE / 2;
 
@@ -282,6 +283,7 @@ export const MAPS = {
     },
   },
   canal: CANAL,
+  monastery: MONASTERY,
   skybase: SKYBASE,
   field: {
     label: 'FIELD',

@@ -41,6 +41,14 @@ const SKY_ROUTES = {
   // hangar: up the south-wall stair, along the mezzanine, out its door onto the annex
   mezzanine: { start: [19.5, -21.8], path: [[21.1, -23.4], [26.0, -23.4], [27.3, -23.2], [27.3, -13.0], [19.6, -12], [19.6, -8]], y: 3.2 },
 };
+const MON_ROUTES = {
+  // the watch tower by the south plaza: in its door, round the four flights to the top
+  montower: { start: [11, -10.2], path: [[13.9, -10.2], [14, -12.2], [18, -12.2], [18, -8.2], [14, -8.2], [14, -12.2], [16, -10.5]], y: 6.4 },
+  // up the arcade stair at its east end, west along the gallery
+  arcade: { start: [25.5, 25.85], path: [[23.5, 25.85], [18.6, 25.85], [17.2, 25.6], [10, 24.5], [5, 24.5]], y: 3.2 },
+  // through the prayer hall: east door, round the column and the altar, out the west door
+  hall: { start: [12, -2], path: [[5, -2], [4, -3.5], [0, -3.5], [-4, 0], [-4.2, 2], [-9, 2]], y: 0 },
+};
 const ROUTES = {
   tower: { start: [19.5, 18.5], path: [[22.4, 18.5], [22.5, 16.5], [26.5, 16.5], [26.5, 20.5], [22.5, 20.5], [22.5, 16.5], [24.5, 18.2]], y: 6.4 },
   gallery: { start: [16.5, 21], path: [[15.3, 22.2], [9.4, 22.2], [5, 21], [-8.3, 21.3], [-10.6, 21.3]], y: 3.2 },
@@ -49,7 +57,7 @@ const ROUTES = {
   spawnstair: { start: [33, -18.5, 3.25], path: [[34.2, -16.3], [34.2, -10]], y: 0 },
 };
 let fail = 0;
-const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r])];
+const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r]), ...Object.entries(MON_ROUTES).map(([n, r]) => ['monastery', n, r])];
 // `--maps=town,canal` runs only those maps' routes (the runner splits the suite by map)
 const MAPS_ARG = (process.argv.find((a) => a.startsWith('--maps=')) ?? '').slice(7).split(',').filter(Boolean);
 const RUN = MAPS_ARG.length ? ALL.filter(([m]) => MAPS_ARG.includes(m)) : ALL;

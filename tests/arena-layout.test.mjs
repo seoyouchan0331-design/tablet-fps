@@ -62,11 +62,11 @@ test('spawns are not inside a box', () => {
 import { MAPS, MAP_IDS } from '../src/arena/layout.js';
 
 test('seven maps, GRID first and identical to ARENA', () => {
-  assert.deepEqual(MAP_IDS, ['grid', 'lanes', 'blocks', 'town', 'canal', 'skybase', 'field']);
+  assert.deepEqual(MAP_IDS, ['grid', 'lanes', 'blocks', 'town', 'canal', 'monastery', 'skybase', 'field']);
   assert.equal(MAPS.grid.layout, ARENA);
 });
 
-for (const id of ['grid', 'lanes', 'blocks', 'field', 'town', 'canal', 'skybase']) {
+for (const id of ['grid', 'lanes', 'blocks', 'field', 'town', 'canal', 'monastery', 'skybase']) {
   const L = MAPS[id].layout;
   test(`${id}: valid (symmetric, bounded, walls, spawns 24 m apart)`, () => {
     assert.deepEqual(validateLayout(L), []);
