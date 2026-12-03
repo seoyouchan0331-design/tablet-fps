@@ -1,19 +1,20 @@
 """
-The karambit, modelled in Blender from the outlines that karambit_trace.py
-takes from the user's side view (tools/blender/karambit_trace.json): a hooked
-blade with a hollow inner edge, a chunky machined handle with a padded
-leather panel, a closed finger ring, and cyan inlays. The metal is hard-edged
-(flat faces, crisp 45° chamfers: drawn flat-shaded); the leather is a soft,
-domed cushion (drawn smooth).
+The karambit, modelled in Blender from what karambit_trace.py reads off the
+side view (tools/blender/ref/karambit_side.png): a hooked blade with needle
+hooks, a hollow inner edge and its cyan inlays set in channels; an arrowhead
+guard with a triangular window over the bolster; a silver plate behind it; a
+gunmetal frame with crisp 45° chamfers, a 2 mm pocket for the leather, and an
+open claw ring with a stepped inner band. The metal is hard-edged (flat faces:
+drawn flat-shaded); the leather (karambit_leather.py) is soft (drawn smooth).
   python3 -I tools/blender/karambit_trace.py tools/blender/ref/karambit_side.png <out_dir>/trace.json
   blender -b -P tools/blender/karambit.py -- <out_dir>/trace.json <out_dir>
   python3 tools/blender/knife2json.py <out_dir>/karambit.glb src/weapons/models/karambit.json
   python3 -I tools/blender/karambit_leather.py <out_dir>/trace.json src/weapons/models/karambit.json
 
 Blender frame as in knife.py: +Y toward the tip, +Z up, X the thickness,
-origin in the middle of the grip. Parts (one object per material):
-blade, edge, guard (bolster), grip (the frame and ring), dark (the inset
-panel), glow (the inlays).
+origin in the middle of the grip. Parts (one object per material): blade,
+edge (the grind), guard, plate, grip (frame and ring), glow; `dark` (the
+leather) is added by karambit_leather.py.
 """
 import bpy, bmesh, math, sys, os, json
 from mathutils.geometry import tessellate_polygon
