@@ -4,14 +4,13 @@
  * hits.
  *
  *   3 / KNIFE button     take the knife out (again, or 1 / 2 / swap: back to the gun)
- *   FIRE (left click)    quick slash, alternating forehand / backhand
- *   ADS (right click)    heavy: flip to a reverse grip, raise, stab down
- *   Y                    inspect: turn it over to show both sides
+ *   FIRE (left click)    light combo of four: diagonal down, backhand across,
+ *                        rising thrust, diagonal down (then round again)
+ *   ADS (right click)    heavy: flip to a reverse grip, thrust, hold, flip back
+ *   Y                    inspect: twirl, both faces, the spine, up close
  *
- * The motions follow the reference clips: the draw comes up from the bottom
- * right with a flip, the light slashes sweep across the screen with a trail,
- * the heavy is a reverse-grip overhead stab, the inspect turns the blade face
- * to face.
+ * The motions (src/weapons/knife-clips.js) follow the reference clips frame by
+ * frame; the free hand stays open in view except while inspecting.
  *
  * Hits are judged here (a short fan of rays from the eye at the moment the
  * blade crosses the middle of the screen) and reported like a bullet would be:
@@ -27,11 +26,14 @@
 import * as THREE from 'three';
 import KNIFE_MODEL from './models/knife.json';
 import { Arm } from './hands.js';
+import { KNIFE_CLIPS, IDLE, LEFT, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
+
+export { KNIFE_CLIPS };
 
 export const KNIFE = {
   id: 'knife',
   label: 'KNIFE',
-  light: 45, // two quick slashes, or one and a bit of anything
+  light: 45, // three of the light combo's four, or two and a bit of anything
   heavy: 90,
   damage: 90, // the host's cap per hit
   cycleTime: 0.36,
@@ -70,62 +72,6 @@ export function buildKnife({ shadows = false } = {}) {
   return g;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  motions: keyframes in camera space (x right, y up, -z ahead)             */
-/*  p position, r Euler (YXZ: yaw, pitch, roll), s spin of the blade about   */
-/*  the palm (a flip in the hand: 2π a full twirl, π a reverse grip)         */
-/* ------------------------------------------------------------------------ */
-const IDLE = { p: [0.13, -0.14, -0.33], r: [0.75, 0.14, -0.5], s: 0 };
-const k = (t, p, r, s = 0, ease = 'smooth') => ({ t, p, r, s, ease });
-const idleAt = (t, ease) => k(t, IDLE.p, IDLE.r, 0, ease);
-
-export const KNIFE_CLIPS = {
-  // up from the bottom right with a twirl, a little overshoot, settle
-  draw: [
-    k(0, [0.32, -0.52, -0.24], [0.6, -0.7, -0.6], 2 * Math.PI),
-    k(0.3, [0.17, -0.18, -0.34], [0.5, 0.32, -0.3], 0, 'out'),
-    k(0.42, [0.15, -0.15, -0.362], [0.44, 0.18, -0.37], 0),
-    idleAt(0.55),
-  ],
-  // forehand: right to left across the screen, the edge leading
-  slashA: [
-    idleAt(0),
-    k(0.07, [0.32, 0.06, -0.34], [0.55, 0.4, -0.9], 0, 'in'),
-    k(0.15, [0.06, -0.05, -0.44], [1.2, 0.08, -0.85], 0, 'linear'),
-    k(0.22, [-0.2, -0.2, -0.36], [1.7, -0.3, -0.9], 0, 'out'),
-    idleAt(0.44),
-  ],
-  // backhand: back from left to right
-  slashB: [
-    idleAt(0),
-    k(0.07, [-0.1, 0.06, -0.36], [-0.3, 0.4, 0.95], 0, 'in'),
-    k(0.15, [0.1, -0.05, -0.44], [-1.05, 0.08, 0.9], 0, 'linear'),
-    k(0.22, [0.32, -0.2, -0.36], [-1.6, -0.3, 0.95], 0, 'out'),
-    idleAt(0.44),
-  ],
-  // flip to a reverse grip on the way up, raise high, stab down the middle
-  heavy: [
-    idleAt(0),
-    k(0.14, [0.22, -0.08, -0.3], [0.3, 0.6, -0.2], Math.PI),
-    k(0.34, [0.2, 0.15, -0.24], [0.15, 2.15, 0.15], Math.PI, 'out'),
-    k(0.46, [0.05, -0.03, -0.46], [0.1, 2.2, -0.25], Math.PI, 'in'),
-    k(0.7, [0.06, -0.05, -0.45], [0.12, 2.15, -0.25], Math.PI),
-    idleAt(1.0),
-  ],
-  // bring it in, show one face, turn it over, show the other, twirl back
-  inspect: [
-    idleAt(0),
-    k(0.4, [0.05, -0.1, -0.34], [1.35, 0.15, -0.2]),
-    k(1.1, [0.04, -0.095, -0.335], [1.42, 0.2, -0.12]),
-    k(1.32, [0.05, -0.09, -0.33], [1.38, 0.3, 1.45]),
-    k(1.55, [0.05, -0.1, -0.34], [1.35, 0.15, Math.PI - 0.2]),
-    k(2.2, [0.04, -0.095, -0.335], [1.42, 0.2, Math.PI - 0.12]),
-    k(2.7, IDLE.p, IDLE.r, -2 * Math.PI, 'out'),
-  ],
-};
-/** When each swing connects (s into the clip). */
-const STRIKE = { slashA: 0.12, slashB: 0.12, heavy: 0.43 };
-
 const EASE = {
   linear: (u) => u,
   smooth: (u) => u * u * (3 - 2 * u),
@@ -142,7 +88,7 @@ const _v3 = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const X = new THREE.Vector3(1, 0, 0);
 
-/** Pose of `clip` at time t -> {p: Vector3, q: Quaternion (no spin), s}. */
+/** Pose of `clip` at time t -> {p: Vector3, q: Quaternion (no spin), s, l}. */
 export function sampleClip(clip, t, out) {
   let i = 0;
   while (i < clip.length - 2 && clip[i + 1].t <= t) i++;
@@ -154,6 +100,8 @@ export function sampleClip(clip, t, out) {
   _qb.setFromEuler(_e.set(b.r[1], b.r[0], b.r[2], 'YXZ'));
   out.q.slerpQuaternions(_qa, _qb, u);
   out.s = a.s + (b.s - a.s) * u;
+  out.l = (a.l ?? 1) + ((b.l ?? 1) - (a.l ?? 1)) * u;
+  out.o = (u < 0.5 ? a.o : b.o) ?? 0;
   return out;
 }
 
@@ -167,6 +115,7 @@ function handBasis(out, fx, fy, fz, bx, by, bz) {
 }
 
 const TRAIL_N = 14;
+const BLEND = 0.09; // s to blend into a new motion
 
 export class MeleeSystem {
   static id = 'melee';
@@ -182,9 +131,13 @@ export class MeleeSystem {
     this._clipName = '';
     this._t = 0;
     this._struck = false;
-    this._nextSlash = 'slashA';
+    this._combo = 0; // which of the light combo's four comes next
     this._lastSwing = -9;
-    this._pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0 };
+    this._pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0, l: 1 };
+    // a new motion starts from wherever the last one was, blended over BLEND
+    this._from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0, l: 1 };
+    this._blendT = BLEND;
+    this._wasShown = false;
     this._fireEv = { weapon: { id: 'knife', label: 'KNIFE' }, melee: true, fx: false, kind: 'light', remote: false };
     this._hitPoint = new THREE.Vector3();
     this._sway = { x: 0, y: 0, yaw: 0, pitch: 0, has: false };
@@ -213,14 +166,14 @@ export class MeleeSystem {
       this.armR.setPose('wrap');
       this.armL.setPose('open');
       this.anchor.add(this.armR.root, this.armL.root);
-      this.armL.root.visible = false; // one-handed: the free hand stays out of view
     }
     this._handQ = new THREE.Quaternion();
     this._handP = new THREE.Vector3();
     // hand on the grip: fingers wrap down round the handle, back of the hand outward
     this._gripQ = handBasis(new THREE.Quaternion(), 0, -0.94, 0.35, 0.95, 0.18, -0.25);
     this._gripP = new THREE.Vector3(0.0, 0.004, 0.012);
-    this._leftQ = handBasis(new THREE.Quaternion(), 0.25, 0.35, -0.9, -0.9, 0.35, 0.15);
+    // the free hand: open, fingers up and ahead toward the middle, its back to us
+    this._leftQ = handBasis(new THREE.Quaternion(), 0.55, 0.5, -0.65, 0.2, -0.3, -0.93);
 
     // ---- slash trail: a ribbon behind the blade, additive ----
     const tpos = new Float32Array(TRAIL_N * 2 * 3);
@@ -270,7 +223,7 @@ export class MeleeSystem {
     if (typeof document !== 'undefined') document.body.classList.toggle('ow-knife', on);
     if (on) {
       this._play('draw');
-      this._nextSlash = 'slashA';
+      this._combo = 0;
       this._justEquipped = true;
       if (this.ctx.input?._adsToggled) this.ctx.input.toggleAds(false);
       this._adsPrev = !!this.ctx.input?.ads;
@@ -297,16 +250,18 @@ export class MeleeSystem {
     this._mine = false;
     if (kind === 'heavy') this._play('heavy');
     else {
-      if (this.ctx.time.raw - this._lastSwing > 0.9) this._nextSlash = 'slashA';
-      this._play(this._nextSlash);
-      this._nextSlash = this._nextSlash === 'slashA' ? 'slashB' : 'slashA';
+      if (this.ctx.time.raw - this._lastSwing > 0.9) this._combo = 0; // a pause starts the combo over
+      this._play(COMBO[this._combo]);
+      this._combo = (this._combo + 1) % COMBO.length;
     }
     this._lastSwing = this.ctx.time.raw;
     this._trail.length = 0;
   }
 
   get busy() {
-    return !!this._clip && this._clipName !== 'inspect' && this._t < this._clip[this._clip.length - 1].t - (this._clipName === 'draw' ? 0.15 : 0.08);
+    if (!this._clip || this._clipName === 'inspect') return false;
+    if (COMBO.includes(this._clipName)) return this._t < CHAIN_AT; // the next light swing may cut its recovery short
+    return this._t < this._clip[this._clip.length - 1].t - (this._clipName === 'draw' ? 0.15 : 0.08);
   }
 
   get clipName() {
@@ -314,6 +269,16 @@ export class MeleeSystem {
   }
 
   _play(name) {
+    // blend from the pose on screen (not for the first frame the knife shows)
+    if (this._wasShown) {
+      this._from.p.copy(this._pose.p);
+      this._from.q.copy(this._pose.q);
+      this._from.s = this._pose.s;
+      this._from.l = this._pose.l;
+      this._blendT = 0;
+    } else {
+      this._blendT = BLEND;
+    }
     this._clip = KNIFE_CLIPS[name];
     this._clipName = name;
     this._t = 0;
@@ -330,7 +295,10 @@ export class MeleeSystem {
     const shown = this.active || this.viewing;
     this.anchor.visible = shown;
     if (wp?.viewmodel) wp.viewmodel.anchor.visible = !shown;
-    if (!shown) return;
+    if (!shown) {
+      this._wasShown = false;
+      return;
+    }
 
     const input = ctx.input;
     const pl = ctx.peek('player');
@@ -368,6 +336,7 @@ export class MeleeSystem {
       }
     }
     this._applyPose(this._t, this._clip ?? KNIFE_CLIPS.draw, dt, pl);
+    this._wasShown = true;
   }
 
   _swingMine(kind) {
@@ -422,6 +391,16 @@ export class MeleeSystem {
     this.anchor.quaternion.setFromRotationMatrix(cam.matrixWorld);
 
     const P = sampleClip(clip, t, this._pose);
+    if (this._blendT < BLEND) {
+      this._blendT += Math.max(0, dt);
+      const F = this._from;
+      const u = EASE.smooth(Math.min(1, this._blendT / BLEND));
+      P.p.lerpVectors(F.p, _v.copy(P.p), u);
+      P.q.copy(_qb.copy(F.q).slerp(P.q, u));
+      const fs = F.s - 2 * Math.PI * Math.round((F.s - P.s) / (2 * Math.PI)); // no stray twirl
+      P.s = fs + (P.s - fs) * u;
+      P.l = F.l + (P.l - F.l) * u;
+    }
     // sway: the knife lags a little behind the look, and bobs with the walk
     _e.setFromQuaternion(this.anchor.quaternion, 'YXZ');
     const sw = this._sway;
@@ -448,13 +427,26 @@ export class MeleeSystem {
       this._handP.copy(this._gripP).applyQuaternion(P.q).add(P.p);
       this._handQ.copy(P.q).multiply(this._gripQ);
       this.armR.solve(this._handP, this._handQ);
-      // the left hand: open, low on the left, drifting a little with the swing
-      const lx = -0.2 - (P.p.x - IDLE.p[0]) * 0.25, ly = -0.24 + (P.p.y - IDLE.p[1]) * 0.2;
-      this.armL.solve(_v.set(lx, ly, -0.36), this._leftQ);
+      const grip = P.o ? 'open' : 'wrap'; // twirls ride on open fingers
+      if (this.armR.pose !== grip) this.armR.setPose(grip);
+      // the free hand: open low on the left, following the swing a little;
+      // it drops out of view while the knife is shown off (P.l -> 0)
+      const L = Math.max(0, Math.min(1, P.l));
+      this.armL.root.visible = L > 0.03;
+      if (this.armL.root.visible) {
+        const drop = 1 - L;
+        _v.set(
+          LEFT.p[0] + LEFT.drop[0] * drop + (P.p.x - IDLE.p[0]) * 0.12 + sw.x * 0.6,
+          LEFT.p[1] + LEFT.drop[1] * drop + (P.p.y - IDLE.p[1]) * 0.1 + sw.y * 0.6 - Math.abs(Math.cos(this._bob + 0.6)) * bobA,
+          LEFT.p[2] + LEFT.drop[2] * drop,
+        );
+        this.armL.solve(_v, this._leftQ);
+      }
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----
-    const slashing = this._clip && this._clipName !== 'inspect' && this._clipName !== 'draw' && this._t > 0.05 && this._t < (STRIKE[this._clipName] ?? 0) + 0.12;
+    const win = this._clip ? TRAIL[this._clipName] : null;
+    const slashing = !!win && win.some(([a, b]) => this._t > a && this._t < b);
     const tr = this._trail;
     if (slashing) {
       this.knife.updateMatrix();

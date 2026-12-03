@@ -398,6 +398,7 @@ function buildSleeve(material, len, r0, r1, opts = {}) {
     const g = new THREE.CylinderGeometry(r1, r0, len, 8, 1, false);
     g.rotateX(Math.PI / 2);
     g.translate(0, 0, len / 2);
+    g.rotateY(Math.PI); // extend along -Z, like the bones (as the detailed sleeve does)
     return new THREE.Mesh(g, material);
   }
   const parts = [];
