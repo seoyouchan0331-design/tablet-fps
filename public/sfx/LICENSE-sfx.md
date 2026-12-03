@@ -1,4 +1,4 @@
-# Sound effects — CC0 1.0 (public domain)
+# Sound effects (CC0 1.0 unless noted)
 
 Gunshots (trimmed to the shot, high-passed, faded, peak-normalised, MP3):
 
@@ -36,3 +36,13 @@ Kill / headshot sounds (public/sfx/ui, trimmed, faded, normalised, mono MP3):
 | arcade_kill.mp3, arcade_final.mp3, arcade_head.mp3 | sfx_coin_double2.wav, sfx_sounds_fanfare1.wav, sfx_sounds_Blip2.wav — **The Essential Retro Video Game Sound Effects Collection [512 sounds]** by Juhani Junkala (CC0) https://opengameart.org/content/512-sound-effects-8-bit-style |
 
 The NEON pack and the body-hit tick are synthesised in code (src/audio/killsounds.js).
+
+Reload sounds (mono MP3, re-encoded; the game plays slices of them on the reload animation's events):
+
+| file | source |
+|---|---|
+| reload_mag.mp3 | m16m203_re.wav, supplied by the project owner (magazine change) |
+| reload_charge.mp3 | supplied by the project owner (charging handle pull and release), level -4 dB |
+
+These two are not from the CC0 libraries above; their licence is the owner's to confirm.
+Until they decode, synthesised versions play (src/audio/mech.js).

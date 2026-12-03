@@ -28,13 +28,28 @@ const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'sho
 // footsteps are synthesised (synth.js synthStep), not recorded: no files
 const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
-const FX_FILES = ['boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
+const FX_FILES = ['reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
 /** Synthesised footsteps, all of them (own and opponents'): they sat too loud over the guns. */
 const STEP_GAIN = 0.45;
 /** Reload phase -> the handling sounds it plays (mech.js). `grab` also starts the pull. */
+/**
+ * Recorded reload (public/sfx, supplied by the user): slices of two files,
+ * [file, offset s, length s], each started on its clip event so the hit in
+ * the recording lands on the frame the part moves. reload_mag is a whole
+ * magazine change; reload_charge is the charging handle pulled and let go.
+ */
+const RELOAD_SLICES = {
+  start: ['reload_mag', 0.0, 0.27], // hand on the gun, the release pressed
+  magout: ['reload_mag', 0.31, 0.42], // the magazine out
+  magin: ['reload_mag', 0.87, 0.3], // the fresh one in
+  slap: ['reload_mag', 1.4, 0.46], // seated with a slap
+  grab: ['reload_charge', 0.03, 0.34], // handle pulled back to its stop
+  boltrelease: ['reload_charge', 0.4, 0.45], // let go: the bolt slams home
+};
+const RELOAD_FILE_LEVEL = 0.55;
 const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
 
 const GESTURES = ['pointerdown', 'touchstart', 'keydown', 'mousedown'];
@@ -192,7 +207,7 @@ export class DuelAudioSystem {
    * One buffer, optionally placed in the world. `at` null = on the listener.
    * Distant sounds get quieter, panned to their side, and slightly duller.
    */
-  _voice(buffer, at, gain, rate = 1, reach = 9) {
+  _voice(buffer, at, gain, rate = 1, reach = 9, span = null) {
     const actx = this.actx;
     if (!actx || actx.state === 'closed') return;
     const src = actx.createBufferSource();
@@ -225,7 +240,8 @@ export class DuelAudioSystem {
     }
     g.gain.value = level;
     node.connect(g).connect(this.master);
-    src.start();
+    if (span) src.start(0, span[0], span[1]);
+    else src.start();
     return { src, g };
   }
 
@@ -241,11 +257,22 @@ export class DuelAudioSystem {
   /** Reload handling sounds, head-locked: only our own weapon emits clip phases. */
   _onReload(e) {
     if (!this.running || !this._mech || e?.actor) return;
-    const kinds = RELOAD_SOUNDS[e?.phase];
-    if (!kinds) return;
     this._n++;
     // the pistol's parts are smaller and lighter: a touch higher
-    const base = e.weapon === 'pistol' || e.weapon?.id === 'pistol' ? 1.12 : 1;
+    const pistol = e?.weapon === 'pistol' || e?.weapon?.id === 'pistol';
+    // the recordings, once both have decoded
+    const fx = this._files.fx;
+    if (fx.reload_mag && fx.reload_charge) {
+      const sl = RELOAD_SLICES[e?.phase];
+      if (!sl) return;
+      const rate = (pistol ? 1.08 : 1) * (0.98 + ((this._n * 0.37) % 1) * 0.04);
+      this._voice(fx[sl[0]], null, RELOAD_FILE_LEVEL, rate, 9, [sl[1], sl[2]]);
+      this.stats.mech = (this.stats.mech ?? 0) + 1;
+      return;
+    }
+    const kinds = RELOAD_SOUNDS[e?.phase];
+    if (!kinds) return;
+    const base = pistol ? 1.12 : 1;
     for (const k of kinds) this._voice(this._mech[k], null, MECH_LEVEL[k], base * (0.97 + ((this._n * 0.37) % 1) * 0.06));
     this.stats.mech = (this.stats.mech ?? 0) + 1;
   }
