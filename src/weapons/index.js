@@ -142,8 +142,9 @@ export class WeaponSystem {
 
   async init(ctx) {
     this.ctx = ctx;
-    // Tablet build: low-poly arms/gloves (same rig, same poses).
-    HAND_DETAIL.simple = !!ctx.config.q?.lite;
+    // Every device gets the full hand (fingers with joints, as the knife's):
+    // the box hands of the tablet build read as mittens.
+    HAND_DETAIL.simple = false;
     this.rng = ctx.rng.fork();
     this.mats = new WeaponMaterials(ctx);
     this.sim = new ProjectileSim(ctx);
