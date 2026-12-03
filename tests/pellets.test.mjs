@@ -55,3 +55,18 @@ test('sniper kicks hard: one heavy shot', () => {
   assert.ok(s.recoil.weight >= 2, 'slow, heavy return');
   assert.ok(s.shake > 0.2, 'screen shake');
 });
+
+test('pump shotgun: a pump between shots, a tube fed a shell at a time', async () => {
+  const s = WEAPON_DEFS.shotgun;
+  assert.equal(s.pump, true);
+  assert.ok(60 / s.rpm >= 0.7, 'pump-action cadence');
+  assert.ok(s.boltDelay + s.pumpTime <= 60 / s.rpm, 'the pump fits inside the shot interval');
+  assert.ok(s.damage * 5 >= MAX_HP && s.damage * 4 < MAX_HP, '5 of 8 pellets kill');
+  const { buildClips } = await import('../src/weapons/clips.js');
+  const { lowpoly } = await import('../src/weapons/models/lowpoly.js');
+  const clips = buildClips(lowpoly('shotgun').nodes, s);
+  assert.equal(clips.cycle.name, 'cycle');
+  assert.deepEqual(clips.cycle.events.map((e) => e.name), ['pumpback', 'pumpfwd', 'end']);
+  assert.equal(clips.reloadTac.duration, s.shellTime, 'one shell per reload clip');
+  assert.ok(clips.reloadTac.events.some((e) => e.name === 'magin'));
+});

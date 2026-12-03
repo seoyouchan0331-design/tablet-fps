@@ -273,9 +273,9 @@ function shotgunBody() {
   a.add(rodZ(0.0118, 0.0118, 0.4, 12), 'lp_metal', { y: 0.088, z: -0.36 });
   a.add(rodZ(0.0125, 0.0125, 0.3, 10), 'lp_dark', { y: 0.058, z: -0.31 });
   a.add(box(0.03, 0.05, 0.016, 0.003), 'lp_body', { y: 0.073, z: -0.47 });
-  // ribbed pump forend (accent) where the support hand rides
-  a.add(octZ(0.0215, 0.17), 'lp_accent', { y: bore, z: -0.27 });
-  for (let i = 0; i < 6; i++) a.add(box(0.046, 0.004, 0.006, 0), 'lp_dark', { y: bore - 0.021, z: -0.2 - i * 0.026 });
+  // (the ribbed pump forend is a moving part: shotgunPump)
+  // loading port under the receiver, shell lifter showing
+  a.add(box(0.022, 0.003, 0.06, 0), 'lp_dark', { y: 0.054, z: -0.05 });
   // muzzle: a short choke with a bead
   a.add(rodZ(0.0135, 0.0135, 0.028, 12), 'lp_dark', { y: 0.088, z: -0.546 });
   a.add(new THREE.SphereGeometry(0.003, 8, 6), 'lp_accent', { y: 0.103, z: -0.54 });
@@ -289,6 +289,26 @@ function shotgunBody() {
   a.add(tubeZ(0.0145, 0.016, 0.04), 'lp_body', { y: 0.142, z: -0.004 });
   a.add(tubeZ(0.0145, 0.0175, 0.006), 'lp_accent', { y: 0.142, z: -0.024 });
   reticle(a, 0, 0.142, -0.024);
+  return a;
+}
+
+/** Rest position of the pump forend (its centre); it slides PUMP_TRAVEL toward +z. */
+export const SHOTGUN_PUMP_REST = [0, 0.075, -0.27];
+/** Pump forend: a ribbed octagonal sleeve round the magazine tube, centred on its rest node. */
+function shotgunPump() {
+  const a = new Assembly('lp-shotgun-pump');
+  a.add(octZ(0.0215, 0.17), 'lp_accent', {});
+  for (let i = 0; i < 6; i++) a.add(box(0.046, 0.004, 0.006, 0), 'lp_dark', { y: -0.021, z: 0.07 - i * 0.026 });
+  a.add(box(0.008, 0.006, 0.12, 0.001), 'lp_dark', { x: 0.018, y: 0.004, z: -0.01 }); // action bar
+  return a;
+}
+/** A 12-gauge shell (red hull, brass head), hanging down from its top like a magazine. */
+function shotgunShell() {
+  const a = new Assembly('lp-shotgun-shell');
+  const hull = rodZ(0.0105, 0.0105, 0.055, 10).rotateX(Math.PI / 2);
+  a.add(hull, 'lp_accent', { y: -0.0275 });
+  const head = rodZ(0.0115, 0.0115, 0.014, 10).rotateX(Math.PI / 2);
+  a.add(head, 'lp_metal', { y: -0.062 });
   return a;
 }
 
@@ -363,10 +383,16 @@ export function lowpoly(id) {
   }
   let nodes = ref.nodes;
   if (MUZZLE_Z[id] !== undefined) nodes = { ...nodes, muzzle: [nodes.muzzle[0], nodes.muzzle[1], MUZZLE_Z[id]] };
+  if (id === 'shotgun') {
+    moving.pump = shotgunPump();
+    moving.magazine = shotgunShell(); // fed one at a time by hand: the "magazine" is the shell in the hand
+    nodes = { ...nodes, pumpRest: { pos: SHOTGUN_PUMP_REST, rot: [0, 0, 0] } };
+  }
   if (id === 'sniper') {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
   const extra = id === 'shotgun' || id === 'sniper' ? { id, label: id.toUpperCase(), fxClass: id } : {};
-  return { ...ref, ...extra, nodes, body, moving, accent: ACCENTS[id] };
+  const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
+  return { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
 }

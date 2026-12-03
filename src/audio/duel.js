@@ -64,9 +64,12 @@ const RELOAD_SLICES_SMG = {
 };
 /** Shotgun: magazine steps from the shared file; the pump (reload_shotgun, CC0 by SpringySpringo) on the handle. */
 const RELOAD_SLICES_SHOTGUN = {
-  ...RELOAD_SLICES,
-  grab: ['reload_shotgun', 0.03, 0.15], // pump back (0.10)
-  boltrelease: ['reload_shotgun', 0.19, 0.24], // pump forward (0.24)
+  magin: ['reload_mag', 0.87, 0.2], // a shell thumbed into the tube
+};
+/** The pump worked after a shot or a reload (weapon:cycle phases). */
+const PUMP_SLICES = {
+  pumpback: ['reload_shotgun', 0.03, 0.15], // pump back (the clack at 0.10)
+  pumpfwd: ['reload_shotgun', 0.19, 0.24], // pump forward (0.24)
 };
 const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
 const RELOAD_FILE_LEVEL = 0.55;
@@ -113,7 +116,13 @@ export class DuelAudioSystem {
       ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
       ctx.events.on('weapon:reload', (e) => this._onReload(e)),
       // the bolt worked after a sniper shot (the recording's clacks are on the clip's beats)
-      ctx.events.on('weapon:cycle', () => this.running && this._files.fx.bolt_sniper && this._voice(this._files.fx.bolt_sniper, null, 0.6)),
+      ctx.events.on('weapon:cycle', (e) => {
+        if (!this.running) return;
+        const pump = PUMP_SLICES[e?.phase];
+        if (pump) {
+          if (this._files.fx[pump[0]]) this._voice(this._files.fx[pump[0]], null, 0.7, 1, 9, [pump[1], pump[2]]);
+        } else if (this._files.fx.bolt_sniper) this._voice(this._files.fx.bolt_sniper, null, 0.6);
+      }),
       ctx.events.on('player:footstep', (e) => this._step(e?.stance === 'crouch' ? 'crouch' : e?.running ? 'run' : 'walk', null, 1)),
       ctx.events.on('player:land', (e) => {
         const v = Math.abs(typeof e?.velocity === 'number' ? e.velocity : 4);

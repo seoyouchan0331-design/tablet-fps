@@ -346,6 +346,13 @@ export class WeaponSystem {
     const s = this.state;
     if (!s || this.reloading || this.switching) return false;
     if (s.mag >= s.def.magSize || s.reserve <= 0) return false;
+    if (s.def.pump) {
+      // a tube: shells go in one at a time ('magin' each), chained in _onClipEvent
+      this.viewmodel.stopClip();
+      this._boltIn = 0;
+      this.viewmodel.play('reloadTac');
+      return true;
+    }
     this.viewmodel.stopClip();
     const empty = s.mag === 0 && !s.chambered;
     this.viewmodel.play(empty ? 'reloadEmpty' : 'reloadTac');
@@ -375,6 +382,8 @@ export class WeaponSystem {
   tryFire() {
     const s = this.state;
     if (!s) return false;
+    // a pump gun fires out of a shell reload at once: the shells already in stay in
+    if (this.reloading && s.def.pump && s.chambered && this._fireTimer <= 0 && !this.switching) this.viewmodel.stopClip();
     if (this.reloading || this.switching || this._fireTimer > 0) return false;
     if (!s.chambered) {
       // Dry: lock the bolt back and let the player know by feel.
@@ -471,7 +480,7 @@ export class WeaponSystem {
     this._fireTimer = 60 / def.rpm;
     // Bolt action: the hand works the bolt after the kick, and the next shot
     // waits for it (the round is fed now; the cycle is what it looks like).
-    const cycle = def.boltAction && s.chambered ? this.viewmodel.active?.clips?.cycle : null;
+    const cycle = (def.boltAction || def.pump) && s.chambered ? this.viewmodel.active?.clips?.cycle : null;
     if (cycle) {
       this._boltIn = def.boltDelay ?? 0.12;
       this._fireTimer = Math.max(this._fireTimer, this._boltIn + cycle.duration);
@@ -515,10 +524,20 @@ export class WeaponSystem {
         if (isReload) this._dropMagazine();
         break;
       case 'magin':
-        if (isReload) {
+        if (isReload && s.def.pump) {
+          if (s.mag < s.def.magSize && s.reserve > 0) {
+            s.mag++;
+            s.reserve--;
+          }
+          this._emitReload('magin');
+        } else if (isReload) {
           this._emitReload('magin');
           this._completeReload(clipName === 'reloadEmpty');
         }
+        break;
+      case 'pumpback':
+      case 'pumpfwd':
+        this.ctx.events.emit('weapon:cycle', { weapon: this.current, phase: name });
         break;
       case 'bolt':
         if (clipName === 'cycle') this.ctx.events.emit('weapon:cycle', { weapon: this.current });
@@ -533,6 +552,21 @@ export class WeaponSystem {
         if (isReload) this._emitReload('boltrelease');
         break;
       case 'end':
+        if (isReload && s.def.pump) {
+          // the next shell, or done: an empty chamber gets a round with a pump
+          if (s.mag < s.def.magSize && s.reserve > 0) {
+            this.viewmodel.play('reloadTac');
+          } else {
+            this._emitReload('end');
+            if (!s.chambered && s.mag > 0) {
+              s.mag--;
+              s.chambered = true;
+              this.viewmodel.boltHold = 0;
+              this._fireTimer = Math.max(this._fireTimer, this.viewmodel.play('cycle'));
+            }
+          }
+          break;
+        }
         if (isReload) {
           this._emitReload('end');
           this.viewmodel.boltHold = 0;
@@ -670,7 +704,7 @@ export class WeaponSystem {
       this._boltIn -= dt;
       if (this._boltIn <= 0) {
         this._boltIn = 0;
-        if (!this.reloading && !this.switching && def.boltAction) this.viewmodel.play('cycle');
+        if (!this.reloading && !this.switching && (def.boltAction || def.pump)) this.viewmodel.play('cycle');
         else this._fireTimer = Math.min(this._fireTimer, 0.1);
       }
     }

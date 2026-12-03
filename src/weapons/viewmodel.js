@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES, HAND_DETAIL } from './hands.js';
-import { buildClips, makeSampleResult, BOLT_LIFT, BOLT_DRAW } from './clips.js';
+import { buildClips, makeSampleResult, BOLT_LIFT, BOLT_DRAW, PUMP_TRAVEL } from './clips.js';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -413,6 +413,7 @@ export class Viewmodel {
     if (parts.trigger && n.triggerPivot) applyNode(parts.trigger, n.triggerPivot);
     if (parts.selector && n.selectorPivot) applyNode(parts.selector, n.selectorPivot);
     if (parts.boltHandle && n.boltHandlePivot) applyNode(parts.boltHandle, n.boltHandlePivot);
+    if (parts.pump && n.pumpRest) applyNode(parts.pump, n.pumpRest);
 
     const entry = {
       id: model.id,
@@ -861,15 +862,16 @@ export class Viewmodel {
       c.sample(tt, res);
       for (const ev of c.events) {
         if (ev.t > this.clipPrevT && ev.t <= tt) this.onClipEvent?.(ev.name, c.name);
+        if (this.clip !== c) break; // an event chained the next clip (a shell after a shell, the pump)
       }
-      this.clipPrevT = tt;
+      if (this.clip === c) this.clipPrevT = tt;
       px += res.pos[0];
       py += res.pos[1];
       pz += res.pos[2];
       rx += res.rot[0];
       ry += res.rot[1];
       rz += res.rot[2];
-      if (this.clipT >= c.duration) {
+      if (this.clip === c && this.clipT >= c.duration) {
         this.stopClip();
       }
     }
@@ -949,6 +951,12 @@ export class Viewmodel {
         rest[2] + w.chargePull.z * pull
       );
     }
+    if (p.pump) {
+      // pump-action forend: slides back toward the receiver and home again
+      const pull = res.active ? res.parts.pump : 0;
+      const rest = w.model.nodes.pumpRest.pos;
+      p.pump.position.set(rest[0], rest[1], rest[2] + PUMP_TRAVEL * pull);
+    }
     if (p.boltHandle) {
       const lift = res.active ? res.parts.lift : 0;
       const draw = res.active ? res.parts.draw : 0;
@@ -967,7 +975,8 @@ export class Viewmodel {
     if (p.magazine) {
       const inHand = res.active ? res.parts.mag : 0;
       this.magVisible = res.active ? res.parts.magVisible : true;
-      p.magazine.visible = this.magVisible;
+      // a loose shell (pump gun) only shows while it is in the hand
+      p.magazine.visible = this.magVisible && (!w.model.looseRound || inHand > 0.5);
       if (inHand > 1e-4) {
         // Follow the support hand: the magazine is gripped by its spine.
         this._magFromHand(w, p.magazine, inHand);

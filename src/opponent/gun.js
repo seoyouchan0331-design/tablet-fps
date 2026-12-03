@@ -53,7 +53,8 @@ export function buildGun(id) {
   const by = new Map();
   place(m.body.build(), null, by);
   const n = m.nodes;
-  if (m.moving.magazine) place(m.moving.magazine.build(), n.magSeat, by);
+  if (m.moving.magazine && !m.looseRound) place(m.moving.magazine.build(), n.magSeat, by);
+  if (m.moving.pump && n.pumpRest) place(m.moving.pump.build(), n.pumpRest, by);
   if (m.moving.slide) place(m.moving.slide.build(), n.slideRest, by);
   if (m.moving.bolt && n.boltRest) place(m.moving.bolt.build(), n.boltRest, by);
   const g = new THREE.Group();

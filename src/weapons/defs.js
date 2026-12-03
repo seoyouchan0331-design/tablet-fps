@@ -294,24 +294,28 @@ export const WEAPON_DEFS = {
  */
 const RIFLE = WEAPON_DEFS.rifle;
 
-/** Semi-auto magazine shotgun: 8 pellets, a sure kill up close, still a real hit at mid range. */
+/** Pump-action shotgun: 8 pellets, a sure kill up close, a pump between shots, shells loaded one by one. */
 WEAPON_DEFS.shotgun = {
   ...RIFLE,
   id: 'shotgun',
   label: 'VX-12',
   class: 'shotgun',
   caliber: '12ga',
-  rpm: 140, // a miss is followed up in 0.43 s, not 0.7
+  rpm: 75, // 0.8 s a shot, the pump included
+  pump: true, // works the forend after every shot (clip 'cycle'); a tube fed a shell at a time
+  pumpTime: 0.46,
+  boltDelay: 0.08,
+  shellTime: 0.5,
   modes: ['semi'],
   burstCount: 1,
-  burstRpm: 140,
-  magSize: 8,
-  reserve: 40,
+  burstRpm: 75,
+  magSize: 6,
+  reserve: 30,
   pellets: 8,
-  pelletSpread: 2.4, // cone half-angle (deg) from the hip: ~21 cm at 5 m
-  pelletSpreadAds: 1.7,
+  pelletSpread: 2.0, // cone half-angle (deg) from the hip: ~17 cm at 5 m
+  pelletSpreadAds: 1.4,
   muzzleVelocity: 420,
-  damage: 20, // per pellet: 5 of 8 kill
+  damage: 24, // per pellet: 5 of 8 kill, 4 with a head pellet
   penetration: 0, // a pellet stops in the first body it hits
   dropoff: 0.35,
   maxRange: 50,

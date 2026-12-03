@@ -109,9 +109,10 @@ export class Clip {
         o.parts.slide = lerp(a.slide ?? 0, b.slide ?? 0, w);
         o.parts.lift = lerp(a.lift ?? 0, b.lift ?? 0, w);
         o.parts.draw = lerp(a.draw ?? 0, b.draw ?? 0, w);
+        o.parts.pump = lerp(a.pump ?? 0, b.pump ?? 0, w);
       });
     } else {
-      out.parts.lift = out.parts.draw = 0;
+      out.parts.lift = out.parts.draw = out.parts.pump = 0;
     }
     return out;
   }
@@ -124,7 +125,7 @@ export function makeSampleResult() {
     rot: [0, 0, 0],
     lhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'wrap', weight: 0 },
     rhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'grip', weight: 0 },
-    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0 },
+    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0, pump: 0 },
   };
 }
 
@@ -352,6 +353,11 @@ export function buildClips(nodes, def) {
 
   const clips = { reloadTac, reloadEmpty, inspect, draw, holster };
   if (nodes.boltHandlePivot && nodes.gripR) clips.cycle = buildBoltCycle(nodes);
+  if (def.pump && nodes.pumpRest) {
+    clips.cycle = buildPumpCycle(nodes, def);
+    // a tube magazine: one shell per clip, the weapon system chains them
+    clips.reloadTac = clips.reloadEmpty = buildShellLoad(nodes, def);
+  }
   return clips;
 }
 
@@ -424,4 +430,95 @@ export function buildBoltCycle(nodes, o = {}) {
     { t: T, p: v3(0, 0, 0), r: v3(0, 0, 0) },
   ];
   return new Clip('cycle', T, { weapon, rhand, parts, events: [{ t: S, name: 'bolt' }] });
+}
+
+/* ------------------------------------------------------------------ pump */
+/** How far the forend slides back (m, toward +z) when the action is worked. */
+export const PUMP_TRAVEL = 0.075;
+
+/**
+ * Working the pump after a shot: the support hand drags the forend back to
+ * its stop and drives it home. Beats: 'pumpback' as the stroke starts (the
+ * recording's clack lands at the rear stop), 'pumpfwd' on the way home.
+ */
+export function buildPumpCycle(nodes, def) {
+  const g = nodes.gripL;
+  const T = def.pumpTime ?? 0.46;
+  const hand = (pull) => ({ p: v3(g.pos[0], g.pos[1], g.pos[2] + PUMP_TRAVEL * pull), finger: g.finger ?? v3(0.82, 0.5, -0.28), back: g.back ?? v3(-0.5, 0.32, -0.8), pose: 'wrap' });
+  const back = 0.42 * T, home = 0.78 * T;
+  return new Clip('cycle', T, {
+    weapon: [
+      { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
+      { t: back, p: v3(0.004, -0.008, 0.012), r: v3(0.05, 0.03, 0.09), ease: 'in' },
+      { t: back + 0.03, p: v3(0.003, -0.006, 0.006), r: v3(0.04, 0.025, 0.08), ease: 'out' },
+      { t: home, p: v3(0.002, -0.004, -0.008), r: v3(0.02, 0.015, 0.05), ease: 'in' },
+      { t: home + 0.03, p: v3(0.001, -0.002, -0.002), r: v3(0.01, 0.01, 0.03), ease: 'out' },
+      { t: T, p: v3(0, 0, 0), r: v3(0, 0, 0) },
+    ],
+    lhand: [
+      { t: 0, ...hand(0) },
+      { t: back, ...hand(1), ease: 'in' },
+      { t: home, ...hand(0), ease: 'in' },
+      { t: T, ...hand(0) },
+    ],
+    parts: [
+      { t: 0, pump: 0, mag: 0, magVisible: 1 },
+      { t: back, pump: 1, mag: 0, magVisible: 1, ease: 'in' },
+      { t: home, pump: 0, mag: 0, magVisible: 1, ease: 'in' },
+      { t: T, pump: 0, mag: 0, magVisible: 1 },
+    ],
+    events: [
+      { t: 0.01, name: 'pumpback' },
+      { t: back + 0.02, name: 'pumpfwd' },
+      { t: 0.995 * T, name: 'end' },
+    ],
+  });
+}
+
+/**
+ * One shell into the tube: the gun rolls to show the loading port, the
+ * support hand leaves the forend, takes a shell from the belt, thumbs it in
+ * under the receiver ('magin'), and is back on the forend. The weapon system
+ * plays it again until the tube is full or the trigger is pulled.
+ */
+export function buildShellLoad(nodes, def) {
+  const g = nodes.gripL;
+  const seat = nodes.magSeat.pos;
+  const T = def.shellTime ?? 0.5;
+  const wf = g.finger ?? v3(0.82, 0.5, -0.28), wb = g.back ?? v3(-0.5, 0.32, -0.8);
+  const pf = v3(0.1, 0.72, -0.68), pb = v3(-0.86, 0.34, -0.38);
+  const belt = v3(seat[0] + 0.1, seat[1] - 0.16, seat[2] + 0.12);
+  const below = v3(seat[0] + 0.01, seat[1] - 0.075, seat[2] + 0.01);
+  const port = v3(seat[0], seat[1] - 0.045, seat[2] - 0.005);
+  const roll = { p: v3(0.012, -0.02, 0.02), r: v3(-0.1, 0.18, 0.5) };
+  return new Clip('reloadTac', T, {
+    weapon: [
+      { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
+      { t: 0.22 * T, ...roll },
+      { t: 0.62 * T, p: v3(0.012, -0.016, 0.018), r: v3(-0.08, 0.17, 0.47) },
+      { t: 0.7 * T, ...roll, ease: 'back' },
+      { t: T, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
+    ],
+    lhand: [
+      { t: 0, p: g.pos, finger: wf, back: wb, pose: 'wrap' },
+      { t: 0.24 * T, p: belt, finger: pf, back: pb, pose: 'pinch', ease: 'out' },
+      { t: 0.46 * T, p: below, finger: pf, back: pb, pose: 'pinch' },
+      { t: 0.62 * T, p: port, finger: pf, back: pb, pose: 'pinch', ease: 'in' },
+      { t: 0.7 * T, p: below, finger: pf, back: pb, pose: 'open' },
+      { t: T, p: g.pos, finger: wf, back: wb, pose: 'wrap', ease: 'out' },
+    ],
+    parts: [
+      { t: 0, mag: 0, magVisible: 1 },
+      { t: 0.22 * T, mag: 0, magVisible: 1 },
+      { t: 0.26 * T, mag: 1, magVisible: 1 },
+      { t: 0.6 * T, mag: 1, magVisible: 1 },
+      { t: 0.64 * T, mag: 0, magVisible: 1 },
+      { t: T, mag: 0, magVisible: 1 },
+    ],
+    events: [
+      { t: 0.02, name: 'start' },
+      { t: 0.62 * T, name: 'magin' },
+      { t: 0.995 * T, name: 'end' },
+    ],
+  });
 }

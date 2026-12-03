@@ -82,6 +82,49 @@ if (sg.fires !== 1) fail(`one pull fired ${sg.fires} times`);
 if (sg.hits < 4) fail(`only ${sg.hits} pellets landed at 5 m`);
 if (sg.hits > 8) fail(`${sg.hits} hits from 8 pellets: a pellet counted twice`);
 
+// ---- pump action: the forend works after a shot; shells go in one by one, and a pull fires out of it
+const pump = await p.evaluate(async () => {
+  const e = window.__ENGINE__; const w = e.ctx.peek('weapons'); const vm = w.viewmodel;
+  const until = (f, ms) => new Promise((r) => { const t0 = performance.now(); const k = () => (f() || performance.now() - t0 > ms ? r(f()) : requestAnimationFrame(k)); k(); });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const cyc = []; const ins = [];
+  e.ctx.events.on('weapon:cycle', (x) => cyc.push(x.phase));
+  e.ctx.events.on('weapon:reload', (x) => x.phase === 'magin' && ins.push(performance.now()));
+  await until(() => w.canFire(), 5000);
+  const s = w.state; s.mag = 3; s.chambered = true; s.reserve = 20;
+  const rest = vm.active.model.nodes.pumpRest.pos[2];
+  let travel = 0, blocked = true;
+  w.tryFire();
+  const t0 = performance.now();
+  while (performance.now() - t0 < 900) {
+    travel = Math.max(travel, vm.active.parts.pump.position.z - rest);
+    if (performance.now() - t0 < 500 && w.canFire()) blocked = false;
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  const afterShot = { mag: s.mag, cyc: [...cyc], travel: +travel.toFixed(3), blocked };
+  // a reload: shells in one at a time, then a pull fires out of it
+  await until(() => w.canFire(), 3000);
+  w.reload();
+  await sleep(1150);
+  const midReload = { reloading: w.reloading, mag: s.mag, shells: ins.length };
+  const fired0 = w.stats.fired;
+  w.tryFire();
+  const interrupted = { fired: w.stats.fired - fired0, reloading: w.reloading };
+  // dry: tube and chamber empty, a full reload ends with the pump chambering a round
+  await until(() => !w.reloading && w._fireTimer <= 0, 3000);
+  vm.stopClip(); s.mag = 0; s.chambered = false; s.reserve = 3; cyc.length = 0;
+  w.reload();
+  await until(() => s.chambered && cyc.includes('pumpfwd'), 4000);
+  return { afterShot, midReload, interrupted, dry: { mag: s.mag, chambered: s.chambered, pumped: cyc.includes('pumpback') } };
+});
+console.log('pump', JSON.stringify(pump));
+if (!pump.afterShot.cyc.includes('pumpback') || !pump.afterShot.cyc.includes('pumpfwd')) fail('no pump after the shot');
+if (pump.afterShot.travel < 0.05) fail(`the forend moved ${pump.afterShot.travel} m`);
+if (!pump.afterShot.blocked) fail('fired again before the pump was done');
+if (!pump.midReload.reloading || pump.midReload.shells < 1 || pump.midReload.shells > 3) fail(`shells after 1.15 s: ${pump.midReload.shells}`);
+if (pump.interrupted.fired !== 1 || pump.interrupted.reloading) fail('a pull did not fire out of the shell reload');
+if (pump.dry.mag !== 2 || !pump.dry.chambered || !pump.dry.pumped) fail('a dry reload did not end with a pumped round');
+
 // ---- sniper: scope view ---------------------------------------------------------
 await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primary: 'sniper' }));
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('weapons').canFire(), null, { timeout: 30000 });
