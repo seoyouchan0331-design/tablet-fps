@@ -298,7 +298,6 @@ const RIFLE = WEAPON_DEFS.rifle;
 WEAPON_DEFS.shotgun = {
   ...RIFLE,
   id: 'shotgun',
-  support: null, // keeps the standard clamp until it is fitted to this gun
   label: 'VX-12',
   class: 'shotgun',
   caliber: '12ga',
@@ -342,7 +341,6 @@ WEAPON_DEFS.shotgun = {
 WEAPON_DEFS.sniper = {
   ...RIFLE,
   id: 'sniper',
-  support: null, // keeps the standard clamp until it is fitted to this gun
   label: 'LR-7',
   class: 'sniper',
   caliber: '.308',
