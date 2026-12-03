@@ -62,3 +62,5 @@ CC0 reload sounds (OpenGameArt), peak-normalised mono MP3:
 |---|---|
 | reload_smg.mp3 | reload.wav, "Handgun Reload Sound Effect" by zer0_sol — https://opengameart.org/content/handgun-reload-sound-effect |
 | reload_shotgun.mp3 | shotguncock.wav, "Gun Reload Sounds" by SpringySpringo — https://opengameart.org/content/gun-reload-sounds |
+
+| bolt_sniper.mp3 | dennish18 "sniper rifle" (129927), bolt cycle 0.46-1.46 s only, supplied by the project owner |

@@ -88,7 +88,10 @@ for (const id of ['shotgun', 'sniper']) {
     const ref = buildRifle();
     const lp = lowpoly(id);
     assert.equal(lp.id, id);
-    assert.deepEqual(Object.keys(lp.moving).sort(), Object.keys(ref.moving).sort());
+    // the sniper adds its own bolt handle (worked after every shot)
+    const extra = id === 'sniper' ? ['boltHandle'] : [];
+    assert.deepEqual(Object.keys(lp.moving).sort(), [...Object.keys(ref.moving), ...extra].sort());
+    if (id === 'sniper') assert.ok(lp.nodes.boltHandlePivot, 'bolt handle pivot');
     assert.deepEqual(lp.nodes.sight, ref.nodes.sight);
     assert.deepEqual(lp.nodes.gripR, ref.nodes.gripR);
     const s = stats(lp.body.build());

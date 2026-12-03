@@ -298,9 +298,7 @@ function sniperBody() {
   rigLower(a);
   // round bolt-action receiver
   a.add(rodZ(0.019, 0.019, 0.2, 12), 'lp_metal', { y: bore + 0.004, z: -0.05 });
-  // bolt handle with a ball knob on the right
-  a.add(box(0.034, 0.006, 0.008, 0.001), 'lp_metal', { x: 0.03, y: bore - 0.004, z: 0.02, rz: -0.5 });
-  a.add(new THREE.SphereGeometry(0.008, 10, 8), 'lp_dark', { x: 0.046, y: bore - 0.014, z: 0.02 });
+  // (the bolt handle is a moving part: sniperBoltHandle)
   // chassis: long forend in the accent colour, slotted
   a.add(side([[-0.15, 0.09], [-0.48, 0.09], [-0.5, 0.075], [-0.48, 0.05], [-0.15, 0.048]], 0.044), 'lp_accent');
   for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) a.add(box(0.002, 0.012, 0.05, 0), 'lp_dark', { x: sx * 0.0222, y: 0.07, z: -0.2 - i * 0.075 });
@@ -320,6 +318,20 @@ function sniperBody() {
   a.add(tubeZ(0.022, 0.0258, 0.008), 'lp_accent', { y: 0.142, z: -0.168 });
   a.add(rodZ(0.008, 0.008, 0.016, 10).rotateX(Math.PI / 2), 'lp_metal', { y: 0.166, z: -0.03 });
   a.add(rodZ(0.008, 0.008, 0.016, 10).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), 'lp_metal', { x: 0.024, y: 0.142, z: -0.03 });
+  return a;
+}
+
+/** Pivot of the sniper's bolt: on the bore axis, at the handle's root. */
+export const SNIPER_BOLT_PIVOT = [0, 0.079, 0.02];
+/**
+ * The bolt handle and its ball knob, in the pivot's frame: the viewmodel
+ * rotates it about Z (lift) and slides it along +Z (draw) to cycle the bolt.
+ */
+function sniperBoltHandle() {
+  const a = new Assembly('lp-sniper-bolthandle');
+  a.add(rodZ(0.0085, 0.0085, 0.05, 10), 'lp_metal', { z: 0.012 }); // bolt body showing behind the receiver
+  a.add(box(0.034, 0.006, 0.008, 0.001), 'lp_metal', { x: 0.03, y: -0.008, rz: -0.5 });
+  a.add(new THREE.SphereGeometry(0.008, 10, 8), 'lp_dark', { x: 0.046, y: -0.018 });
   return a;
 }
 
@@ -351,6 +363,10 @@ export function lowpoly(id) {
   }
   let nodes = ref.nodes;
   if (MUZZLE_Z[id] !== undefined) nodes = { ...nodes, muzzle: [nodes.muzzle[0], nodes.muzzle[1], MUZZLE_Z[id]] };
+  if (id === 'sniper') {
+    moving.boltHandle = sniperBoltHandle();
+    nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
+  }
   const extra = id === 'shotgun' || id === 'sniper' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   return { ...ref, ...extra, nodes, body, moving, accent: ACCENTS[id] };
 }

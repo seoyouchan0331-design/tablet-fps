@@ -59,6 +59,7 @@ const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
  *   weapon:fire    { weapon, origin, dir, seed }
  *   weapon:shell   { position, velocity }
  *   weapon:reload  { weapon, phase: 'start'|'magout'|'magin'|'slap'|'grab'|'charge'|'boltrelease'|'end' }
+ *   weapon:cycle   { weapon }  bolt worked after a shot (bolt-action)
  *   bullet:tracer  { from, to, speed }
  * `bullet:impact` comes from physics, because physics owns penetration.
  * Anything else (ammo counts, fire mode, the current weapon) is a getter on
@@ -468,6 +469,13 @@ export class WeaponSystem {
     }
     this._spread = Math.min(def.spreadMax, this._spread + def.spreadPerShot);
     this._fireTimer = 60 / def.rpm;
+    // Bolt action: the hand works the bolt after the kick, and the next shot
+    // waits for it (the round is fed now; the cycle is what it looks like).
+    const cycle = def.boltAction && s.chambered ? this.viewmodel.active?.clips?.cycle : null;
+    if (cycle) {
+      this._boltIn = def.boltDelay ?? 0.12;
+      this._fireTimer = Math.max(this._fireTimer, this._boltIn + cycle.duration);
+    }
     this._sinceShot = 0;
     this.stats.fired++;
     this._pendingShots++;
@@ -511,6 +519,9 @@ export class WeaponSystem {
           this._emitReload('magin');
           this._completeReload(clipName === 'reloadEmpty');
         }
+        break;
+      case 'bolt':
+        if (clipName === 'cycle') this.ctx.events.emit('weapon:cycle', { weapon: this.current });
         break;
       case 'slap':
       case 'grab':
@@ -655,6 +666,14 @@ export class WeaponSystem {
 
     this._sinceShot += dt;
     if (this._fireTimer > 0) this._fireTimer -= dt;
+    if (this._boltIn > 0) {
+      this._boltIn -= dt;
+      if (this._boltIn <= 0) {
+        this._boltIn = 0;
+        if (!this.reloading && !this.switching && def.boltAction) this.viewmodel.play('cycle');
+        else this._fireTimer = Math.min(this._fireTimer, 0.1);
+      }
+    }
     if (this._burstCooldown > 0) this._burstCooldown -= dt;
 
     // ---- spread recovery -------------------------------------------------

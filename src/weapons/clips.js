@@ -11,7 +11,7 @@ import { smootherstep, easeOutBack, easeOutCubic, clamp01, lerp } from './mathx.
  * Channels
  *   weapon : additive pose offset for the whole viewmodel  { p:[x,y,z], r:[rx,ry,rz] }
  *   lhand  : support-hand target in WEAPON space           { p, finger, back, pose }
- *   rhand  : shooting-hand additive offset (thumb work)    { p }
+ *   rhand  : shooting-hand target in WEAPON space          { p, finger, back, pose } (bolt work)
  *   parts  : moving-part drive                             { mag, magHand, charge, bolt, slide, trigger }
  *   events : named beats the weapon system reacts to       { t, name }
  *
@@ -84,6 +84,21 @@ export class Clip {
       out.lhand.weight = 0;
     }
 
+    // ---- shooting hand (off the grip only for bolt work) ----
+    if (this.rhand) {
+      sampleTrack(this.rhand, t, out, (a, b, w, o) => {
+        for (let k = 0; k < 3; k++) {
+          o.rhand.pos[k] = lerp(a.p[k], b.p[k], w);
+          o.rhand.finger[k] = lerp(a.finger[k], b.finger[k], w);
+          o.rhand.back[k] = lerp(a.back[k], b.back[k], w);
+        }
+        o.rhand.pose = w < 0.5 ? a.pose ?? 'grip' : b.pose ?? 'grip';
+        o.rhand.weight = 1;
+      });
+    } else {
+      out.rhand.weight = 0;
+    }
+
     // ---- moving parts ----
     if (this.parts) {
       sampleTrack(this.parts, t, out, (a, b, w, o) => {
@@ -92,7 +107,11 @@ export class Clip {
         o.parts.charge = lerp(a.charge ?? 0, b.charge ?? 0, w);
         o.parts.bolt = lerp(a.bolt ?? 0, b.bolt ?? 0, w);
         o.parts.slide = lerp(a.slide ?? 0, b.slide ?? 0, w);
+        o.parts.lift = lerp(a.lift ?? 0, b.lift ?? 0, w);
+        o.parts.draw = lerp(a.draw ?? 0, b.draw ?? 0, w);
       });
+    } else {
+      out.parts.lift = out.parts.draw = 0;
     }
     return out;
   }
@@ -104,7 +123,8 @@ export function makeSampleResult() {
     pos: [0, 0, 0],
     rot: [0, 0, 0],
     lhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'wrap', weight: 0 },
-    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0 },
+    rhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'grip', weight: 0 },
+    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0 },
   };
 }
 
@@ -330,5 +350,78 @@ export function buildClips(nodes, def) {
     events: [{ t: 0.995 * holT, name: 'end' }],
   });
 
-  return { reloadTac, reloadEmpty, inspect, draw, holster };
+  const clips = { reloadTac, reloadEmpty, inspect, draw, holster };
+  if (nodes.boltHandlePivot && nodes.gripR) clips.cycle = buildBoltCycle(nodes);
+  return clips;
+}
+
+/* ------------------------------------------------------------------ bolt */
+/** Bolt geometry the viewmodel drives (lowpoly sniper): radians of lift, metres of draw. */
+export const BOLT_LIFT = 1.05;
+export const BOLT_DRAW = 0.075;
+/** Seconds into the cycle clip at which the recorded bolt sound starts (event 'bolt'). */
+export const BOLT_SOUND_AT = 0.12;
+
+/**
+ * Working the bolt after a shot: the shooting hand leaves the grip, takes the
+ * knob, lifts, draws it back, drives it home and turns it down, and returns.
+ * The beats sit on the recording's clacks (bolt sound starts at BOLT_SOUND_AT):
+ * lift 0.03 s in, rear stop 0.36, front stop 0.60, lock 0.81.
+ */
+export function buildBoltCycle(nodes, o = {}) {
+  const g = nodes.gripR;
+  const pv = nodes.boltHandlePivot.pos;
+  const T = 1.08;
+  const S = BOLT_SOUND_AT;
+  // The knob (pivot-local (0.046, -0.018)) for a lift and a draw.
+  const knob = (lift, draw) => {
+    const a = lift * BOLT_LIFT, c = Math.cos(a), s = Math.sin(a);
+    return [pv[0] + 0.046 * c + 0.018 * s, pv[1] + 0.046 * s - 0.018 * c, pv[2] + draw * BOLT_DRAW];
+  };
+  // The wrist sits behind, right of and above the knob, fingers reaching forward and down to it.
+  // The hand comes over from the right: wrist out to the side of the knob,
+  // palm down, fingers reaching left and a little forward round the ball.
+  const finger = o.finger ?? v3(-0.9, -0.2, -0.38);
+  const back = o.back ?? v3(0.15, 0.97, -0.15);
+  const off = o.off ?? [0.1, 0.015, 0.045];
+  const wrist = (lift, draw) => {
+    const k = knob(lift, draw);
+    return v3(k[0] + off[0], k[1] + off[1], k[2] + off[2]);
+  };
+  const gf = g.finger ?? v3(0.05, -0.55, -0.833);
+  const gb = g.back ?? v3(1, 0.03, 0.04);
+  const rhand = [
+    { t: 0, p: g.pos, finger: gf, back: gb, pose: 'grip' },
+    { t: S - 0.01, p: wrist(0, 0), finger, back, pose: 'pinch', ease: 'out' },
+    { t: S + 0.035, p: wrist(1, 0), finger, back, pose: 'pinch' },
+    { t: S + 0.36, p: wrist(1, 1), finger, back, pose: 'pinch', ease: 'in' },
+    { t: S + 0.6, p: wrist(1, 0), finger, back, pose: 'pinch', ease: 'in' },
+    { t: S + 0.81, p: wrist(0, 0), finger, back, pose: 'pinch' },
+    { t: T, p: g.pos, finger: gf, back: gb, pose: 'grip', ease: 'out' },
+  ];
+  const parts = [
+    { t: 0, lift: 0, draw: 0 },
+    { t: S, lift: 0, draw: 0 },
+    { t: S + 0.035, lift: 1, draw: 0 },
+    { t: S + 0.36, lift: 1, draw: 1, ease: 'in' },
+    { t: S + 0.6, lift: 1, draw: 0, ease: 'in' },
+    { t: S + 0.81, lift: 0, draw: 0 },
+    { t: T, lift: 0, draw: 0 },
+  ];
+  // The gun comes forward, left and rolls over a little to bring the bolt to
+  // the hand, and jolts on each stop.
+  const hp = o.wp ?? [-0.01, 0.0, -0.03];
+  const hr = o.wr ?? [0.05, 0.08, 0.25];
+  const at = (dz, k = 1) => ({ p: v3(hp[0] * k, hp[1] * k, hp[2] * k + dz), r: v3(hr[0] * k, hr[1] * k, hr[2] * k) });
+  const weapon = [
+    { t: 0, p: v3(0, 0, 0), r: v3(0, 0, 0) },
+    { t: S, ...at(0) },
+    { t: S + 0.36, ...at(0.008), ease: 'in' },
+    { t: S + 0.39, ...at(0.003), ease: 'out' },
+    { t: S + 0.6, ...at(-0.005), ease: 'in' },
+    { t: S + 0.63, ...at(0), ease: 'out' },
+    { t: S + 0.81, ...at(0, 1.05) },
+    { t: T, p: v3(0, 0, 0), r: v3(0, 0, 0) },
+  ];
+  return new Clip('cycle', T, { weapon, rhand, parts, events: [{ t: S, name: 'bolt' }] });
 }

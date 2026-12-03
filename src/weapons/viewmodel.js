@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Arm, HAND_POSES, HAND_DETAIL } from './hands.js';
-import { buildClips, makeSampleResult } from './clips.js';
+import { buildClips, makeSampleResult, BOLT_LIFT, BOLT_DRAW } from './clips.js';
 import { triCount, mergeAll } from './geometry.js';
 import {
   Spring,
@@ -412,6 +412,7 @@ export class Viewmodel {
     if (parts.slide && n.slideRest) applyNode(parts.slide, n.slideRest);
     if (parts.trigger && n.triggerPivot) applyNode(parts.trigger, n.triggerPivot);
     if (parts.selector && n.selectorPivot) applyNode(parts.selector, n.selectorPivot);
+    if (parts.boltHandle && n.boltHandlePivot) applyNode(parts.boltHandle, n.boltHandlePivot);
 
     const entry = {
       id: model.id,
@@ -722,7 +723,8 @@ export class Viewmodel {
 
     /* -------- blends --------------------------------------------------- */
     const adsRate = 1 / Math.max(0.05, def.adsTime);
-    const wantAds = this.clip && this.clip.name !== 'draw' ? 0 : s.ads ? 1 : 0;
+    // (working the bolt keeps the scope up: the hand is behind the glass anyway)
+    const wantAds = this.clip && this.clip.name !== 'draw' && this.clip.name !== 'cycle' ? 0 : s.ads ? 1 : 0;
     this.adsTarget = wantAds;
     // Linear rate with a smootherstep shaping: a spring here reads as mushy.
     this.adsT = clamp01(this.adsT + (wantAds ? adsRate : -adsRate * 1.25) * dt);
@@ -947,6 +949,13 @@ export class Viewmodel {
         rest[2] + w.chargePull.z * pull
       );
     }
+    if (p.boltHandle) {
+      const lift = res.active ? res.parts.lift : 0;
+      const draw = res.active ? res.parts.draw : 0;
+      const pv = w.model.nodes.boltHandlePivot.pos;
+      p.boltHandle.rotation.z = lift * BOLT_LIFT;
+      p.boltHandle.position.set(pv[0], pv[1], pv[2] + draw * BOLT_DRAW);
+    }
     if (p.trigger) {
       p.trigger.rotation.x = w.triggerPull * this.triggerT;
     }
@@ -993,10 +1002,21 @@ export class Viewmodel {
 
     // ---- shooting hand: welded to the grip ----
     const gR = w.gripR;
-    this._handPos.fromArray(gR.pos);
-    handBasis(this._handQuat, gR.finger ?? [0, -0.35, -0.94], gR.back ?? [0.95, 0.25, 0.18]);
-    this.armR.solve(this._handPos, this._handQuat);
-    this.armR.setTrigger(this.triggerT);
+    if (res.active && res.rhand.weight > 0.5) {
+      // off the grip: working the bolt
+      const r = res.rhand;
+      this._handPos.fromArray(r.pos);
+      handBasis(this._handQuat, r.finger, r.back);
+      if (r.pose !== this.armR.pose) this.armR.setPose(r.pose);
+      this.armR.solve(this._handPos, this._handQuat);
+      if (r.pose === 'grip') this.armR.setTrigger(0);
+    } else {
+      if (this.armR.pose !== 'grip') this.armR.setPose('grip');
+      this._handPos.fromArray(gR.pos);
+      handBasis(this._handQuat, gR.finger ?? [0, -0.35, -0.94], gR.back ?? [0.95, 0.25, 0.18]);
+      this.armR.solve(this._handPos, this._handQuat);
+      this.armR.setTrigger(this.triggerT);
+    }
 
     // ---- support hand: grip, or wherever the clip puts it ----
     const gL = w.gripL;

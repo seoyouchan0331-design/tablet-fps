@@ -28,7 +28,7 @@ const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'sho
 // footsteps are synthesised (synth.js synthStep), not recorded: no files
 const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
-const FX_FILES = ['reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
+const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
@@ -112,6 +112,8 @@ export class DuelAudioSystem {
       ctx.events.on('explosion', (e) => this._onBlast(e)),
       ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
       ctx.events.on('weapon:reload', (e) => this._onReload(e)),
+      // the bolt worked after a sniper shot (the recording's clacks are on the clip's beats)
+      ctx.events.on('weapon:cycle', () => this.running && this._files.fx.bolt_sniper && this._voice(this._files.fx.bolt_sniper, null, 0.6)),
       ctx.events.on('player:footstep', (e) => this._step(e?.stance === 'crouch' ? 'crouch' : e?.running ? 'run' : 'walk', null, 1)),
       ctx.events.on('player:land', (e) => {
         const v = Math.abs(typeof e?.velocity === 'number' ? e.velocity : 4);

@@ -345,6 +345,8 @@ WEAPON_DEFS.sniper = {
   class: 'sniper',
   caliber: '.308',
   rpm: 48,
+  boltAction: true, // works the bolt by hand after every shot (clip 'cycle')
+  boltDelay: 0.12, // seconds of recoil before the hand leaves the grip
   modes: ['semi'],
   burstCount: 1,
   burstRpm: 48,
