@@ -23,6 +23,7 @@ const EASE = {
   smooth: (t) => smootherstep(0, 1, t),
   out: (t) => easeOutCubic(t),
   back: (t) => easeOutBack(t, 1.4),
+  in: (t) => t * t * t, // a spring letting go: slow off the mark, fastest at the end
 };
 
 function sampleTrack(keys, t, out, blend) {
@@ -201,10 +202,14 @@ export function buildClips(nodes, def) {
   ];
   if (charge) {
     emptyLhand.push(
-      { t: 0.82 * emp, p: v3(charge[0], charge[1], charge[2] - 0.01), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch', ease: 'out' },
-      { t: 0.87 * emp, p: charge, finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch' },
-      { t: 0.9 * emp, p: v3(charge[0], charge[1], charge[2] + 0.07), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch', ease: 'linear' },
-      { t: 0.93 * emp, p: v3(charge[0], charge[1], charge[2] + 0.02), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'open', ease: 'out' }
+      // reach, grab, pull the whole stroke, hold it for a beat, let go: the
+      // handle and bolt slam home on their own while the open hand stays back
+      { t: 0.8 * emp, p: v3(charge[0], charge[1], charge[2] - 0.01), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch', ease: 'out' },
+      { t: 0.84 * emp, p: charge, finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch' },
+      { t: 0.885 * emp, p: v3(charge[0], charge[1], charge[2] + 0.08), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch' },
+      { t: 0.897 * emp, p: v3(charge[0], charge[1], charge[2] + 0.082), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'pinch', ease: 'linear' },
+      { t: 0.908 * emp, p: v3(charge[0] - 0.006, charge[1] + 0.012, charge[2] + 0.09), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'open', ease: 'out' },
+      { t: 0.94 * emp, p: v3(charge[0] - 0.01, charge[1] + 0.006, charge[2] + 0.07), finger: v3(0.55, 0.2, 0.81), back: v3(-0.2, 0.94, -0.27), pose: 'open', ease: 'out' }
     );
   } else {
     // Pistol: the support hand racks the slide from above.
@@ -226,9 +231,14 @@ export function buildClips(nodes, def) {
     { t: 0.58 * emp, mag: 1, magVisible: 1, bolt: 1, slide: 1 },
     { t: 0.69 * emp, mag: 1, magVisible: 1, bolt: 1, slide: 1, ease: 'out' },
     { t: 0.71 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1 },
-    { t: 0.86 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 0 },
-    { t: 0.9 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 1, ease: 'linear' },
-    { t: 0.915 * emp, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0, ease: 'back' },
+    { t: 0.84 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 0 },
+    { t: 0.885 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 1 },
+    { t: 0.897 * emp, mag: 0, magVisible: 1, bolt: 1, slide: 1, charge: 1, ease: 'linear' },
+    // let go: the spring drives everything home, accelerating to the stop
+    { t: 0.908 * emp, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0, ease: 'in' },
+    // and a small rebound off it
+    { t: 0.914 * emp, mag: 0, magVisible: 1, bolt: 0.04, slide: 0.04, charge: 0.07, ease: 'out' },
+    { t: 0.922 * emp, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0, ease: 'out' },
     { t: 1, mag: 0, magVisible: 1, bolt: 0, slide: 0, charge: 0 },
   ];
 
@@ -239,8 +249,13 @@ export function buildClips(nodes, def) {
       { t: 0.44 * emp, p: v3(0.018, -0.034, 0.028), r: v3(-0.12, 0.38, 0.54) },
       { t: 0.7 * emp, p: v3(0.014, -0.026, 0.024), r: v3(-0.14, 0.3, 0.48) },
       { t: 0.72 * emp, p: v3(0.01, -0.014, 0.018), r: v3(-0.06, 0.24, 0.38), ease: 'back' },
-      { t: 0.86 * emp, p: v3(0.006, -0.012, 0.016), r: v3(-0.02, 0.42, 0.22) },
-      { t: 0.92 * emp, p: v3(0.004, -0.006, 0.022), r: v3(0.02, 0.44, 0.18), ease: 'linear' },
+      { t: 0.84 * emp, p: v3(0.006, -0.012, 0.016), r: v3(-0.02, 0.42, 0.22) },
+      // the pull tugs the gun back toward the hand
+      { t: 0.885 * emp, p: v3(0.005, -0.01, 0.026), r: v3(0.0, 0.45, 0.2) },
+      { t: 0.897 * emp, p: v3(0.005, -0.01, 0.026), r: v3(0.0, 0.45, 0.2), ease: 'linear' },
+      // the bolt slams home: a sharp jolt forward and up, then it settles
+      { t: 0.908 * emp, p: v3(0.004, -0.004, 0.012), r: v3(0.05, 0.43, 0.17), ease: 'in' },
+      { t: 0.93 * emp, p: v3(0.004, -0.008, 0.02), r: v3(0.0, 0.43, 0.19), ease: 'out' },
       { t: 1, p: v3(0, 0, 0), r: v3(0, 0, 0), ease: 'out' },
     ],
     lhand: emptyLhand,
@@ -250,8 +265,8 @@ export function buildClips(nodes, def) {
       { t: 0.16 * emp, name: 'magout' },
       { t: 0.3 * emp, name: 'magdrop' },
       { t: 0.71 * emp, name: 'magin' },
-      { t: 0.9 * emp, name: 'charge' },
-      { t: 0.917 * emp, name: 'boltrelease' },
+      { t: 0.885 * emp, name: 'charge' },
+      { t: 0.908 * emp, name: 'boltrelease' },
       { t: 0.995 * emp, name: 'end' },
     ],
   });
