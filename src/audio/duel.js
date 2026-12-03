@@ -259,22 +259,23 @@ export class DuelAudioSystem {
   /** Reload handling sounds, head-locked: only our own weapon emits clip phases. */
   _onReload(e) {
     if (!this.running || !this._mech || e?.actor) return;
-    this._n++;
-    // the pistol's parts are smaller and lighter: a touch higher
+    // the pistol reloads silently
     const pistol = e?.weapon === 'pistol' || e?.weapon?.id === 'pistol';
+    if (pistol) return;
+    this._n++;
     // the recordings, once both have decoded
     const fx = this._files.fx;
     if (fx.reload_mag && fx.reload_charge) {
       const sl = RELOAD_SLICES[e?.phase];
       if (!sl) return;
-      const rate = (pistol ? 1.08 : 1) * (0.98 + ((this._n * 0.37) % 1) * 0.04);
+      const rate = (0.98 + ((this._n * 0.37) % 1) * 0.04);
       this._voice(fx[sl[0]], null, RELOAD_FILE_LEVEL, rate, 9, [sl[1], sl[2]]);
       this.stats.mech = (this.stats.mech ?? 0) + 1;
       return;
     }
     const kinds = RELOAD_SOUNDS[e?.phase];
     if (!kinds) return;
-    const base = pistol ? 1.12 : 1;
+    const base = 1;
     for (const k of kinds) this._voice(this._mech[k], null, MECH_LEVEL[k], base * (0.97 + ((this._n * 0.37) % 1) * 0.06));
     this.stats.mech = (this.stats.mech ?? 0) + 1;
   }
