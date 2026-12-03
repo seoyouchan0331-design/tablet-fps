@@ -29,8 +29,12 @@ import KNIFE_MODEL from './models/knife.json';
 import KARAMBIT_MODEL from './models/karambit.json';
 import { Arm } from './hands.js';
 import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
+import { KARAMBIT_SET } from './karambit-clips.js';
 
 export { KNIFE_CLIPS };
+
+/** The combat knife's motions (a forward grip, spun about the middle of the grip). */
+const KNIFE_SET = { clips: KNIFE_CLIPS, strike: STRIKE, trail: TRAIL, combo: COMBO, chainAt: CHAIN_AT };
 
 export const KNIFE = {
   id: 'knife',
@@ -57,7 +61,10 @@ const PART_MATS = {
  * about X that lays its handle along the fist, and where its tip and the
  * middle of its edge are (model space, before the turn). Optional: `mats`
  * (per-part [color, roughness, metalness]) and `smooth` (parts drawn with
- * smooth normals; the rest is flat-shaded).
+ * smooth normals; the rest is flat-shaded), `set` (its own motions), `pivot`
+ * (model space: the point its clips place and spin it about), `grip` (the
+ * hand's finger and back-of-hand directions in knife space, and where the pivot
+ * sits in the hand) and `poses` (hand poses for o = 0 / 1).
  */
 export const KNIFE_SKINS = {
   combat: { label: 'COMBAT', model: KNIFE_MODEL, tilt: 0, tip: [0, -0.01, -0.234], mid: [0, 0, -0.14] },
@@ -65,6 +72,12 @@ export const KNIFE_SKINS = {
   // grip (smooth); the handle runs 15° down toward the ring
   karambit: {
     label: 'KARAMBIT', model: KARAMBIT_MODEL, smooth: ['dark'], tilt: -0.26, tip: [0, -0.036, -0.128], mid: [0, -0.03, -0.09],
+    // reverse grip: the index finger through the ring (its centre is the
+    // pivot), the handle down through the fist, the claw under the little finger
+    set: KARAMBIT_SET,
+    pivot: [0, -0.036, 0.044],
+    grip: { finger: [0, -1, 0], back: [1, 0, 0], at: [0.028, -0.042, -0.095] },
+    poses: ['fist', 'ring'],
     mats: {
       blade: [0x9da3a9, 0.38, 0.9],
       edge: [0xc9ced3, 0.26, 1.0],
@@ -107,6 +120,7 @@ export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
   g.userData.tip = new THREE.Vector3().fromArray(sk.tip).applyEuler(turn);
   g.userData.mid = new THREE.Vector3().fromArray(sk.mid).applyEuler(turn);
   g.userData.muzzle = g.userData.tip;
+  g.userData.pivot = new THREE.Vector3().fromArray(sk.pivot ?? [0, 0, 0]).applyEuler(turn);
   return g;
 }
 
@@ -185,6 +199,24 @@ export class MeleeSystem {
     }
     this.knife = k;
     this.anchor.add(k);
+    const sk = KNIFE_SKINS[skin];
+    this.set = sk.set ?? KNIFE_SET;
+    this._poses = sk.poses ?? ['fist', 'open'];
+    if (this._clip && !this.set.clips[this._clipName]) this._clip = null;
+    if (this._clip) this._clip = this.set.clips[this._clipName];
+    // the hand round the grip (knife space)
+    const g = sk.grip;
+    if (g) {
+      handBasis(this._gripQ, ...g.finger, ...g.back);
+      this._gripP.fromArray(g.at).applyQuaternion(this._gripQ).negate();
+    } else {
+      // a fist round the handle: the handle runs diagonally across the palm,
+      // so the hand's axis points half toward the tip, half toward the edge;
+      // the back of the hand faces the knife's right flat. The wrist sits
+      // where the handle's centre lands 88 mm down the palm, 30 mm below it.
+      handBasis(this._gripQ, 0, -0.7, -0.7, 1, 0, 0);
+      this._gripP.set(0, -0.03, -0.088).applyQuaternion(this._gripQ).negate();
+    }
   }
 
   init(ctx) {
@@ -213,6 +245,10 @@ export class MeleeSystem {
     this.anchor = new THREE.Object3D();
     this.anchor.name = 'knife-anchor';
     this.knife = null;
+    this._handQ = new THREE.Quaternion();
+    this._handP = new THREE.Vector3();
+    this._gripQ = new THREE.Quaternion();
+    this._gripP = new THREE.Vector3();
     this.setSkin(ctx.settings?.knifeSkin);
     const wp = ctx.peek('weapons');
     const mats = wp?.mats;
@@ -225,14 +261,6 @@ export class MeleeSystem {
       this.armR = new Arm(1, handMats, { shoulderX: 0.205, shoulderY: -0.2, shoulderZ: 0.06, pose: 'fist' });
       this.anchor.add(this.armR.root);
     }
-    this._handQ = new THREE.Quaternion();
-    this._handP = new THREE.Vector3();
-    // a fist round the handle (knife space): the handle runs diagonally across
-    // the palm, so the hand's axis points half toward the tip, half toward the
-    // edge; the back of the hand faces the knife's right flat. The wrist sits
-    // where the handle's centre lands 88 mm down the palm, 30 mm below it.
-    this._gripQ = handBasis(new THREE.Quaternion(), 0, -0.7, -0.7, 1, 0, 0);
-    this._gripP = new THREE.Vector3(0, -0.03, -0.088).applyQuaternion(this._gripQ).negate();
 
     // ---- slash trail: a ribbon behind the blade, additive ----
     const tpos = new Float32Array(TRAIL_N * 2 * 3);
@@ -261,7 +289,8 @@ export class MeleeSystem {
 
     ctx.viewScene.add(this.anchor);
     // posed (and visible) while loading so the renderer's warm-up compiles it; update() hides it
-    this._applyPose(KNIFE_CLIPS.draw[KNIFE_CLIPS.draw.length - 1].t, KNIFE_CLIPS.draw);
+    const d0 = this.set.clips.draw;
+    this._applyPose(d0[d0.length - 1].t, d0);
 
     if (typeof document !== 'undefined') {
       const st = document.createElement('style');
@@ -310,8 +339,10 @@ export class MeleeSystem {
     if (kind === 'heavy') this._play('heavy');
     else {
       if (this.ctx.time.raw - this._lastSwing > 0.9) this._combo = 0; // a pause starts the combo over
-      this._play(COMBO[this._combo]);
-      this._combo = (this._combo + 1) % COMBO.length;
+      const combo = this.set.combo;
+      this._combo %= combo.length;
+      this._play(combo[this._combo]);
+      this._combo = (this._combo + 1) % combo.length;
     }
     this._lastSwing = this.ctx.time.raw;
     this._trail.length = 0;
@@ -319,7 +350,7 @@ export class MeleeSystem {
 
   get busy() {
     if (!this._clip || this._clipName === 'inspect') return false;
-    if (COMBO.includes(this._clipName)) return this._t < CHAIN_AT; // the next light swing may cut its recovery short
+    if (this.set.combo.includes(this._clipName)) return this._t < this.set.chainAt; // the next light swing may cut its recovery short
     return this._t < this._clip[this._clip.length - 1].t - (this._clipName === 'draw' ? 0.15 : 0.08);
   }
 
@@ -338,7 +369,7 @@ export class MeleeSystem {
     } else {
       this._blendT = BLEND;
     }
-    this._clip = KNIFE_CLIPS[name];
+    this._clip = this.set.clips[name];
     this._clipName = name;
     this._t = 0;
     this._struck = false;
@@ -392,7 +423,7 @@ export class MeleeSystem {
     const step = this.hold ? 0 : Math.min(0.1, Math.max(0, dt)); // hold: tests freeze a frame
     if (this._clip) {
       this._t += step;
-      const strikeAt = STRIKE[this._clipName];
+      const strikeAt = this.set.strike[this._clipName];
       if (strikeAt != null && !this._struck && this._t >= strikeAt) {
         this._struck = true;
         if (this._mine) this._strike(this._clipName === 'heavy' ? 'heavy' : 'light');
@@ -402,7 +433,7 @@ export class MeleeSystem {
         this._mine = false;
       }
     }
-    this._applyPose(this._t, this._clip ?? KNIFE_CLIPS.draw, dt, pl);
+    this._applyPose(this._t, this._clip ?? this.set.clips.draw, dt, pl);
     this._wasShown = true;
   }
 
@@ -487,19 +518,20 @@ export class MeleeSystem {
     P.p.x += sw.x + Math.sin(this._bob) * bobA;
     P.p.y += sw.y - Math.abs(Math.cos(this._bob)) * bobA;
 
-    // knife = pose + spin about the palm's X; the hand does not spin
-    this.knife.position.copy(P.p);
+    // knife = pose + spin about its flat's normal through the pivot (the
+    // middle of the grip, or the karambit's ring); the hand does not spin
     this.knife.quaternion.copy(P.q).multiply(_qa.setFromAxisAngle(X, P.s));
+    this.knife.position.copy(this.knife.userData.pivot).applyQuaternion(this.knife.quaternion).negate().add(P.p);
     if (this.armR) {
       this._handP.copy(this._gripP).applyQuaternion(P.q).add(P.p);
       this._handQ.copy(P.q).multiply(this._gripQ);
       this.armR.solve(this._handP, this._handQ);
-      const grip = P.o ? 'open' : 'fist'; // twirls ride on open fingers
+      const grip = this._poses[P.o ? 1 : 0]; // twirls ride on open fingers
       if (this.armR.pose !== grip) this.armR.setPose(grip);
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----
-    const win = this._clip ? TRAIL[this._clipName] : null;
+    const win = this._clip ? this.set.trail[this._clipName] : null;
     const slashing = !!win && win.some(([a, b]) => this._t > a && this._t < b);
     const tr = this._trail;
     if (slashing) {

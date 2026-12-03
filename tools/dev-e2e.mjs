@@ -182,6 +182,46 @@ console.log('knife', JSON.stringify(knife));
 if (!knife.active || knife.hud !== 'KNIFE' || !knife.gunHidden || knife.w !== 'knife') fail('3 / KNIFE should take the knife out instead of the gun');
 if (!(knife.swings >= 1 && knife.hits >= 1 && knife.hp1 < knife.hp0)) fail('a knife slash in reach should hurt the bot (through the host)');
 if (!knife.back) fail('KNIFE again should put it away for the gun');
+// the karambit skin brings its own motions (reverse grip, spins on the ring) and still cuts
+const karam = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const M = e.peek('melee');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const tap = async (code) => { e.input.touchButton(code, true); await wait(80); e.input.touchButton(code, false); };
+  M.setSkin('karambit');
+  await tap('TouchKnife');
+  await wait(1000);
+  // a fresh, still bot 1.2 m ahead (the first may have died or moved)
+  const P = e.peek('party'); const pl = e.peek('player'); const mv = pl.movement;
+  const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false && (P.hp[x.id] ?? 100) >= 60)?.id;
+  P._bots.get(id).update = () => ({});
+  const at = P.ctx.peek('opponent').get(id).avatar.position;
+  const ph = e.peek('physics'); const cam = e.camera;
+  const look = () => { cam.updateMatrixWorld(); const o = cam.position.clone().setFromMatrixPosition(cam.matrixWorld); const f = cam.position.clone().set(0, 0, -1).transformDirection(cam.matrixWorld); return ph.raycast(o, f, 3, ph.MASK.BULLET); };
+  // stand 1.2 m from it, facing its chest (again if the teleport did not take)
+  for (let i = 0; i < 4; i++) {
+    const ang = Math.atan2(at.x, at.z) + i * 1.6;
+    mv.teleport(at.x - Math.sin(ang) * 1.2, at.y + 0.05, at.z - Math.cos(ang) * 1.2);
+    await wait(300);
+    const eye = pl.eyePosition;
+    mv.yaw = Math.atan2(-(at.x - eye.x), -(at.z - eye.z)); mv.pitch = Math.atan2(at.y + 1.0 - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z));
+    await wait(200);
+    if (look().actor?.remoteId === id) break;
+  }
+  const s0 = M.swings, h0 = M.hits;
+  await tap('KeyF');
+  await wait(40);
+  const clip = M.clipName;
+  await wait(700);
+  const h = look();
+  const out = { ray: [h.hit, +h.distance.toFixed(2), h.actor?.remoteId, id], skin: M.knife.userData.skin, clip, combo: M.set.combo, swung: M.swings - s0, hit: M.hits - h0, pivot: M.knife.userData.pivot.length() };
+  await tap('TouchKnife');
+  await wait(300);
+  M.setSkin('combat');
+  return out;
+});
+console.log('karambit', JSON.stringify(karam));
+if (karam.skin !== 'karambit' || karam.clip !== 'slash1' || karam.combo.length !== 2 || !(karam.pivot > 0.04)) fail('the karambit should swing with its own motions about its ring');
+if (karam.swung !== 1 || karam.hit < 1) fail('a karambit slash in reach should hit like the knife');
 await click('party-kill');
 // health packs in a match: the host decides (solo, offline: I am the host)
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());

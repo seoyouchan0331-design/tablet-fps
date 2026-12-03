@@ -1359,6 +1359,17 @@ export const HAND_POSES = {
     thumb: [0.12, 0.1],
     thumbBase: [0.1, -0.8, -0.35],
   },
+  /** A karambit spinning on the index: the index hooked through the ring, the rest open and fanned. */
+  ring: {
+    fingers: [
+      [0.95, 1.35, 0.7],
+      [-0.12, 0.06, 0.03],
+      [-0.1, 0.08, 0.04],
+      [-0.06, 0.1, 0.05],
+    ],
+    thumb: [0.05, 0.04],
+    thumbBase: [0.15, -0.6, -0.25],
+  },
   /** Pinch: holding the charging handle or a magazine by its spine. */
   pinch: {
     fingers: [
