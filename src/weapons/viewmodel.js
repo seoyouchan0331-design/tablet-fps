@@ -1011,7 +1011,7 @@ export class Viewmodel {
       pose = res.lhand.pose;
       // Back on the handguard: the thumb-side hand's own fitted grip, not the
       // authored clamp (which on this hand reads as a bare floating block).
-      if (pose === 'clamp' && w.armL) pose = w.lhandPose;
+      if ((pose === 'clamp' || pose === 'wrap') && w.armL) pose = w.lhandPose;
     }
     // The pistol is held one-handed: the support hand only shows while a clip
     // actually uses it (reload, inspect), never on the grip.
