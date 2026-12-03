@@ -35,46 +35,112 @@ const BACK_MID = aim([0.1, -0.55, -0.83], [0.98, 0.1, 0.15]); // across the midd
 const BACK_R = aim([0.5, -0.6, -0.62], [0.6, 0.2, -0.78]); // follow-through out right
 
 /**
- * The inspect: ~10 s of spins on the open, palm-up hand. One turn every
- * 0.8 s; the hand rides a small loop in step with the knife (up as the knife
- * comes over the top, down as it falls) while it drifts between the middle
- * and the right of the screen and rolls a little.
+ * The inspect, keyed off the reference clip frame by frame (0.05 s apart).
+ * After an opening flick-and-catch it is one 1.84 s set of tricks, played
+ * over and over:
+ *
+ *   +0.00  rest: the hand turned over to the left, palm up, the knife flat
+ *          under it, the claw out past the wrist
+ *   +0.25  flick up: the hand stands up, the knife swings up over the fingers
+ *   +0.39  over the back: it drops to the right and round under the forearm
+ *          (out of sight)
+ *   +0.60  out on the right, straight up (edge on), swept out to the left with
+ *          the hand laid flat, hanging below (edge on), up in front, over to
+ *          the right
+ *   +1.05  under the forearm again
+ *   +1.25  palm spins: palm to us, fingers fanned up and left, two and a half
+ *          fast turns round the index (anticlockwise), down into the next rest
+ *
+ * Keys give the ring's place on screen, the direction the knife lies from the
+ * ring, the ring's axis (the plane it turns in), and the hand (fingers, palm).
  */
+const nrm = (a) => {
+  const l = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+/** Knife orientation: it lies along `dir` from the ring, turning in the plane square to `axis`. */
+const lie = (dir, axis) => {
+  const d = nrm(dir);
+  return aim(d, cross(d, nrm(axis)));
+};
+/** Hand orientation (for a key's `h`): fingers along `fingers`, palm facing `palm`. */
+const handE = (fingers, palm) => aim(fingers, palm);
+
+const FACE = [0.1, 0.25, 0.96]; // turning flat to the camera
+const SIDE = [1, 0, 0]; // turning edge on, in the plane along the view
+const H = {
+  spin: handE([-0.5, 0.8, -0.3], [0.1, 0.25, 0.96]), // palm to us, fingers up and left
+  rest: handE([-0.95, 0.1, -0.3], [0.05, 0.95, 0.3]), // laid over to the left, palm up
+  up: handE([-0.3, 0.9, -0.3], [0.1, 0.3, 0.95]), // stood up, palm to us
+  cock: handE([-0.4, 0.7, -0.6], [0.1, 0.65, 0.75]), // wrist bent back, palm up
+  left: handE([-0.95, 0.05, -0.3], [0.1, -0.1, 0.99]), // pointing left, flat
+  side: handE([-0.2, 0.9, -0.4], [-0.6, 0.2, 0.77]), // up, palm turned left
+};
+// one set: [offset, u, v, knife dir, axis, hand]
+const SET = [
+  [0.0, 0.67, 0.68, [0.8, -0.4, -0.45], [0, 1, 0], H.rest],
+  [0.2, 0.68, 0.7, [0.8, -0.4, -0.45], [0, 1, 0], H.rest],
+  [0.25, 0.64, 0.68, [-0.5, -0.85, 0], FACE, H.up],
+  [0.3, 0.65, 0.62, [0, 1, 0.1], FACE, H.up],
+  [0.35, 0.68, 0.62, [0.6, 0.8, 0], FACE, H.up],
+  [0.39, 0.76, 0.7, [0.6, -0.6, -0.5], FACE, H.cock],
+  [0.45, 0.77, 0.73, [0.1, -0.95, -0.3], SIDE, H.cock],
+  [0.55, 0.77, 0.76, [0.3, -0.6, 0.75], SIDE, H.cock],
+  [0.6, 0.82, 0.72, [1, 0.05, 0.3], FACE, H.spin],
+  [0.64, 0.83, 0.65, [0.7, 0.7, 0.1], FACE, H.spin],
+  [0.7, 0.77, 0.58, [0, 1, 0], SIDE, H.side],
+  [0.75, 0.73, 0.7, [-1, 0.1, 0], FACE, H.left],
+  [0.8, 0.72, 0.72, [-0.5, -0.85, 0], FACE, H.left],
+  [0.85, 0.73, 0.76, [-0.1, -1, 0.1], FACE, H.left],
+  [0.87, 0.74, 0.75, [1, 0, 0.1], FACE, H.up],
+  [0.89, 0.74, 0.74, [0.05, 1, 0], FACE, H.up],
+  [0.95, 0.82, 0.72, [-0.3, 0.95, 0], FACE, H.spin],
+  [1.0, 0.83, 0.75, [1, 0.1, 0], FACE, H.spin],
+  [1.05, 0.84, 0.78, [0.6, -0.6, -0.5], FACE, H.cock],
+  [1.12, 0.85, 0.8, [0.1, -0.9, -0.4], SIDE, H.cock],
+  [1.2, 0.85, 0.8, [0.3, -0.6, 0.75], SIDE, H.cock],
+  [1.25, 0.83, 0.72, [1, 0.05, 0.3], FACE, H.spin],
+  // palm spins, a quarter turn every ~0.06 s, anticlockwise from the top
+  [1.29, 0.78, 0.5, [0, 1, 0], FACE, H.spin],
+  [1.35, 0.72, 0.55, [-1, 0, 0], FACE, H.spin],
+  [1.41, 0.71, 0.6, [0, -1, 0], FACE, H.spin],
+  [1.48, 0.73, 0.55, [1, 0, 0], FACE, H.spin],
+  [1.54, 0.74, 0.5, [0, 1, 0], FACE, H.spin],
+  [1.6, 0.73, 0.52, [-1, 0, 0], FACE, H.spin],
+  [1.66, 0.7, 0.6, [0, -1, 0], FACE, H.spin],
+  [1.7, 0.74, 0.55, [1, 0, 0], FACE, H.spin],
+  [1.74, 0.72, 0.5, [0, 1, 0], FACE, H.spin],
+  [1.79, 0.69, 0.62, [-0.7, -0.7, 0], FACE, H.spin],
+];
+const PERIOD = 1.84;
+const D = 0.36; // depth of the ring
+
 function inspectClip() {
-  const keys = [idle(0)];
-  const TURN = 0.8, TURNS = 11, STEPS = 6, T0 = 0.35;
-  // where the hand drifts: [u, v, depth, fingers, palm] per turn
-  const drift = [
-    [0.7, 0.6, 0.36, [-0.6, 0.75, -0.2], [0.1, 0.25, 0.96]],
-    [0.78, 0.58, 0.36, [-0.4, 0.88, -0.25], [0.15, 0.3, 0.94]],
-    [0.84, 0.62, 0.37, [-0.3, 0.9, -0.3], [0.05, 0.35, 0.94]],
-    [0.74, 0.64, 0.35, [-0.7, 0.65, -0.3], [0.2, 0.35, 0.92]],
-    [0.68, 0.6, 0.35, [-0.75, 0.6, -0.25], [0.15, 0.3, 0.94]],
-    [0.8, 0.56, 0.37, [-0.35, 0.9, -0.25], [0.1, 0.25, 0.96]],
-    [0.86, 0.6, 0.37, [-0.25, 0.92, -0.3], [0.0, 0.3, 0.95]],
-    [0.76, 0.64, 0.36, [-0.6, 0.72, -0.3], [0.2, 0.35, 0.92]],
-    [0.7, 0.58, 0.35, [-0.65, 0.7, -0.25], [0.15, 0.3, 0.94]],
-    [0.8, 0.6, 0.36, [-0.4, 0.86, -0.3], [0.1, 0.3, 0.95]],
-    [0.82, 0.62, 0.36, [-0.35, 0.88, -0.3], [0.1, 0.3, 0.95]],
-  ];
-  keys.push(k(T0, scr(0.74, 0.64, 0.36), hand(...drift[0].slice(3)), 0, 1, 'out'));
-  for (let n = 0; n < TURNS; n++) {
-    const a = drift[n], b = drift[Math.min(n + 1, TURNS - 1)];
-    for (let i = 1; i <= STEPS; i++) {
-      const f = i / STEPS;
-      const ph = f * TAU; // the knife's angle in this turn
-      const lerp = (x, y) => x + (y - x) * f;
-      // the wrist drives the spin: up as the knife goes over, down as it falls
-      const u = lerp(a[0], b[0]) + Math.sin(ph) * 0.025;
-      const v = lerp(a[1], b[1]) - Math.cos(ph) * 0.035;
-      const fingers = a[3].map((c, j) => lerp(c, b[3][j]));
-      const palm = a[4].map((c, j) => lerp(c, b[4][j]));
-      keys.push(k(T0 + (n + f) * TURN, scr(u, v, lerp(a[2], b[2])), hand(fingers, palm), (n + f) * TAU, 1, 'linear'));
+  const keys = [idle(0), idle(0.15)];
+  const key = (t, u, v, dir, axis, h, ease = 'linear') => ({ ...k(t, scr(u, v, D), lie(dir, axis), 0, 1, ease), h });
+  // the opening: open the hand to the left, flick the knife over the top, catch it in the fist
+  keys.push(key(0.2, 0.74, 0.6, [-1, 0.15, 0], FACE, H.left, 'out'));
+  keys.push(key(0.25, 0.74, 0.58, [-0.4, 0.9, 0], FACE, H.left));
+  keys.push(key(0.3, 0.76, 0.58, [0.45, 0.9, 0], FACE, H.left));
+  keys.push(key(0.35, 0.78, 0.62, [0.6, -0.75, 0], FACE, H.up));
+  keys.push(k(0.42, scr(0.76, 0.64, D), IDLE.r, 0, 0, 'out'));
+  keys.push(k(0.58, scr(0.76, 0.64, D), IDLE.r, 0, 0));
+  // stood up, the knife flicked up the fingers edge on
+  keys.push(key(0.65, 0.7, 0.56, [-0.3, 0.9, 0], SIDE, H.up));
+  // the sets: the first picks up after its rest (the catch stands in for it), the last stops at the turn over the right
+  const R = [0.4, 2.25, 4.09, 5.95, 7.8, 9.6];
+  R.forEach((r, i) => {
+    for (const [o, u, v, dir, axis, h] of SET) {
+      if (i === 0 && o < 0.3) continue;
+      if (i === R.length - 1 && o > 0.95) break;
+      keys.push(key(r + o, u, v, dir, axis, h, o === 0 ? 'out' : 'linear'));
     }
-  }
-  const end = T0 + TURNS * TURN;
-  keys.push(k(end + 0.12, scr(0.8, 0.7, 0.36), IDLE.r, TURNS * TAU, 0, 'out'));
-  keys.push(idle(end + 0.4, TURNS * TAU));
+  });
+  // the end: stood up on the right and caught in the fist, back to rest
+  const end = R[R.length - 1];
+  keys.push(key(end + 1.0, 0.8, 0.66, [0.1, 1, 0], FACE, H.up, 'out'));
+  keys.push(k(end + 1.2, scr(0.8, 0.7, D), IDLE.r, 0, 0, 'out'));
+  keys.push(idle(end + 1.45));
   return keys;
 }
 
@@ -151,6 +217,7 @@ export const KARAMBIT_SET = {
     slash3: [[0.08, 0.26], [0.66, 0.96]],
     heavy: [[0.13, 0.32], [0.9, 1.2]],
     draw: [[0.12, 0.5]],
-    inspect: [],
+    // the fast turns leave their arcs, as in the reference
+    inspect: [0.4, 2.25, 4.09, 5.95, 7.8].flatMap((r) => [[r + 0.6, r + 0.9], [r + 1.25, r + 1.8]]),
   },
 };

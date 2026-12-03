@@ -76,7 +76,7 @@ export const KNIFE_SKINS = {
     // pivot), the handle down through the fist, the claw under the little finger
     set: KARAMBIT_SET,
     pivot: [0, -0.036, 0.044],
-    grip: { finger: [0, -1, 0], back: [1, 0, 0], at: [0.028, -0.042, -0.095] },
+    grip: { finger: [0, -1, 0], back: [1, 0, 0], at: [-0.028, -0.042, -0.095] },
     poses: ['fist', 'ring'],
     mats: {
       blade: [0x9da3a9, 0.38, 0.9],
@@ -140,8 +140,15 @@ const _v3 = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const X = new THREE.Vector3(1, 0, 0);
 
-/** Pose of `clip` at time t -> {p: Vector3, q: Quaternion (no spin), s, l}. */
-export function sampleClip(clip, t, out) {
+const _ha = new THREE.Quaternion();
+const _hb = new THREE.Quaternion();
+
+/**
+ * Pose of `clip` at time t -> {p: Vector3, q: Quaternion (no spin), s, l, h}.
+ * `h` is the hand's orientation: a key's own `h` (Euler YXZ, as `r`) when it
+ * has one, else the knife's `r` turned by `gripQ` (the hand round the grip).
+ */
+export function sampleClip(clip, t, out, gripQ = null) {
   let i = 0;
   while (i < clip.length - 2 && clip[i + 1].t <= t) i++;
   const a = clip[i], b = clip[Math.min(i + 1, clip.length - 1)];
@@ -151,6 +158,13 @@ export function sampleClip(clip, t, out) {
   _qa.setFromEuler(_e.set(a.r[1], a.r[0], a.r[2], 'YXZ'));
   _qb.setFromEuler(_e.set(b.r[1], b.r[0], b.r[2], 'YXZ'));
   out.q.slerpQuaternions(_qa, _qb, u);
+  if (out.h) {
+    if (a.h) _ha.setFromEuler(_e.set(a.h[1], a.h[0], a.h[2], 'YXZ'));
+    else _ha.copy(_qa).multiply(gripQ ?? _ha.identity());
+    if (b.h) _hb.setFromEuler(_e.set(b.h[1], b.h[0], b.h[2], 'YXZ'));
+    else _hb.copy(_qb).multiply(gripQ ?? _hb.identity());
+    out.h.slerpQuaternions(_ha, _hb, u);
+  }
   out.s = a.s + (b.s - a.s) * u;
   out.l = (a.l ?? 1) + ((b.l ?? 1) - (a.l ?? 1)) * u;
   out.o = (u < 0.5 ? a.o : b.o) ?? 0;
@@ -208,14 +222,14 @@ export class MeleeSystem {
     const g = sk.grip;
     if (g) {
       handBasis(this._gripQ, ...g.finger, ...g.back);
-      this._gripP.fromArray(g.at).applyQuaternion(this._gripQ).negate();
+      this._gripAt.fromArray(g.at);
     } else {
       // a fist round the handle: the handle runs diagonally across the palm,
       // so the hand's axis points half toward the tip, half toward the edge;
       // the back of the hand faces the knife's right flat. The wrist sits
       // where the handle's centre lands 88 mm down the palm, 30 mm below it.
       handBasis(this._gripQ, 0, -0.7, -0.7, 1, 0, 0);
-      this._gripP.set(0, -0.03, -0.088).applyQuaternion(this._gripQ).negate();
+      this._gripAt.set(0, -0.03, -0.088);
     }
   }
 
@@ -231,9 +245,9 @@ export class MeleeSystem {
     this._struck = false;
     this._combo = 0; // which of the light combo's four comes next
     this._lastSwing = -9;
-    this._pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0, l: 1 };
+    this._pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, l: 1 };
     // a new motion starts from wherever the last one was, blended over BLEND
-    this._from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 0, l: 1 };
+    this._from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, l: 1 };
     this._blendT = BLEND;
     this._wasShown = false;
     this._fireEv = { weapon: { id: 'knife', label: 'KNIFE' }, melee: true, fx: false, kind: 'light', remote: false };
@@ -248,7 +262,7 @@ export class MeleeSystem {
     this._handQ = new THREE.Quaternion();
     this._handP = new THREE.Vector3();
     this._gripQ = new THREE.Quaternion();
-    this._gripP = new THREE.Vector3();
+    this._gripAt = new THREE.Vector3(); // the pivot's place in the hand (hand space)
     this.setSkin(ctx.settings?.knifeSkin);
     const wp = ctx.peek('weapons');
     const mats = wp?.mats;
@@ -363,6 +377,7 @@ export class MeleeSystem {
     if (this._wasShown) {
       this._from.p.copy(this._pose.p);
       this._from.q.copy(this._pose.q);
+      this._from.h.copy(this._pose.h);
       this._from.s = this._pose.s;
       this._from.l = this._pose.l;
       this._blendT = 0;
@@ -488,13 +503,14 @@ export class MeleeSystem {
     this.anchor.position.setFromMatrixPosition(cam.matrixWorld);
     this.anchor.quaternion.setFromRotationMatrix(cam.matrixWorld);
 
-    const P = sampleClip(clip, t, this._pose);
+    const P = sampleClip(clip, t, this._pose, this._gripQ);
     if (this._blendT < BLEND) {
       this._blendT += Math.max(0, dt);
       const F = this._from;
       const u = EASE.smooth(Math.min(1, this._blendT / BLEND));
       P.p.lerpVectors(F.p, _v.copy(P.p), u);
       P.q.copy(_qb.copy(F.q).slerp(P.q, u));
+      P.h.copy(_qb.copy(F.h).slerp(P.h, u));
       const fs = F.s - 2 * Math.PI * Math.round((F.s - P.s) / (2 * Math.PI)); // no stray twirl
       P.s = fs + (P.s - fs) * u;
       P.l = F.l + (P.l - F.l) * u;
@@ -523,8 +539,9 @@ export class MeleeSystem {
     this.knife.quaternion.copy(P.q).multiply(_qa.setFromAxisAngle(X, P.s));
     this.knife.position.copy(this.knife.userData.pivot).applyQuaternion(this.knife.quaternion).negate().add(P.p);
     if (this.armR) {
-      this._handP.copy(this._gripP).applyQuaternion(P.q).add(P.p);
-      this._handQ.copy(P.q).multiply(this._gripQ);
+      // the hand holds the pivot (the karambit's ring on its index)
+      this._handQ.copy(P.h);
+      this._handP.copy(this._gripAt).applyQuaternion(P.h).negate().add(P.p);
       this.armR.solve(this._handP, this._handQ);
       const grip = this._poses[P.o ? 1 : 0]; // twirls ride on open fingers
       if (this.armR.pose !== grip) this.armR.setPose(grip);
