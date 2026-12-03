@@ -496,6 +496,8 @@ export class Viewmodel {
       w.gripL = { ...w.gripL, ...sup.gripL };
       w.shoulderL = new THREE.Vector3().fromArray(sup.shoulderL);
       w.armL = this.armLThumb;
+      // The clips return the hand to gripL: rebuild them on the new grip.
+      w.clips = buildClips({ ...w.model.nodes, gripL: w.gripL }, w.def);
     }
     const hg = sup?.handguardR && hg0 ? { ...hg0, r: sup.handguardR } : hg0;
     const gL = w.gripL;
@@ -986,16 +988,7 @@ export class Viewmodel {
     _q.copy(this.rig.quaternion).invert();
     _v.copy(this.shoulderR).sub(this.rig.position).applyQuaternion(_q);
     this.armR.shoulder.copy(_v);
-    // Clips (reload, inspect) were authored on the standard left hand: while
-    // one drives the support hand, the thumb-side hand hands over to it, or the
-    // cut-down faceted hand floats over the magazine as a bare block.
-    const clipL = res.active && res.lhand.weight > 0.5;
-    const armL = clipL ? this.armLStd : (w.armL ?? this.armLStd);
-    if (armL !== this.armL) {
-      this.armL.root.visible = false;
-      this.armL = armL;
-    }
-    _v.copy(clipL ? this.shoulderL : (w.shoulderL ?? this.shoulderL)).sub(this.rig.position).applyQuaternion(_q);
+    _v.copy(w.shoulderL ?? this.shoulderL).sub(this.rig.position).applyQuaternion(_q);
     this.armL.shoulder.copy(_v);
 
     // ---- shooting hand: welded to the grip ----
@@ -1016,6 +1009,9 @@ export class Viewmodel {
       finger = res.lhand.finger;
       back = res.lhand.back;
       pose = res.lhand.pose;
+      // Back on the handguard: the thumb-side hand's own fitted grip, not the
+      // authored clamp (which on this hand reads as a bare floating block).
+      if (pose === 'clamp' && w.armL) pose = w.lhandPose;
     }
     // The pistol is held one-handed: the support hand only shows while a clip
     // actually uses it (reload, inspect), never on the grip.
