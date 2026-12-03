@@ -252,7 +252,7 @@ export class DuelAudioSystem {
     const buf = file ?? this._knife?.[kind];
     if (!buf) return;
     this._n++;
-    const level = kind === 'hit' ? 0.85 : file ? (kind === 'heavy' ? 0.8 : 0.75) : kind === 'heavy' ? 0.7 : 0.6;
+    const level = kind === 'hit' ? 0.15 : file ? (kind === 'heavy' ? 0.8 : 0.75) : kind === 'heavy' ? 0.7 : 0.6;
     this._voice(buf, at ?? null, level, 0.93 + ((this._n * 0.37) % 1) * 0.14);
   }
 
