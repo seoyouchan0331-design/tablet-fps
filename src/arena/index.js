@@ -43,7 +43,9 @@ export class ArenaSystem {
     this.haloMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: lite ? 0.15 : 0.1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     // panel seams drawn on every wall and top (world-space, no UVs): a map turns them on with layout.panels
     this._panels = { value: 0 };
-    panelShader(this.material, this._panels);
+    this._surface = { value: 0 };
+    panelShader(this.material, this._panels, this._surface);
+    floorShader(this.floorMaterial, this._surface);
     ctx.scene.add(this.root);
     this.mapId = null;
     this.load('grid');
@@ -97,6 +99,7 @@ export class ArenaSystem {
       if (!b.hidden && !b.prop && !b.floor && layout.halo) haloGeos.push(...edgeGeometries(b, 0.13, layout.edgeColor));
     }
     this._panels.value = layout.panels ? 1 : 0;
+    this._surface.value = layout.surface ? 1 : 0;
     this.mesh = new THREE.Mesh(mergeGeometries(boxGeos), this.material);
     this.mesh.name = 'arena-boxes';
     this.mesh.userData.surface = 'concrete';
@@ -312,14 +315,81 @@ function contactShade(g, b) {
 const PROP_SHADE = true;
 
 /** Panel seams on the shared box material: dark joints every 1.6 m across, 1.2 m up, in world space. */
-function panelShader(material, flag) {
+// Painted surfaces (layout.surface): cheap world-space noise, no textures, so
+// nothing extra to download and no extra draw calls. The piece's colour says
+// what it is: terracotta slopes get barrel tiles, brick walls get courses,
+// pale stone gets ashlar blocks, wood gets grain, the rest is plaster with
+// mottling, a dark foot and bare-stone patches; the floor gets paving.
+const SURF_NOISE = `
+  float sfH(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float sfN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(sfH(i), sfH(i + vec3(1,0,0)), f.x), mix(sfH(i + vec3(0,1,0)), sfH(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(sfH(i + vec3(0,0,1)), sfH(i + vec3(1,0,1)), f.x), mix(sfH(i + vec3(0,1,1)), sfH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  float sfF(vec3 p){ return sfN(p) * 0.6 + sfN(p * 2.7) * 0.4; }
+  float sfJoint(vec2 f, vec2 w){ return smoothstep(0.0, w.x, f.x) * smoothstep(0.0, w.x, 1.0 - f.x) * smoothstep(0.0, w.y, f.y) * smoothstep(0.0, w.y, 1.0 - f.y); }`;
+const SURF_WALLS = `
+  if (uSurface > 0.5) {
+    vec3 P = vPanelPos, N = normalize(vPanelN), c = diffuseColor.rgb;
+    float lum = dot(c, vec3(0.3, 0.59, 0.11));
+    vec2 wall = abs(N.x) > abs(N.z) ? vec2(P.z, P.y) : vec2(P.x, P.y);
+    float n = sfF(P * 1.2);
+    if (lum < 0.06) {
+      // glass, iron: leave them
+    } else if (c.g < c.r * 0.3 && N.y > 0.2) {
+      vec2 h = normalize(N.xz + 1e-4);
+      float across = dot(P.xz, vec2(-h.y, h.x));
+      float rib = 0.5 + 0.5 * sin(across * 6.2832 / 0.3);
+      float course = fract(P.y / 0.24);
+      c *= (0.5 + 0.6 * rib) * mix(0.62, 1.0, smoothstep(0.0, 0.2, course)) * (0.8 + 0.35 * sfN(P * 2.5));
+    } else if (c.g < c.r * 0.3) {
+      vec2 q = wall / vec2(0.25, 0.085); q.x += 0.5 * mod(floor(q.y), 2.0);
+      c *= mix(1.5, 1.0, sfJoint(fract(q), vec2(0.07, 0.13))) * (0.82 + 0.32 * sfH(vec3(floor(q), 1.0)));
+    } else if (c.b > c.r * 0.5 && c.g > c.r * 0.75) {
+      vec2 q = (abs(N.y) > 0.6 ? P.xz : wall) / vec2(0.62, 0.31); q.x += 0.5 * mod(floor(q.y), 2.0);
+      c *= mix(0.62, 1.0, sfJoint(fract(q), vec2(0.04, 0.08))) * (0.84 + 0.26 * sfH(vec3(floor(q), 2.0))) * (0.9 + 0.2 * n);
+    } else if (c.r < 0.35 && c.b < c.r * 0.35) {
+      c *= 0.72 + 0.4 * sfN(vec3(P.x * 0.7, P.y * 16.0, P.z * 0.7));
+    } else if (c.g > c.r) {
+      c *= 0.85 + 0.25 * n;
+    } else {
+      c *= 0.84 + 0.3 * n;
+      c *= mix(0.74, 1.0, smoothstep(0.0, 1.1, P.y));
+      float bare = smoothstep(0.7, 0.74, sfF(P * 0.6 + 7.0)) * step(abs(N.y), 0.5);
+      vec2 q = wall / vec2(0.5, 0.26); q.x += 0.5 * mod(floor(q.y), 2.0);
+      vec3 stone = vec3(0.47, 0.40, 0.31) * mix(0.6, 1.0, sfJoint(fract(q), vec2(0.05, 0.09))) * (0.85 + 0.3 * sfH(vec3(floor(q), 4.0)));
+      c = mix(c, stone, bare * 0.85);
+      if (P.y < 0.6 && abs(N.y) < 0.5) c = mix(c, stone * 0.8, 0.85);
+    }
+    diffuseColor.rgb = c;
+  }`;
+
+function floorShader(material, flag) {
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uSurface = flag;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFloorPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFloorPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSurface;\nvarying vec3 vFloorPos;' + SURF_NOISE)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (uSurface > 0.5) {
+        vec2 q = vFloorPos.xz / vec2(0.9, 0.6); q.x += 0.5 * mod(floor(q.y), 2.0);
+        float tone = sfH(vec3(floor(q), 3.0));
+        diffuseColor.rgb *= (0.8 + 0.3 * tone) * mix(0.55, 1.0, sfJoint(fract(q), vec2(0.06, 0.09))) * (0.88 + 0.24 * sfN(vFloorPos * 1.3));
+      }`);
+  };
+  material.customProgramCacheKey = () => 'arena-floor';
+}
+
+function panelShader(material, flag, surface) {
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uPanels = flag;
+    sh.uniforms.uSurface = surface;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPanelPos;\nvarying vec3 vPanelN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPanelPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvPanelN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uPanels;\nvarying vec3 vPanelPos;\nvarying vec3 vPanelN;')
+      .replace('#include <common>', '#include <common>\nuniform float uPanels;\nuniform float uSurface;\nvarying vec3 vPanelPos;\nvarying vec3 vPanelN;' + SURF_NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (uPanels > 0.5) {
         vec3 an = abs(vPanelN);
@@ -329,7 +399,7 @@ function panelShader(material, flag) {
         vec2 w = fwidth(q) * 1.5 + 0.01;
         float seam = 1.0 - min(smoothstep(0.0, w.x, d.x), smoothstep(0.0, w.y, d.y));
         diffuseColor.rgb *= 1.0 - 0.16 * seam;
-      }`);
+      }` + SURF_WALLS);
   };
   material.customProgramCacheKey = () => 'arena-panels';
 }

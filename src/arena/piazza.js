@@ -108,40 +108,100 @@ const roof = (x0, x1, z0, z1, y, extra = {}) => {
 };
 const slab = (x0, x1, z0, z1, y0, y1, extra = {}) => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0, ...extra });
 
-/** A house per block: plaster box, eaves band, hip roof, windows on street faces. */
+// ---- facade kit (Blender, tools/blender/piazzakit.py): every piece is drawn only
+const GLASS = 0x262b2f, IRON = 0x2b2724, DOOR = 0x6e4a2c, PINK = 0xd96a86;
+const put = (name, x, z, ry, y, c) => ({ ...prop(name, x, z, ry, y, { deco: true }), c });
+/** A window whose sill is at (x, y, z) on a wall facing ry: stone surround, glass, casements, open shutters. */
+function win(x, z, ry, y, flowers = false) {
+  const out = [put('pz_winframe', x, z, ry, y, STONE), put('pz_winglass', x, z, ry, y, GLASS), put('pz_casement', x, z, ry, y, WOOD), put('pz_shutters', x, z, ry, y, SAGE)];
+  if (flowers) out.push(put('pz_flowerbox', x, z, ry, y, WOOD), put('pz_leaves', x, z, ry, y, LEAF), put('pz_flowers', x, z, ry, y, PINK));
+  return out;
+}
+/** An arched plank door at ground level, a lantern beside it, a striped awning over a shop. */
+function door(x, z, ry, { shop = false, lamp = true } = {}) {
+  const out = [put('pz_doorframe', x, z, ry, 0, STONE), put('pz_door', x, z, ry, 0, DOOR), put('pz_iron', x, z, ry, 0, IRON)];
+  const along = [Math.cos(ry), -Math.sin(ry)]; // the wall's local +x in world xz
+  if (lamp) out.push({ ...prop('lantern', x + along[0] * 1.25, z + along[1] * 1.25, ry, 2.35, { deco: true }), c: IRON });
+  if (shop) {
+    out.push(put('pz_awning_a', x, z, ry, 3.25, TERRA), put('pz_awning_b', x, z, ry, 3.25, 0xf1e4cc));
+  }
+  return out;
+}
+
+/**
+ * A house per block, after the building sheet: plaster walls (the surface
+ * shader paints mottling, a stone foot and bare patches), stone quoins on
+ * the corners that face a street, a stone string course between storeys, a
+ * stone eave band, a hip roof of barrel tiles with a chimney; on every face
+ * that looks onto a street, bays of shuttered windows on each floor, some
+ * with flower boxes, a door on the ground floor (a shop with an awning on
+ * the piazza) and ivy on some corners.
+ */
+const PIAZZA_RECT = [-12, 12, 3, 15];
+const inRect = ([x0, x1, z0, z1], x, z) => x > x0 && x < x1 && z > z0 && z < z1;
 function houses() {
   const out = [];
   blocks().forEach((b, n) => {
     const w = b.x1 - b.x0, d = b.z1 - b.z0;
     if (w < 0.25 || d < 0.25) return; // slivers: the neighbours cover them
     const edge = b.x0 <= -IX + 0.01 || b.x1 >= IX - 0.01 || b.z1 >= IZ - 0.01;
-    const top = edge ? 7.6 : 6.4 + ((n * 7) % 3 === 0 ? 1.2 : 0);
+    const house = Math.min(w, d) >= 2.4;
+    const floors = !house ? 2 : edge || (n % 4 === 1 && Math.min(w, d) >= 4) ? 3 : 2;
+    const top = floors * 3.0 + 0.4 + (house && !edge && n % 3 === 0 ? 0.6 : 0);
     const c = PLASTER[(n * 5 + 2) % PLASTER.length];
     out.push(slab(b.x0, b.x1, b.z0, b.z1, 0, top, { c, noEdge: true }));
-    if (Math.min(w, d) < 2.4) return; // a wall, not a house: no roof
-    out.push(slab(b.x0 - 0.12, b.x1 + 0.12, b.z0 - 0.12, b.z1 + 0.12, top - 0.25, top, { c: STONE, noEdge: true, deco: true }));
+    if (!house) return; // a wall, not a house
+    const deco = { c: STONE, noEdge: true, deco: true };
+    out.push(slab(b.x0 - 0.12, b.x1 + 0.12, b.z0 - 0.12, b.z1 + 0.12, top - 0.3, top, deco)); // eave band
+    for (let f = 1; f < floors; f++) out.push(slab(b.x0 - 0.06, b.x1 + 0.06, b.z0 - 0.06, b.z1 + 0.06, f * 3.0, f * 3.0 + 0.16, deco)); // string course
+    // quoins: the corners with a street beside them
+    for (const [cx, sx] of [[b.x0, -1], [b.x1, 1]]) for (const [cz, sz] of [[b.z0, -1], [b.z1, 1]]) {
+      if (at(cx + sx * 0.4, cz - sz * 0.4) !== 1 && at(cx - sx * 0.4, cz + sz * 0.4) !== 1) continue;
+      out.push(slab(Math.min(cx, cx - sx * 0.5) - (sx < 0 ? 0.07 : 0), Math.max(cx, cx - sx * 0.5) + (sx > 0 ? 0.07 : 0),
+        Math.min(cz, cz - sz * 0.5) - (sz < 0 ? 0.07 : 0), Math.max(cz, cz - sz * 0.5) + (sz > 0 ? 0.07 : 0), 0, top - 0.3, deco));
+    }
     // a roof that reaches z = 0 would be cut by its twin's: those houses get a flat parapet top
-    if (b.z0 > 0.05) out.push(roof(b.x0, b.x1, b.z0, b.z1, top));
-    // windows (upper floor, and every other bay below) where the face looks onto a walk
+    if (b.z0 > 0.05) {
+      const r = roof(b.x0, b.x1, b.z0, b.z1, top);
+      out.push(r);
+      if (Math.min(w, d) >= 3.5 && n % 2 === 0) {
+        const cx = b.x0 + w * 0.3, cz = b.z0 + d * 0.65;
+        out.push(slab(cx - 0.32, cx + 0.32, cz - 0.32, cz + 0.32, top, top + r.h + 0.5, { c: STONE, deco: true, noEdge: true }));
+        out.push(slab(cx - 0.4, cx + 0.4, cz - 0.4, cz + 0.4, top + r.h + 0.5, top + r.h + 0.68, { c: TERRA, deco: true, noEdge: true }));
+        out.push(slab(cx - 0.12, cx + 0.12, cz - 0.12, cz + 0.12, top + r.h + 0.68, top + r.h + 0.95, { c: TERRA, deco: true, noEdge: true }));
+      }
+    }
     const faces = [
       { len: w, ry: 0, p: (u) => [b.x0 + u, b.z1], out: [0, 0.3] },
-      { len: w, ry: Math.PI, p: (u) => [b.x0 + u, b.z0], out: [0, -0.3] },
-      { len: d, ry: Math.PI / 2, p: (u) => [b.x1, b.z0 + u], out: [0.3, 0] },
+      { len: w, ry: Math.PI, p: (u) => [b.x1 - u, b.z0], out: [0, -0.3] },
+      { len: d, ry: Math.PI / 2, p: (u) => [b.x1, b.z1 - u], out: [0.3, 0] },
       { len: d, ry: -Math.PI / 2, p: (u) => [b.x0, b.z0 + u], out: [-0.3, 0] },
     ];
-    for (const f of faces) {
-      if (f.len < 3.2) continue;
-      const nwin = Math.max(1, Math.floor((f.len - 0.8) / 3.6));
-      for (let j = 0; j < nwin; j++) {
-        const u = (f.len * (j + 0.5)) / nwin;
+    faces.forEach((f, fi) => {
+      if (f.len < 2.6) return;
+      const nb = Math.max(1, Math.floor((f.len - 1.2) / 2.7));
+      const bays = [];
+      for (let j = 0; j < nb; j++) {
+        const u = 0.6 + ((f.len - 1.2) * (j + 0.5)) / nb;
         const [px, pz] = f.p(u);
         if (at(px + f.out[0], pz + f.out[1]) !== 1) continue;
         if (Math.abs(pz) < 0.05 && f.ry !== 0 && f.ry !== Math.PI) continue;
-        out.push({ ...prop('window', px, pz, f.ry, 3.9, { deco: true }), c: SAGE });
-        if ((j + n) % 2 === 0) out.push({ ...prop('window', px, pz, f.ry, 1.1, { deco: true }), c: SAGE });
-        else if (j === 0) out.push({ ...prop('lantern', px, pz, f.ry, 2.7, { deco: true }), c: 0x3a3630 });
+        bays.push([px, pz, j]);
       }
-    }
+      if (!bays.length) return;
+      const doorBay = bays.length >= 2 || (n + fi) % 2 === 0 ? bays[Math.floor(bays.length / 2)][2] : -1;
+      for (const [px, pz, j] of bays) {
+        const k = n * 3 + fi * 5 + j;
+        if (j === doorBay) out.push(...door(px, pz, f.ry, { shop: inRect(PIAZZA_RECT, px + f.out[0] * 4, pz + f.out[1] * 4), lamp: k % 2 === 0 }));
+        else out.push(...win(px, pz, f.ry, 0.95));
+        for (let fl = 1; fl < floors; fl++) out.push(...win(px, pz, f.ry, fl * 3.0 + 0.95, (k + fl) % 3 === 0));
+      }
+      // ivy down one corner of some faces
+      if ((n + fi) % 5 === 0 && f.len >= 4) {
+        const [px, pz] = f.p(0.75);
+        out.push(put('pz_ivy', px, pz, f.ry, top - 0.35, LEAF));
+      }
+    });
   });
   return out;
 }
@@ -159,10 +219,14 @@ const CENTRE_HALF = [
   slab(-6.6, -4.4, -3, 3, 3.0, 6.4, { c: PLASTER[1], noEdge: true }), // over the passage
   slab(-2.55, 2.55, 2.55, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }), // between the tower and the front
   roof(-9, -2.55, -3, 3, 6.4),
-  { ...prop('doorframe', -5.5, 3, 0, 0, { deco: true }), c: STONE },
-  { ...prop('window', -7.8, 3, 0, 4.6, { deco: true }), c: SAGE },
-  { ...prop('window', -3.5, 3, 0, 4.6, { deco: true }), c: SAGE },
-  { ...prop('lantern', -3.3, 3, 0, 2.6, { deco: true }), c: 0x3a3630 },
+  ...win(-7.8, 3, 0, 3.95, true),
+  ...win(-3.5, 3, 0, 3.95),
+  ...win(-7.8, 3, 0, 0.95),
+  // the block's north face (its twin is the south piazza's east half)
+  ...win(-7.8, -3, Math.PI, 3.95),
+  ...win(-3.5, -3, Math.PI, 3.95, true),
+  ...door(-3.5, -3, Math.PI, { shop: true }),
+  { ...prop('lantern', -3.3, 3, 0, 2.4, { deco: true }), c: IRON },
 ];
 
 // ---- the +z half's own pieces
@@ -213,9 +277,9 @@ const HALF = [
   ...[4.0, 7.6, 11.2, 14.8].map((z) => slab(11.7, 12.3, z - 0.3, z + 0.3, 0, 2.9, { hidden: true })),
   slab(11.55, 16, 4, 14.8, 2.9, 6.4, { c: PLASTER[2], noEdge: true }),
   roof(11.55, 16, 4, 14.8, 6.4),
-  ...[6.2, 11.6].map((z) => ({ ...prop('window', 11.55, z, -Math.PI / 2, 3.9, { deco: true }), c: SAGE })),
-  { ...prop('balcony', 11.55, 9.4, -Math.PI / 2, 3.25, { deco: true }), c: 0x3a3630 },
-  { ...prop('window', 11.55, 9.4, -Math.PI / 2, 3.9, { deco: true }), c: SAGE },
+  ...[6.2, 11.6].flatMap((z) => win(11.55, z, -Math.PI / 2, 3.95, z > 10)),
+  { ...prop('balcony', 11.55, 9.4, -Math.PI / 2, 3.25, { deco: true }), c: IRON },
+  ...win(11.55, 9.4, -Math.PI / 2, 3.95),
 
   // site W: crates, a low wall, barrels
   { ...prop('cratestack', -24.4, 15.6), c: WOOD },
@@ -282,6 +346,7 @@ export const PIAZZA = {
     floorColor: 0x9c9089, // grey-pink paving
     edgeColor: 0xffe2b0, // soft lamp light
     sky: { top: 0x7aa6e6, horizon: 0xf4dccb, below: 0xe8cfc2, fog: [90, 420] },
+    surface: true,
     hill: { x: 0, z: 0, r: 9, y0: -0.5, y1: 3 },
     pickups: [{ x: -22, y: 0, z: 12.5 }, { x: 22, y: 0, z: -12.5 }],
     far: FAR,

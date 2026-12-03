@@ -250,4 +250,121 @@ o.location = (0, 0, 2.2)
 bpy.ops.object.transform_apply(location=True)
 export('pz_rock')
 
+
+# ======================================================= facade details ====
+# Wall-mounted: back on the wall plane, sticking out toward f (the game's +Z),
+# centred on x = 0, base at z = 0 = the opening's sill (windows) or the floor
+# (doors). Each material is its own prop; the map lays them together.
+WO, WH = 0.95, 1.35   # window opening
+
+def frame_parts(w, h, t=0.2, out=0.07):
+    return [box(w + 2 * t, out, t, f=out / 2, z=h + t / 2),             # lintel
+            box(t, out, h, x=-(w / 2 + t / 2), f=out / 2, z=h / 2),     # jambs
+            box(t, out, h, x=(w / 2 + t / 2), f=out / 2, z=h / 2)]
+
+reset()   # stone surround, sill on corbels, keystone
+frame_parts(WO, WH)
+box(WO + 0.6, 0.2, 0.1, f=0.1, z=-0.05)
+for x in (-0.38, 0.38): box(0.14, 0.14, 0.16, x=x, f=0.07, z=-0.18)
+box(0.24, 0.09, 0.26, f=0.045, z=WH + 0.1)
+export('pz_winframe')
+
+reset()   # glass (dark) behind a wooden casement cross
+box(WO, 0.02, WH, f=0.01, z=WH / 2)
+export('pz_winglass')
+
+reset()   # casement: frame bars and the cross
+box(WO, 0.05, 0.06, f=0.03, z=0.03); box(WO, 0.05, 0.06, f=0.03, z=WH - 0.03)
+box(0.06, 0.05, WH, x=-WO / 2 + 0.03, f=0.03, z=WH / 2); box(0.06, 0.05, WH, x=WO / 2 - 0.03, f=0.03, z=WH / 2)
+box(0.05, 0.05, WH, f=0.03, z=WH / 2); box(WO, 0.05, 0.05, f=0.03, z=WH * 0.62)
+export('pz_casement')
+
+reset()   # two shutters folded back against the wall, slatted
+for sx in (-1, 1):
+    x = sx * (WO / 2 + 0.2 + 0.27)
+    box(0.52, 0.035, WH + 0.05, x=x, f=0.04, z=WH / 2)
+    for k in range(9):
+        box(0.46, 0.03, 0.035, x=x, f=0.07, z=0.12 + k * (WH - 0.2) / 8)
+    box(0.52, 0.04, 0.06, x=x, f=0.08, z=0.04); box(0.52, 0.04, 0.06, x=x, f=0.08, z=WH)
+export('pz_shutters')
+
+DW, DH = 1.15, 2.45   # door opening, crown height
+reset()   # arched stone surround: voussoirs round the head, a step
+spring = DH - DW / 2
+box(0.26, 0.1, spring, x=-(DW / 2 + 0.13), f=0.05, z=spring / 2)
+box(0.26, 0.1, spring, x=(DW / 2 + 0.13), f=0.05, z=spring / 2)
+n = 9
+for i in range(n):
+    a = math.pi * (i + 0.5) / n
+    r = DW / 2 + 0.13
+    v = box(0.24, 0.1, 0.27, x=-math.cos(a) * r, f=0.05, z=spring + math.sin(a) * r)
+    v.rotation_euler = (0, math.pi / 2 - a, 0); bpy.context.view_layer.objects.active = v
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+box(DW + 0.7, 0.35, 0.12, f=0.17, z=0.06)
+export('pz_doorframe')
+
+reset()   # the door: an arched slab of planks, iron straps
+slab_ = box(DW, 0.06, spring, f=0.03, z=spring / 2)
+top = cyl(DW / 2, 0.06, f=0.03, z=spring, verts=16, axis='F')
+cut(top, box(DW + 0.1, 0.2, DW / 2 + 0.05, z=spring - DW / 4 - 0.02))
+for k in range(5):
+    box(0.025, 0.08, DH - 0.1 - (0 if 0 < k < 4 else 0.25), x=-DW / 2 + DW * (k + 0.5) / 5 - DW / 10 + 0.11, f=0.04, z=(DH - 0.1) / 2 - 0.1)
+export('pz_door')
+
+reset()   # iron straps, ring and studs (dark)
+for z in (0.5, 1.5):
+    box(DW * 0.8, 0.08, 0.07, f=0.07, z=z)
+r = cyl(0.09, 0.03, x=0.25, f=0.09, z=1.05, verts=10, axis='F'); cut(r, cyl(0.065, 0.1, x=0.25, f=0.09, z=1.05, verts=10, axis='F'))
+export('pz_iron')
+
+reset()   # flower box under a window
+box(1.15, 0.26, 0.24, f=0.16, z=-0.32)
+for x in (-0.4, 0.4): box(0.08, 0.2, 0.14, x=x, f=0.1, z=-0.5)
+export('pz_flowerbox')
+
+def blobs(pts, r0, seed, flat=1.0, sub=1):
+    random.seed(seed)
+    out = []
+    for (x, f, z) in pts:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=r0 * (0.75 + random.random() * 0.5), location=(x, -f, z))
+        o = bpy.context.object; o.scale = (1, flat, 1); bpy.ops.object.transform_apply(scale=True)
+        out.append(o)
+    return out
+
+reset()   # leaves spilling over the box
+random.seed(3)
+blobs([(-0.5 + i * 0.1, 0.2 + (i % 3) * 0.05, -0.16 + (i % 2) * 0.06) for i in range(11)], 0.11, 3)
+blobs([(-0.45 + i * 0.18, 0.3, -0.33) for i in range(6)], 0.08, 4)
+export('pz_leaves')
+
+reset()   # flowers on top
+blobs([(-0.46 + i * 0.115, 0.2 + ((i * 7) % 3) * 0.05, -0.04 + ((i * 5) % 3) * 0.04) for i in range(9)], 0.065, 5)
+export('pz_flowers')
+
+reset()   # ivy: a mat of leaves at the top, strands hanging, 1.2 wide x 2.6 tall
+random.seed(9)
+pts = []
+for i in range(16): pts.append((-0.6 + random.random() * 1.2, 0.06, -random.random() * 0.4))
+for s_ in range(7):
+    x = -0.55 + s_ * 0.18 + random.random() * 0.06
+    L = 0.8 + random.random() * 1.8
+    for k in range(int(L / 0.17)):
+        pts.append((x + math.sin(k * 0.9 + s_) * 0.05, 0.05, -0.35 - k * 0.17))
+blobs(pts, 0.085, 9, flat=0.45, sub=1)
+export('pz_ivy')
+
+reset()   # striped awning over a door: two props, alternate stripes
+AW, AP = 2.1, 0.95
+for name, which in (('pz_awning_a', 0), ('pz_awning_b', 1)):
+    reset()
+    n = 8
+    for i in range(n):
+        if i % 2 != which: continue
+        x = -AW / 2 + AW * (i + 0.5) / n
+        b = box(AW / n, AP, 0.03, x=x, f=AP / 2 * math.cos(0.42), z=-AP / 2 * math.sin(0.42))
+        b.rotation_euler = (-0.42, 0, 0); bpy.context.view_layer.objects.active = b
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        v = box(AW / n, 0.03, 0.22, x=x, f=AP * math.cos(0.42), z=-AP * math.sin(0.42) - 0.11)
+    export(name)
+
 print('piazza kit exported to', out)
