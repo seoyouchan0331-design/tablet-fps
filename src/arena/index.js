@@ -359,6 +359,9 @@ const SURF_WALLS = `
       vec3 stone = vec3(0.47, 0.40, 0.31) * mix(0.6, 1.0, sfJoint(fract(q), vec2(0.05, 0.09))) * (0.85 + 0.3 * sfH(vec3(floor(q), 4.0)));
       c = mix(c, stone, bare * 0.85);
       if (P.y < 0.6 && abs(N.y) < 0.5) c = mix(c, stone * 0.8, 0.85);
+      // hairline cracks where a slow noise crosses its middle, only in some patches
+      float crack = 1.0 - smoothstep(0.0, 0.012, abs(sfN(P * vec3(1.7, 0.9, 1.7)) - 0.5));
+      c *= 1.0 - 0.45 * crack * smoothstep(0.62, 0.7, sfN(P * 0.33 + 3.0)) * step(abs(N.y), 0.5);
     }
     diffuseColor.rgb = c;
   }`;

@@ -24,14 +24,14 @@
  * hip roof and windows on the faces that look onto a street.
  */
 import { prop, mirrorPiece } from './shapes.js';
-import { flight, parapet } from './town.js';
+import { flight } from './town.js';
 
 const S = 64, D = 56;
 const H = S / 2, HZ = D / 2;
 const IX = H - 1, IZ = HZ - 1; // inner faces (31, 27)
 const FH = 3.2; // upper walkway level
 
-const TERRA = 0xc4623d, BRICK = 0xb4583c, STONE = 0xd8cbb2, WOOD = 0x8a6440, SAGE = 0x7f9566, LEAF = 0x5d7a45, WATER = 0x6fb4c6;
+const TERRA = 0xc4623d, BRICK = 0xb4583c, STONE = 0xd9c4a0, WOOD = 0x8a6440, SAGE = 0x7f9566, LEAF = 0x5d7a45, WATER = 0x6fb4c6;
 const PLASTER = [0xe0b486, 0xd8957c, 0xe6c595, 0xcc8a6c, 0xdeab80];
 
 // ---- the plan: walkable ground (x0, x1, z0, z1), +z half
@@ -107,6 +107,21 @@ const roof = (x0, x1, z0, z1, y, extra = {}) => {
   return { x: (x0 + x1) / 2, y: y + h / 2, z: (z0 + z1) / 2, w, h, d, roof: true, deco: true, c: TERRA, ...extra };
 };
 const slab = (x0, x1, z0, z1, y0, y1, extra = {}) => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0, ...extra });
+
+/** A stone balustrade from (x0, z0) to (x1, z1) on y0: a hidden cover box, drawn bays and end piers. */
+function balustrade({ x0, z0, x1, z1, y0 = 0 }) {
+  const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+  const len = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0);
+  const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+  const out = [alongX ? { x, y: y0 + 0.55, z, w: len, h: 1.1, d: 0.34, hidden: true } : { x, y: y0 + 0.55, z, w: 0.34, h: 1.1, d: len, hidden: true }];
+  const n = Math.max(1, Math.round((len - 0.4) / 1.0)), seg = (len - 0.4) / n;
+  for (let i = 0; i < n; i++) {
+    const u = -len / 2 + 0.2 + seg * (i + 0.5);
+    out.push(put('pz_balus', alongX ? x + u : x, alongX ? z : z + u, alongX ? 0 : Math.PI / 2, y0, STONE, seg));
+  }
+  for (const u of [-len / 2 + 0.2, len / 2 - 0.2]) out.push(put('pz_baluspier', alongX ? x + u : x, alongX ? z : z + u, 0, y0, STONE));
+  return out;
+}
 
 // ---- facade kit (Blender, tools/blender/piazzakit.py): every piece is drawn only
 const GLASS = 0x262b2f, IRON = 0x2b2724, DOOR = 0x6e4a2c, PINK = 0xd96a86;
@@ -196,6 +211,11 @@ function houses() {
         else out.push(...win(px, pz, f.ry, 0.95));
         for (let fl = 1; fl < floors; fl++) out.push(...win(px, pz, f.ry, fl * 3.0 + 0.95, (k + fl) % 3 === 0));
       }
+      // a drain pipe down the end of some faces
+      if ((n + fi) % 3 === 1 && f.len >= 3.4) {
+        const [px, pz] = f.p(f.len - 0.45);
+        if (at(px + f.out[0], pz + f.out[1]) === 1) out.push(put(floors === 3 ? 'pz_drain9' : 'pz_drain6', px, pz, f.ry, 0, 0x5d5853));
+      }
       // ivy down one corner of some faces
       if ((n + fi) % 5 === 0 && f.len >= 4) {
         const [px, pz] = f.p(0.75);
@@ -259,12 +279,12 @@ const HALF = [
   slab(-21, -17, -1, 5, 0, FH, { c: PLASTER[3], noEdge: true }),
   slab(-14, -9, -1, 3, 0, FH, { c: PLASTER[0], noEdge: true }),
   slab(-28, -26.4, 2, 7.4, 0, FH, { c: STONE, noEdge: true }),
-  ...parapet({ x0: -21, z0: 4.85, x1: -17, z1: 4.85, y0: FH }),
-  ...parapet({ x0: -20.85, z0: -1, x1: -20.85, z1: 2, y0: FH }),
-  ...parapet({ x0: -17.15, z0: 3, x1: -17.15, z1: 5, y0: FH }),
-  ...parapet({ x0: -10.4, z0: 2.85, x1: -9, z1: 2.85, y0: FH }),
-  ...parapet({ x0: -26.55, z0: 5, x1: -26.55, z1: 7.4, y0: FH }),
-  ...parapet({ x0: -28, z0: 2.15, x1: -26.4, z1: 2.15, y0: FH }),
+  ...balustrade({ x0: -21, z0: 4.85, x1: -17, z1: 4.85, y0: FH }),
+  ...balustrade({ x0: -20.85, z0: -1, x1: -20.85, z1: 2, y0: FH }),
+  ...balustrade({ x0: -17.15, z0: 3, x1: -17.15, z1: 5, y0: FH }),
+  ...balustrade({ x0: -10.4, z0: 2.85, x1: -9, z1: 2.85, y0: FH }),
+  ...balustrade({ x0: -26.55, z0: 5, x1: -26.55, z1: 7.4, y0: FH }),
+  ...balustrade({ x0: -28, z0: 2.15, x1: -26.4, z1: 2.15, y0: FH }),
   // stairs: up the site's west wall, down from terrace B into the piazza
   ...flight({ x: -27.2, z: 13, dir: '-z', rise: FH }),
   ...flight({ x: -11.2, z: 8.6, dir: '-z', rise: FH }),
@@ -294,7 +314,8 @@ const HALF = [
   slab(11.55, 16, 4, 14.8, 2.9, 6.4, { c: PLASTER[2], noEdge: true }),
   roof(11.55, 16, 4, 14.8, 6.4),
   ...[6.2, 11.6].flatMap((z) => win(11.55, z, -Math.PI / 2, 3.95, z > 10)),
-  { ...prop('balcony', 11.55, 9.4, -Math.PI / 2, 3.25, { deco: true }), c: IRON },
+  put('pz_gallery', 11.55, 9.4, -Math.PI / 2, 0, WOOD), // a wooden gallery along the upper floor
+  put('pz_galleryroof', 11.55, 9.4, -Math.PI / 2, 0, TERRA),
   ...win(11.55, 9.4, -Math.PI / 2, 3.95),
 
   // site W: crates, a low wall, barrels
@@ -316,6 +337,14 @@ const HALF = [
   { ...prop('crate', 10.3, 4.6, 0.3), c: WOOD },
   { ...prop('pz_barrel', 10.6, 13.6), c: WOOD },
   { ...prop('coverwall', -6.5, 5.0, Math.PI / 2, 0, { sx: 1.6 }), c: STONE },
+
+  // laundry over the main street and the west alley
+  put('pz_laundry8', 0, 19.5, 0, 4.9, IRON),
+  put('pz_clothw8', 0, 19.5, 0, 4.9, 0xf1ece2),
+  put('pz_clothc8', 0, 19.5, 0, 4.9, 0x7fa6c9),
+  put('pz_laundry3', -15.5, -5, 0, 4.7, IRON),
+  put('pz_clothw3', -15.5, -5, 0, 4.7, 0xf1ece2),
+  put('pz_clothc3', -15.5, -5, 0, 4.7, 0xd9a441),
 
   // main street and the spawn side
   { ...prop('coverwall', -2.4, 18.4, 0, 0, { sx: 2.2 }), c: STONE },
