@@ -154,6 +154,13 @@ export const cellOf = (g, x, z) => ({
 
 /** The level nearest a point (same cell first, then a widening ring), or null. */
 export function nearestNode(g, x, y, z) {
+  // a level within a step of the body first: a bot pressed against a wall
+  // stands in a cell whose only level may be the roof over it (the centre
+  // tower's passages); snapping there lifted it onto the roof
+  return nearestIn(g, x, y, z, CLIMB + 0.35) ?? nearestIn(g, x, y, z, Infinity);
+}
+
+function nearestIn(g, x, y, z, maxDy) {
   const { c, r } = cellOf(g, x, z);
   for (let rad = 0; rad < 6; rad++) {
     let best = null, bd = Infinity;
@@ -162,6 +169,7 @@ export function nearestNode(g, x, y, z) {
       const cc = c + dc, rr = r + dr;
       if (cc < 0 || rr < 0 || cc >= g.cols || rr >= g.rows) continue;
       for (const i of g.cells[rr * g.cols + cc]) {
+        if (Math.abs(g.nodes[i].y - y) > maxDy) continue;
         const d = Math.abs(g.nodes[i].y - y) * 2 + Math.hypot(dc, dr);
         if (d < bd) { bd = d; best = i; }
       }
@@ -337,6 +345,7 @@ export class Bot {
     }
     this._target = null;
     this._seenFor = 0;
+    this._sideGoal = null; // a strafe step from an old fight, maybe far behind now
     // hunt: walk toward the nearest enemy (or anywhere)
     this._replan -= dt;
     if (!this.path?.length || this._replan <= 0) {
@@ -388,6 +397,7 @@ export class Bot {
     let best = null, bd = 0.5;
     for (const j of g.edges[here]) {
       const n = g.nodes[j];
+      if (Math.abs(n.y - this.y) > CLIMB + 0.35) continue;
       const ex = n.x - g.nodes[here].x, ez = n.z - g.nodes[here].z;
       const dot = (ex * dx + ez * dz) / Math.hypot(ex, ez);
       if (dot > bd) { bd = dot; best = j; }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNav, findPath, Bot, hitChance, BOT_LEVELS } from '../src/party/bots.js';
+import { buildNav, findPath, nearestNode, Bot, hitChance, BOT_LEVELS } from '../src/party/bots.js';
 import { MAPS } from '../src/arena/layout.js';
 import { insideXZ } from '../src/arena/shapes.js';
 
@@ -58,4 +58,23 @@ test('difficulty: harder bots react sooner and hit more', () => {
   assert.ok(easy.reaction > normal.reaction && normal.reaction > hard.reaction);
   assert.ok(hitChance(20, easy.aim) < hitChance(20, normal.aim) && hitChance(20, normal.aim) < hitChance(20, hard.aim));
   assert.ok(hitChance(5) > hitChance(20) && hitChance(20) > hitChance(40));
+});
+
+test('piazza: a bot pressed into the centre tower passage stays on the ground (no snapping to the roof)', () => {
+  const g = buildNav(MAPS.piazza.layout);
+  // the cell at the passage wall holds only the roof over it: the bot is not up there
+  assert.equal(g.nodes[nearestNode(g, -6.45, 0, 0)].y, 0);
+  let seed = 3;
+  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let worst = 0;
+  for (const sx of [-6.45, -6.1, -4.7, -4.55, 4.55, 6.45]) for (const sz of [-2.5, 0, 2.5]) {
+    const b = new Bot({ id: 1, grid: g, weapon: { id: 'rifle', damage: 30, cycleTime: 0.1 }, rng });
+    b.place(sx, sz, 0, 0);
+    for (let t = 0; t < 300; t++) {
+      const see = t % 40 < 25; // in and out of sight: strafes, then hunts
+      b.update(0.05, { enemies: [{ id: 2, x: sx < 0 ? -5.5 : 5.5, y: 0, z: sz < 0 ? 12 : -12 }], los: () => see });
+      worst = Math.max(worst, b.y);
+    }
+  }
+  assert.ok(worst < 0.7, `a bot rose to ${worst.toFixed(2)} m in the passage`);
 });
