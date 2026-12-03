@@ -986,7 +986,16 @@ export class Viewmodel {
     _q.copy(this.rig.quaternion).invert();
     _v.copy(this.shoulderR).sub(this.rig.position).applyQuaternion(_q);
     this.armR.shoulder.copy(_v);
-    _v.copy(w.shoulderL ?? this.shoulderL).sub(this.rig.position).applyQuaternion(_q);
+    // Clips (reload, inspect) were authored on the standard left hand: while
+    // one drives the support hand, the thumb-side hand hands over to it, or the
+    // cut-down faceted hand floats over the magazine as a bare block.
+    const clipL = res.active && res.lhand.weight > 0.5;
+    const armL = clipL ? this.armLStd : (w.armL ?? this.armLStd);
+    if (armL !== this.armL) {
+      this.armL.root.visible = false;
+      this.armL = armL;
+    }
+    _v.copy(clipL ? this.shoulderL : (w.shoulderL ?? this.shoulderL)).sub(this.rig.position).applyQuaternion(_q);
     this.armL.shoulder.copy(_v);
 
     // ---- shooting hand: welded to the grip ----
