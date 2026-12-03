@@ -55,3 +55,10 @@ Knife swings (mono MP3, re-encoded), supplied by the project owner; licence is t
 | knife_heavy.mp3 | musicholder sword sound (260274), leading silence trimmed, tail faded, +6 dB |
 
 | reload_rifle.mp3 | rifle reload (ElevenLabs-generated), supplied by the project owner, level -2 dB |
+
+CC0 reload sounds (OpenGameArt), peak-normalised mono MP3:
+
+| file | source |
+|---|---|
+| reload_smg.mp3 | reload.wav, "Handgun Reload Sound Effect" by zer0_sol — https://opengameart.org/content/handgun-reload-sound-effect |
+| reload_shotgun.mp3 | shotguncock.wav, "Gun Reload Sounds" by SpringySpringo — https://opengameart.org/content/gun-reload-sounds |
