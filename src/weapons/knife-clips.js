@@ -72,12 +72,12 @@ const DOWN_LEFT = aim([-0.92, -0.15, -0.35], [0, -0.6, -0.8]); // after the cut,
  * through that stops dead ('out'), and a quick, plain return. Three moving keys,
  * no wandering in between.
  */
-const swing = (cock, cut, follow, back = 0.48) => [
+const swing = (cock, cut, follow, back = 0.6) => [
   idle(0),
-  k(0.08, cock[0], cock[1], 0, 1, 'out'),
-  k(0.15, cut[0], cut[1], 0, 1, 'in'),
-  k(0.21, follow[0], follow[1], 0, 1, 'out'),
-  k(0.29, follow[0], follow[1], 0, 1),
+  k(0.1, cock[0], cock[1], 0, 1, 'out'),
+  k(0.19, cut[0], cut[1], 0, 1, 'in'),
+  k(0.26, follow[0], follow[1], 0, 1, 'out'),
+  k(0.36, follow[0], follow[1], 0, 1),
   idle(back),
 ];
 
@@ -154,17 +154,17 @@ export const KNIFE_CLIPS = {
 export const COMBO = ['slash1', 'slash2', 'slash3', 'slash4'];
 
 /** When each swing connects (s into the clip). */
-export const STRIKE = { slash1: 0.145, slash2: 0.145, slash3: 0.15, slash4: 0.145, heavy: 0.28 };
+export const STRIKE = { slash1: 0.18, slash2: 0.18, slash3: 0.185, slash4: 0.18, heavy: 0.28 };
 
 /** A light swing may chain into the next this far in (the reference's ~0.5 s rhythm). */
-export const CHAIN_AT = 0.36;
+export const CHAIN_AT = 0.45;
 
 /** When the blade leaves a trail ([from, to] windows, s into the clip). */
 export const TRAIL = {
-  slash1: [[0.085, 0.23]],
-  slash2: [[0.085, 0.23]],
-  slash3: [[0.085, 0.2]],
-  slash4: [[0.085, 0.23]],
+  slash1: [[0.105, 0.29]],
+  slash2: [[0.105, 0.29]],
+  slash3: [[0.105, 0.25]],
+  slash4: [[0.105, 0.29]],
   heavy: [[0.17, 0.33], [1.2, 1.36]],
   draw: [[0.1, 0.38]],
   inspect: [[0.15, 0.55]],
