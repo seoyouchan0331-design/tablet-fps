@@ -90,7 +90,7 @@ const config = createConfig({
   deterministic: capture,
   touch,
   // `?dynres=0` turns it off for A/B measurement on the device.
-  dynamicResolution: !capture && (params.get('dynres') ?? (touch ? '1' : '0')) === '1',
+  dynamicResolution: !capture && (params.get('dynres') ?? '1') === '1',
 });
 
 // `?fast=1` — automated tests on a machine without a GPU: the same renderer,

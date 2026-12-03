@@ -1,16 +1,14 @@
 import { el, setText, setStyle, clamp, damp, ease } from './util.js';
 
-const PRESETS = ['mobile', 'low', 'medium', 'high', 'ultra'];
-
 /**
  * Pause / settings menu.
  *
- * Wired straight into `ctx.config`: the quality segments call
- * `config.setQuality`, the sliders write `config.sensitivity` and `config.fov`
+ * Wired straight into `ctx.config`: there is no graphics setting (every
+ * device plays on the mobile preset); the sliders write `config.sensitivity` and `config.fov`
  * (and push the FOV into the live camera), and every change is announced on the
  * event bus so render/player can react without importing this module.
  *
- * Events emitted: `ui:pause` {paused}, `ui:quality` {quality},
+ * Events emitted: `ui:pause` {paused},
  * `ui:sensitivity` {value}, `ui:fov` {value}, `ui:setting` {key, value}.
  */
 export class PauseMenu {
@@ -25,17 +23,6 @@ export class PauseMenu {
     el('div', 'rule', inner);
 
     this.rows = el('div', null, inner);
-
-    // ---- quality preset --------------------------------------------------
-    this.qBtns = [];
-    const qRow = this._row('Graphics Preset');
-    const seg = el('div', 'ow-seg', qRow);
-    for (const p of PRESETS) {
-      const b = el('button', null, seg, p);
-      b.type = 'button';
-      b.addEventListener('click', () => this.setQuality(p));
-      this.qBtns.push(b);
-    }
 
     // ---- sensitivity -----------------------------------------------------
     this.sens = this._slider('Mouse Sensitivity', 0.2, 3.0, 0.01, (v) => {
@@ -108,7 +95,6 @@ export class PauseMenu {
       this.sens.set(1);
       this.fov.set(80);
       this.ctx.config.invertY = false;
-      this.setQuality(this.ctx.config.touch ? 'mobile' : 'ultra');
     });
     el('div', 'hint', inner, 'ESC RESUME · WASD MOVE · SHIFT SPRINT · R RELOAD · F USE');
 
@@ -155,28 +141,8 @@ export class PauseMenu {
     return api;
   }
 
-  setQuality(name) {
-    // The render pipeline (TAA, GTAO, shadow cascades...) is built once in init,
-    // so a real preset change needs a fresh boot. Capture/tests keep the old path.
-    if (!this.ctx.config.deterministic && name !== this.ctx.config.quality && globalThis.location) {
-      const url = new URL(location.href);
-      url.searchParams.set('q', name);
-      location.replace(url.toString());
-      return;
-    }
-    try {
-      this.ctx.config.setQuality(name);
-      this.ctx.events.emit('ui:quality', { quality: name });
-    } catch (err) {
-      console.warn('[ui] quality switch failed', err);
-    }
-    this.syncFromConfig();
-  }
-
   syncFromConfig() {
     const cfg = this.ctx.config;
-    for (let i = 0; i < this.qBtns.length; i++)
-      this.qBtns[i].classList.toggle('on', PRESETS[i] === cfg.quality);
     for (const [b, v] of this.invBtns) b.classList.toggle('on', !!cfg.invertY === v);
     for (const [b, v] of this.aaBtns) b.classList.toggle('on', (cfg.aimAssist ?? 'off') === v);
     this.sens?.set((cfg.sensitivity ?? 0.0022) / 0.0022);

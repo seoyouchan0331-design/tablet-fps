@@ -117,7 +117,8 @@ export const QUALITY_PRESETS = {
 };
 
 export const DEFAULTS = {
-  quality: 'ultra',
+  /** The game ships one look: the mobile preset. The others stay for dev/capture tools (?q=). */
+  quality: 'mobile',
   fov: 80, // horizontal-ish vertical FOV, CoD default feel
   adsFovScale: 0.72,
   sensitivity: 0.0022,
@@ -148,9 +149,9 @@ export function detectTouch(params) {
   return mm('(pointer: coarse)') || (points > 0 && !mm('(any-pointer: fine)'));
 }
 
-/** Touch devices (tablets) boot on the mobile preset; everything else keeps ultra. */
-export function pickDefaultQuality({ touch }) {
-  return touch ? 'mobile' : DEFAULTS.quality;
+/** Every device plays on the mobile preset; there is no graphics setting. */
+export function pickDefaultQuality() {
+  return DEFAULTS.quality;
 }
 
 export function createConfig(overrides = {}) {

@@ -21,9 +21,9 @@ test('every preset has a pixel-ratio cap', () => {
   assert.equal(QUALITY_PRESETS.ultra.maxPixelRatio, 1.5);
 });
 
-test('default quality follows input device', () => {
+test('every device plays on the mobile preset', () => {
   assert.equal(pickDefaultQuality({ touch: true }), 'mobile');
-  assert.equal(pickDefaultQuality({ touch: false }), 'ultra');
+  assert.equal(pickDefaultQuality({ touch: false }), 'mobile');
 });
 
 test('mobile preset: one shadow cascade; depth prepass stays on (sky aerial perspective needs depth)', () => {
