@@ -288,33 +288,15 @@ function buildGlove(materials, opts = {}) {
   }
   root.add(new THREE.Mesh(mergeAll(seams), materials.pad));
 
-  // Wrist cuff + strap + a small steel keeper.
-  const cuff = latheZ(
-    [
-      [0, w * 0.44],
-      [0.004 * scale, w * 0.47],
-      [0.03 * scale, w * 0.46],
-      [0.034 * scale, w * 0.42],
-    ],
-    16
-  );
-  cuff.scale(1, 0.82, 1);
-  const cuffMesh = new THREE.Mesh(cuff, materials.glove);
-  cuffMesh.position.z = 0.004 * scale;
-  root.add(cuffMesh);
-  const strap = latheZ(
-    [
-      [0, w * 0.47],
-      [0.0022, w * 0.5],
-      [0.009 * scale, w * 0.5],
-      [0.0112 * scale, w * 0.47],
-    ],
-    16
-  );
-  strap.scale(1, 0.82, 1);
-  const strapMesh = new THREE.Mesh(strap, materials.pad);
-  strapMesh.position.z = 0.02 * scale;
-  root.add(strapMesh);
+  // No cuff or strap: the game shows hands only, and with no arm behind it a
+  // cuff is an open tube facing the camera. The heel of the palm is rounded
+  // off instead, so the wrist end reads as the end of a glove.
+  const cap = new THREE.SphereGeometry(w * 0.4, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  cap.rotateX(Math.PI / 2); // dome toward +Z (out of the back of the hand)
+  cap.scale(1, 0.78, 0.45);
+  const capMesh = new THREE.Mesh(cap, materials.glove);
+  capMesh.position.set(0, -h * 0.03, -0.006 * scale);
+  root.add(capMesh);
 
   return root;
 }
@@ -640,6 +622,10 @@ export class Arm {
     this.forePivot.add(this.fore);
     this.root.add(this.upperPivot);
     this.root.add(this.forePivot);
+    // Hands only: the game shows no arms, so the sleeves are built (the solve
+    // still places them, tools read them) but never drawn.
+    this.upperPivot.visible = false;
+    this.forePivot.visible = false;
 
     // Hand.
     this.hand = new THREE.Object3D();
@@ -1203,6 +1189,17 @@ export const HAND_POSES = {
     ],
     thumb: [0.28, 0.2],
     thumbBase: [0.0, -1.25, -0.2],
+  },
+  /** Fist round a knife's handle (31 x 20 mm): every finger closed, the thumb over the index. */
+  fist: {
+    fingers: [
+      [1.25, 1.45, 0.8],
+      [1.3, 1.5, 0.85],
+      [1.32, 1.5, 0.85],
+      [1.35, 1.5, 0.85],
+    ],
+    thumb: [0.7, 0.5],
+    thumbBase: [0.9, -1.0, -1.0],
   },
   /** Open hand: mag grab, charging handle, inspect. */
   open: {

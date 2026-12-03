@@ -10,7 +10,7 @@
  *   Y                    inspect: twirl, both faces, the spine, up close
  *
  * The motions (src/weapons/knife-clips.js) follow the reference clips frame by
- * frame; the free hand stays open in view except while inspecting.
+ * frame. Only the knife hand is shown: no arm, no free hand.
  *
  * Hits are judged here (a short fan of rays from the eye at the moment the
  * blade crosses the middle of the screen) and reported like a bullet would be:
@@ -26,7 +26,7 @@
 import * as THREE from 'three';
 import KNIFE_MODEL from './models/knife.json';
 import { Arm } from './hands.js';
-import { KNIFE_CLIPS, IDLE, LEFT, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
+import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
 
 export { KNIFE_CLIPS };
 
@@ -36,7 +36,7 @@ export const KNIFE = {
   light: 45, // three of the light combo's four, or two and a bit of anything
   heavy: 90,
   damage: 90, // the host's cap per hit
-  cycleTime: 0.36,
+  cycleTime: 0.28, // the light combo chains every 0.3 s
   reach: 2.1, // m from the eye
   maxClaim: 3.2, // the host refuses farther claims (lag slack included)
 };
@@ -115,7 +115,7 @@ function handBasis(out, fx, fy, fz, bx, by, bz) {
 }
 
 const TRAIL_N = 14;
-const BLEND = 0.09; // s to blend into a new motion
+const BLEND = 0.05; // s to blend into a new motion (short: swings should snap)
 
 export class MeleeSystem {
   static id = 'melee';
@@ -161,19 +161,18 @@ export class MeleeSystem {
       const handMats = lite
         ? { glove: mats.get('lp_glove'), pad: mats.get('lp_grip'), seam: mats.get('lp_grip'), sleeve: mats.get('lp_sleeve') }
         : { glove: mats.get('glove'), pad: mats.get('glove_pad'), seam: mats.get('glove_seam'), sleeve: mats.get('sleeve') };
-      this.armR = new Arm(1, handMats, { shoulderX: 0.205, shoulderY: -0.2, shoulderZ: 0.06, pose: 'wrap' });
-      this.armL = new Arm(-1, handMats, { scale: 0.97, shoulderX: 0.2, shoulderY: -0.22, shoulderZ: 0.02, pose: 'open' });
-      this.armR.setPose('wrap');
-      this.armL.setPose('open');
-      this.anchor.add(this.armR.root, this.armL.root);
+      // one hand, no arm: the knife hand alone
+      this.armR = new Arm(1, handMats, { shoulderX: 0.205, shoulderY: -0.2, shoulderZ: 0.06, pose: 'fist' });
+      this.anchor.add(this.armR.root);
     }
     this._handQ = new THREE.Quaternion();
     this._handP = new THREE.Vector3();
-    // hand on the grip: fingers wrap down round the handle, back of the hand outward
-    this._gripQ = handBasis(new THREE.Quaternion(), 0, -0.94, 0.35, 0.95, 0.18, -0.25);
-    this._gripP = new THREE.Vector3(0.0, 0.004, 0.012);
-    // the free hand: open, fingers up and ahead toward the middle, its back to us
-    this._leftQ = handBasis(new THREE.Quaternion(), 0.55, 0.5, -0.65, 0.2, -0.3, -0.93);
+    // a fist round the handle (knife space): the handle runs diagonally across
+    // the palm, so the hand's axis points half toward the tip, half toward the
+    // edge; the back of the hand faces the knife's right flat. The wrist sits
+    // where the handle's centre lands 88 mm down the palm, 30 mm below it.
+    this._gripQ = handBasis(new THREE.Quaternion(), 0, -0.7, -0.7, 1, 0, 0);
+    this._gripP = new THREE.Vector3(0, -0.03, -0.088).applyQuaternion(this._gripQ).negate();
 
     // ---- slash trail: a ribbon behind the blade, additive ----
     const tpos = new Float32Array(TRAIL_N * 2 * 3);
@@ -427,21 +426,8 @@ export class MeleeSystem {
       this._handP.copy(this._gripP).applyQuaternion(P.q).add(P.p);
       this._handQ.copy(P.q).multiply(this._gripQ);
       this.armR.solve(this._handP, this._handQ);
-      const grip = P.o ? 'open' : 'wrap'; // twirls ride on open fingers
+      const grip = P.o ? 'open' : 'fist'; // twirls ride on open fingers
       if (this.armR.pose !== grip) this.armR.setPose(grip);
-      // the free hand: open low on the left, following the swing a little;
-      // it drops out of view while the knife is shown off (P.l -> 0)
-      const L = Math.max(0, Math.min(1, P.l));
-      this.armL.root.visible = L > 0.03;
-      if (this.armL.root.visible) {
-        const drop = 1 - L;
-        _v.set(
-          LEFT.p[0] + LEFT.drop[0] * drop + (P.p.x - IDLE.p[0]) * 0.12 + sw.x * 0.6,
-          LEFT.p[1] + LEFT.drop[1] * drop + (P.p.y - IDLE.p[1]) * 0.1 + sw.y * 0.6 - Math.abs(Math.cos(this._bob + 0.6)) * bobA,
-          LEFT.p[2] + LEFT.drop[2] * drop,
-        );
-        this.armL.solve(_v, this._leftQ);
-      }
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----
