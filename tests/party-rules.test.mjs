@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Deathmatch, spawnCandidates, pickSpawn, gunFor } from '../src/party/rules.js';
+import { Deathmatch, spawnCandidates, pickSpawn, gunFor, botShotDamage } from '../src/party/rules.js';
 import { MAPS } from '../src/arena/layout.js';
 import { insideXZ } from '../src/arena/shapes.js';
 
@@ -135,4 +135,15 @@ test('restore: a new host picks the match up with its scores and clock', () => {
   assert.equal(dm.canHit(1, 2), false, 'the dead stay dead');
   assert.deepEqual(dm.tick(1.1), [{ type: 'respawn', id: 2 }]);
   assert.equal(dm.kill(1, 2).at(-1).type, 'end', 'the 5th team kill still wins');
+});
+
+test('a bot shotgun falls off with range like the real one (was 80 everywhere)', () => {
+  const sg = { damage: 16, pellets: 8, pelletSpread: 3, dropoff: 0.18, maxRange: 42 };
+  const at = (d) => botShotDamage(sg, { x: 0, y: 0, z: 0 }, { x: d, y: 0, z: 0 });
+  assert.ok(at(3) > 70, 'close: most of the shell');
+  assert.ok(at(10) < 30, '10 m: a hit, not a kill');
+  assert.ok(at(20) < 8, '20 m: a scratch');
+  assert.equal(at(50), 0, 'past its range: nothing');
+  const rifle = { damage: 30, pellets: 1, dropoff: 0.5, maxRange: 400 };
+  assert.ok(botShotDamage(rifle, { x: 0, y: 0, z: 0 }, { x: 30, y: 0, z: 0 }) > 29, 'a rifle barely falls off at 30 m');
 });

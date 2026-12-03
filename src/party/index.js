@@ -25,7 +25,7 @@ import { KNIFE } from '../weapons/knife.js';
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
-import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor, HILL } from './rules.js';
+import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor, HILL, botShotDamage } from './rules.js';
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { packState, unpackState } from './wire.js';
 import { grenadeDamage } from '../weapons/grenades.js';
@@ -702,7 +702,10 @@ export class PartySystem {
 
   _botWeapon(id) {
     const def = this.ctx.peek('weapons')?.states?.get(id)?.def;
-    return { id, damage: def?.damage ?? 30, cycleTime: def?.cycleTime ?? 0.1, pellets: def?.pellets ?? 1 };
+    return {
+      id, damage: def?.damage ?? 30, cycleTime: def?.cycleTime ?? 0.1, pellets: def?.pellets ?? 1,
+      pelletSpread: def?.pelletSpread ?? 3, dropoff: def?.dropoff ?? 0.5, maxRange: def?.maxRange ?? 400,
+    };
   }
 
   /** King of the hill: living players of each team inside the hill. */
@@ -788,8 +791,8 @@ export class PartySystem {
         this.link.broadcast(out);
         this._applyFire(out);
         if (r.fire.hit && this.rules.canHit(id, r.fire.target)) {
-          const base = bot.weapon.damage * (bot.weapon.pellets > 1 ? Math.ceil(bot.weapon.pellets * 0.6) : 1);
-          this._hostDamage(id, r.fire.target, base, r.fire.head ? 'head' : 'body', r.fire.from, bot.weapon.id);
+          const base = botShotDamage(bot.weapon, r.fire.from, where(r.fire.target));
+          if (base > 0) this._hostDamage(id, r.fire.target, base, r.fire.head ? 'head' : 'body', r.fire.from, bot.weapon.id);
         }
       }
     }
@@ -1553,3 +1556,4 @@ export class PartySystem {
     this.ui.dispose();
   }
 }
+

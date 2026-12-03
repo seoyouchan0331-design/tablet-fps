@@ -243,3 +243,20 @@ export function pickSpawn(cands, enemies, { side = 0, axis = { x: 1, z: 0 }, rng
   // face the middle of the map
   return { x: c.x, z: c.z, y: c.y ?? 0, yaw: Math.atan2(c.x, c.z) };
 }
+
+/**
+ * A bot's hit, worth what the player's own gun would do from there: the
+ * weapon's range falloff (as in ballistics.js) and, for a shotgun, only the
+ * pellets whose cone still covers a body (about 0.3 m round), 60 % of them
+ * at best. Before this a bot's shotgun did 80 at any range.
+ */
+export function botShotDamage(w, from, to) {
+  const d = from && to ? Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) : 0;
+  if (d > w.maxRange) return 0;
+  const r01 = Math.min(1, d / w.maxRange);
+  const falloff = 1 - (1 - w.dropoff) * r01 * r01;
+  if (w.pellets <= 1) return w.damage * falloff;
+  const cone = Math.max(1e-3, d * Math.tan((w.pelletSpread * Math.PI) / 180));
+  const share = Math.min(1, (0.3 / cone) ** 2);
+  return w.damage * w.pellets * 0.6 * share * falloff;
+}
