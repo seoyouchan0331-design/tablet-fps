@@ -58,9 +58,10 @@ const PART_MATS = {
  * middle of its edge are (model space, before the turn).
  */
 export const KNIFE_SKINS = {
+  // smooth: the model is a sculpted height field (tools/blender/karambit_mesh.py): smooth normals
   combat: { label: 'COMBAT', model: KNIFE_MODEL, tilt: 0, tip: [0, -0.01, -0.234], mid: [0, 0, -0.14] },
   // tools/blender/karambit.py: the handle runs 15° down toward the ring
-  karambit: { label: 'KARAMBIT', model: KARAMBIT_MODEL, tilt: -0.26, tip: [0, -0.036, -0.128], mid: [0, -0.03, -0.09] },
+  karambit: { label: 'KARAMBIT', model: KARAMBIT_MODEL, smooth: true, tilt: -0.26, tip: [0, -0.036, -0.128], mid: [0, -0.03, -0.09] },
 };
 
 /** The knife as a THREE.Group: origin in the palm, tip toward -Z, spine +Y. */
@@ -78,7 +79,8 @@ export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
     geo.setIndex(d.indices);
     geo.computeVertexNormals();
     const [color, roughness, metalness, emissive] = PART_MATS[part] ?? PART_MATS.dark;
-    const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
+    // a sculpted (height-field) model reads clean with smooth normals; flat faces sparkle
+    const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !sk.smooth });
     if (emissive) {
       m.emissive.setHex(emissive);
       m.emissiveIntensity = 1.6;
