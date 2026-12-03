@@ -49,6 +49,16 @@ const MON_ROUTES = {
   // through the prayer hall: east door, round the column and the altar, out the west door
   hall: { start: [12, -2], path: [[5, -2], [4, -3.5], [0, -3.5], [-4, 0], [-4.2, 2], [-9, 2]], y: 0 },
 };
+const PZ_ROUTES = {
+  // site stair -> landing -> covered bridge -> terrace -> bridge over the alley -> terrace by the piazza
+  upper: { start: [-27.2, 14.5], path: [[-27.2, 12.5], [-27.2, 6.2], [-27, 3.5], [-22, 3.5], [-19, 2], [-15.5, 1.5], [-12, 1.5]], y: 3.2 },
+  // down the terrace stair into the piazza
+  pzstair: { start: [-11.2, 1.5, 3.25], path: [[-11.2, 2.6], [-11.2, 9.6]], y: 0 },
+  // main street, round the fountain, through the passage in the tower block, into the far piazza
+  passage: { start: [0, 20], path: [[-5.5, 6], [-5.5, -6], [-2, -12]], y: 0 },
+  // from the piazza through the arch gate into the site
+  archgate: { start: [-12.6, 7.5], path: [[-16, 7.5], [-19, 7.5], [-20, 9]], y: 0 },
+};
 const ROUTES = {
   tower: { start: [19.5, 18.5], path: [[22.4, 18.5], [22.5, 16.5], [26.5, 16.5], [26.5, 20.5], [22.5, 20.5], [22.5, 16.5], [24.5, 18.2]], y: 6.4 },
   gallery: { start: [16.5, 21], path: [[15.3, 22.2], [9.4, 22.2], [5, 21], [-8.3, 21.3], [-10.6, 21.3]], y: 3.2 },
@@ -57,7 +67,7 @@ const ROUTES = {
   spawnstair: { start: [33, -18.5, 3.25], path: [[34.2, -16.3], [34.2, -10]], y: 0 },
 };
 let fail = 0;
-const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r]), ...Object.entries(MON_ROUTES).map(([n, r]) => ['monastery', n, r])];
+const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r]), ...Object.entries(MON_ROUTES).map(([n, r]) => ['monastery', n, r]), ...Object.entries(PZ_ROUTES).map(([n, r]) => ['piazza', n, r])];
 // `--maps=town,canal` runs only those maps' routes (the runner splits the suite by map)
 const MAPS_ARG = (process.argv.find((a) => a.startsWith('--maps=')) ?? '').slice(7).split(',').filter(Boolean);
 const RUN = MAPS_ARG.length ? ALL.filter(([m]) => MAPS_ARG.includes(m)) : ALL;

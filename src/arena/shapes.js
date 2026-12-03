@@ -388,6 +388,23 @@ function sheared(b) {
   return g;
 }
 
+/**
+ * Hip roof (b.roof): a box whose top face is pulled in to a ridge along its
+ * longer side (a pyramid when square): four slopes, eaves at the bottom.
+ */
+function hipRoof(b) {
+  const g = new THREE.BoxGeometry(b.w, b.h, b.d).toNonIndexed();
+  const p = g.attributes.position;
+  const rx = Math.max(0, (b.w - b.d) / 2), rz = Math.max(0, (b.d - b.w) / 2);
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) <= 0) continue;
+    p.setX(i, Math.sign(p.getX(i)) * rx);
+    p.setZ(i, Math.sign(p.getZ(i)) * rz);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Wedge: a box whose top on the low side is pulled down to the bottom. */
 function wedge(b) {
   const g = new THREE.BoxGeometry(b.w, b.h, b.d).toNonIndexed();
@@ -404,7 +421,7 @@ function wedge(b) {
 
 /** Surface geometry of one piece, world-placed, vertex-coloured. */
 export function pieceGeometry(b, fallback = DEFAULT_COLOR) {
-  let g = b.prop ? propGeometry(b) : b.ramp ? wedge(b) : b.shear ? sheared(b) : new THREE.BoxGeometry(b.w, b.h, b.d).toNonIndexed();
+  let g = b.prop ? propGeometry(b) : b.roof ? hipRoof(b) : b.ramp ? wedge(b) : b.shear ? sheared(b) : new THREE.BoxGeometry(b.w, b.h, b.d).toNonIndexed();
   if (b.ry) g.rotateY(b.ry);
   g.translate(b.x, b.y, b.z);
   // merge needs identical attribute sets
@@ -428,7 +445,7 @@ function bar(p, q, t) {
 
 /** Edge bars along the piece's hard edges (any shape, turned or not). */
 export function edgeGeometries(b, t, fallback = DEFAULT_EDGE) {
-  if (b.noEdge) return [];
+  if (b.noEdge || b.roof) return [];
   if (b.prop && PROPS[b.prop].neon) {
     const g = propNeon(b);
     if (g.attributes.uv) g.deleteAttribute('uv');

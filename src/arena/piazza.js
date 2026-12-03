@@ -1,0 +1,294 @@
+/**
+ * PIAZZA — an original hilltop town of terracotta roofs and plaster walls,
+ * 64 x 56 m, point-symmetric, built after the user's own concept art: an
+ * overview, a piazza with a fountain before a brick bell tower, a crate
+ * courtyard under a covered wooden bridge, and a prop sheet.
+ *
+ * Plan (the +z half; the -z half is its 180-degree twin):
+ *   spawn S        (0, 25.5), a yard with lanes west and east
+ *   main street    north from the spawn into the south piazza
+ *   south piazza   x -12..12, z 3..15: the fountain, the bell tower behind it
+ *                  (the tower stands in the centre block, two passages run
+ *                  through the block to the north piazza), a stair up to the
+ *                  roof terraces on the west, an arcade on the east
+ *   site W         x -28..-17, z 5..19: crates; a stair up its west wall to a
+ *                  covered bridge over the way north, an arch gate east to
+ *                  the alley and the piazza
+ *   upper route    site stair -> bridge -> terrace -> small bridge over the
+ *                  west alley -> terrace -> stair down into the piazza
+ * Standing at the main street's mouth looking north gives the piazza art;
+ * standing at the site's south door looking north gives the courtyard art.
+ *
+ * Everything not walkable is a house: the plan's walk areas are rasterised,
+ * the rest is cut into blocks (greedy rectangles), each a plaster box with a
+ * hip roof and windows on the faces that look onto a street.
+ */
+import { prop, mirrorPiece } from './shapes.js';
+import { flight, parapet } from './town.js';
+
+const S = 64, D = 56;
+const H = S / 2, HZ = D / 2;
+const IX = H - 1, IZ = HZ - 1; // inner faces (31, 27)
+const FH = 3.2; // upper walkway level
+
+const TERRA = 0xc4623d, BRICK = 0xb4583c, STONE = 0xd8cbb2, WOOD = 0x8a6440, SAGE = 0x7f9566, LEAF = 0x5d7a45, WATER = 0x6fb4c6;
+const PLASTER = [0xe0b486, 0xd8957c, 0xe6c595, 0xcc8a6c, 0xdeab80];
+
+// ---- the plan: walkable ground (x0, x1, z0, z1), +z half
+const WALK = [
+  [-7, 7, 21, 27], // spawn yard
+  [-20, -7, 21, 26], [7, 26, 21, 26], // spawn lanes
+  [-4, 4, 15, 21], // main street
+  [-12, 12, 3, 15], // south piazza
+  [-16.3, -12, 5, 10.5], // alley mouth, behind the arch gate
+  [-17, -14, -9, 5], // west alley
+  [12, 16, 4, 14.8], // arcade walk
+  [16, 19, 4, 14], // east alley
+  [16, 26, 14, 17], [22, 26, -5, 21], // east road (to the far site)
+  [-28, -17, 5, 19], // site W
+  [-21, -19, 19, 21], // site south door
+  [-26.4, -21, -1, 5], [-28, -26.4, -1, 2], // under the bridge
+  [-28, -24, -25, -1], // west road (to the far spawn lane)
+  [-6.6, -4.4, -3, 3], // passage through the centre block
+];
+// built by hand (the raster leaves them alone)
+const MANUAL = [
+  [-9, 9, -3, 3], // centre block + tower
+  [-21, -17, -1, 5], // terrace P (bridge 1 -> bridge 2)
+  [-14, -9, -1, 3], // terrace B (bridge 2 -> piazza stair)
+  [-28, -26.4, 2, 7.4], // landing at the site stair's head
+  [-17, -16.3, 4.5, 10.5], // the arch gate
+];
+
+// ---- raster (0.1 m) of the whole map: 1 = walk/manual, 0 = to be built
+const R = 10, NX = 2 * IX * R, NZ = 2 * IZ * R;
+const grid = new Uint8Array(NX * NZ);
+const cell = (x, z) => [Math.round((x + IX) * R), Math.round((z + IZ) * R)];
+function mark([x0, x1, z0, z1], v) {
+  for (const [a0, a1, b0, b1] of [[x0, x1, z0, z1], [-x1, -x0, -z1, -z0]]) {
+    const [i0, k0] = cell(a0, b0), [i1, k1] = cell(a1, b1);
+    for (let k = Math.max(0, k0); k < Math.min(NZ, k1); k++) for (let i = Math.max(0, i0); i < Math.min(NX, i1); i++) grid[k * NX + i] = v;
+  }
+}
+for (const r of WALK) mark(r, 1);
+for (const r of MANUAL) mark(r, 2);
+const at = (x, z) => {
+  const [i, k] = cell(x, z);
+  return i < 0 || k < 0 || i >= NX || k >= NZ ? 3 : grid[k * NX + i];
+};
+
+/** Greedy rectangles over the free cells of the +z half (z 0..IZ). */
+function blocks() {
+  const out = [];
+  const used = new Uint8Array(NX * NZ);
+  const free = (i, k) => grid[k * NX + i] === 0 && !used[k * NX + i];
+  for (let k = NZ / 2; k < NZ; k++) {
+    for (let i = 0; i < NX; i++) {
+      if (!free(i, k)) continue;
+      let i1 = i;
+      while (i1 < NX && free(i1, k)) i1++;
+      let k1 = k + 1;
+      while (k1 < NZ) {
+        let ok = true;
+        for (let j = i; j < i1 && ok; j++) ok = free(j, k1);
+        if (!ok) break;
+        k1++;
+      }
+      for (let kk = k; kk < k1; kk++) for (let j = i; j < i1; j++) used[kk * NX + j] = 1;
+      out.push({ x0: i / R - IX, x1: i1 / R - IX, z0: k / R - IZ, z1: k1 / R - IZ });
+    }
+  }
+  return out;
+}
+
+const roof = (x0, x1, z0, z1, y, extra = {}) => {
+  const w = x1 - x0 + 0.7, d = z1 - z0 + 0.7;
+  const h = Math.min(2.4, Math.min(w, d) * 0.3);
+  return { x: (x0 + x1) / 2, y: y + h / 2, z: (z0 + z1) / 2, w, h, d, roof: true, deco: true, c: TERRA, ...extra };
+};
+const slab = (x0, x1, z0, z1, y0, y1, extra = {}) => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0, ...extra });
+
+/** A house per block: plaster box, eaves band, hip roof, windows on street faces. */
+function houses() {
+  const out = [];
+  blocks().forEach((b, n) => {
+    const w = b.x1 - b.x0, d = b.z1 - b.z0;
+    if (w < 0.25 || d < 0.25) return; // slivers: the neighbours cover them
+    const edge = b.x0 <= -IX + 0.01 || b.x1 >= IX - 0.01 || b.z1 >= IZ - 0.01;
+    const top = edge ? 7.6 : 6.4 + ((n * 7) % 3 === 0 ? 1.2 : 0);
+    const c = PLASTER[(n * 5 + 2) % PLASTER.length];
+    out.push(slab(b.x0, b.x1, b.z0, b.z1, 0, top, { c, noEdge: true }));
+    if (Math.min(w, d) < 2.4) return; // a wall, not a house: no roof
+    out.push(slab(b.x0 - 0.12, b.x1 + 0.12, b.z0 - 0.12, b.z1 + 0.12, top - 0.25, top, { c: STONE, noEdge: true, deco: true }));
+    // a roof that reaches z = 0 would be cut by its twin's: those houses get a flat parapet top
+    if (b.z0 > 0.05) out.push(roof(b.x0, b.x1, b.z0, b.z1, top));
+    // windows (upper floor, and every other bay below) where the face looks onto a walk
+    const faces = [
+      { len: w, ry: 0, p: (u) => [b.x0 + u, b.z1], out: [0, 0.3] },
+      { len: w, ry: Math.PI, p: (u) => [b.x0 + u, b.z0], out: [0, -0.3] },
+      { len: d, ry: Math.PI / 2, p: (u) => [b.x1, b.z0 + u], out: [0.3, 0] },
+      { len: d, ry: -Math.PI / 2, p: (u) => [b.x0, b.z0 + u], out: [-0.3, 0] },
+    ];
+    for (const f of faces) {
+      if (f.len < 3.2) continue;
+      const nwin = Math.max(1, Math.floor((f.len - 0.8) / 3.6));
+      for (let j = 0; j < nwin; j++) {
+        const u = (f.len * (j + 0.5)) / nwin;
+        const [px, pz] = f.p(u);
+        if (at(px + f.out[0], pz + f.out[1]) !== 1) continue;
+        if (Math.abs(pz) < 0.05 && f.ry !== 0 && f.ry !== Math.PI) continue;
+        out.push({ ...prop('window', px, pz, f.ry, 3.9, { deco: true }), c: SAGE });
+        if ((j + n) % 2 === 0) out.push({ ...prop('window', px, pz, f.ry, 1.1, { deco: true }), c: SAGE });
+        else if (j === 0) out.push({ ...prop('lantern', px, pz, f.ry, 2.7, { deco: true }), c: 0x3a3630 });
+      }
+    }
+  });
+  return out;
+}
+
+// ---- centre: the block with the tower and its two passages
+const CENTRE = [
+  { ...prop('pz_towertrim', 0, 0), sym: true, c: STONE },
+  { ...prop('pz_tower', 0, 0, 0, 0, { deco: true }), x: 0, z: 0, sym: true, c: BRICK }, // (its box is a few cm off centre)
+  { x: 0, y: 15 + 1.4, z: 0, w: 5.6, h: 2.8, d: 5.6, roof: true, deco: true, c: TERRA },
+  { x: 0, y: 17.95, z: 0, w: 0.16, h: 0.9, d: 0.16, deco: true, c: 0x3a3630 }, // finial
+];
+const CENTRE_HALF = [
+  slab(-9, -6.6, -3, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }),
+  slab(-4.4, -2.55, -3, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }),
+  slab(-6.6, -4.4, -3, 3, 3.0, 6.4, { c: PLASTER[1], noEdge: true }), // over the passage
+  slab(-2.55, 2.55, 2.55, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }), // between the tower and the front
+  roof(-9, -2.55, -3, 3, 6.4),
+  { ...prop('doorframe', -5.5, 3, 0, 0, { deco: true }), c: STONE },
+  { ...prop('window', -7.8, 3, 0, 4.6, { deco: true }), c: SAGE },
+  { ...prop('window', -3.5, 3, 0, 4.6, { deco: true }), c: SAGE },
+  { ...prop('lantern', -3.3, 3, 0, 2.6, { deco: true }), c: 0x3a3630 },
+];
+
+// ---- the +z half's own pieces
+const FOUNT = { x: 0, z: 8.5 };
+const HALF = [
+  // fountain: the model is drawn only; colliders are the basin (an octagon of two boxes) and the column
+  { ...prop('pz_fountain', FOUNT.x, FOUNT.z, 0, 0, { deco: true }), c: STONE },
+  { ...prop('pz_water', FOUNT.x, FOUNT.z, 0, 0, { deco: true }), c: WATER },
+  { x: FOUNT.x, y: 0.4, z: FOUNT.z, w: 4.4, h: 0.8, d: 2.6, hidden: true },
+  { x: FOUNT.x, y: 0.4, z: FOUNT.z, w: 2.6, h: 0.8, d: 4.4, hidden: true },
+  { x: FOUNT.x, y: 1.25, z: FOUNT.z, w: 1.0, h: 2.5, d: 1.0, hidden: true },
+
+  // terraces (solid to the walkway level) and the landing
+  slab(-21, -17, -1, 5, 0, FH, { c: PLASTER[3], noEdge: true }),
+  slab(-14, -9, -1, 3, 0, FH, { c: PLASTER[0], noEdge: true }),
+  slab(-28, -26.4, 2, 7.4, 0, FH, { c: STONE, noEdge: true }),
+  ...parapet({ x0: -21, z0: 4.85, x1: -17, z1: 4.85, y0: FH }),
+  ...parapet({ x0: -20.85, z0: -1, x1: -20.85, z1: 2, y0: FH }),
+  ...parapet({ x0: -17.15, z0: 3, x1: -17.15, z1: 5, y0: FH }),
+  ...parapet({ x0: -10.4, z0: 2.85, x1: -9, z1: 2.85, y0: FH }),
+  ...parapet({ x0: -26.55, z0: 5, x1: -26.55, z1: 7.4, y0: FH }),
+  ...parapet({ x0: -28, z0: 2.15, x1: -26.4, z1: 2.15, y0: FH }),
+  // stairs: up the site's west wall, down from terrace B into the piazza
+  ...flight({ x: -27.2, z: 13, dir: '-z', rise: FH }),
+  ...flight({ x: -11.2, z: 8.6, dir: '-z', rise: FH }),
+
+  // bridge 1: landing -> terrace P, over the way north out of the site
+  { ...prop('pz_bridge', -23.7, 3.5, 0, FH, { deco: true, sx: 5.4 / 7.3 }), c: WOOD },
+  slab(-26.4, -21, 2, 5, FH - 0.3, FH, { hidden: true }),
+  slab(-26.4, -21, 2, 2.2, FH, FH + 1.1, { hidden: true }),
+  slab(-26.4, -21, 4.8, 5, FH, FH + 1.1, { hidden: true }),
+  roof(-26.4, -21, 2, 5, FH + 2.8, { h: 1.0, y: FH + 3.3 }),
+  // bridge 2: terrace P -> terrace B, over the west alley
+  { ...prop('pz_bridge', -15.5, 1.5, 0, FH, { deco: true, sx: 3 / 7.3 }), c: WOOD },
+  slab(-17, -14, 0, 3, FH - 0.3, FH, { hidden: true }),
+  slab(-17, -14, 0, 0.2, FH, FH + 1.1, { hidden: true }),
+  slab(-17, -14, 2.8, 3, FH, FH + 1.1, { hidden: true }),
+  roof(-17, -14, 0, 3, FH + 2.8, { h: 0.9, y: FH + 3.25 }),
+
+  // the arch gate between the site and the alley mouth (drawn arch, solid jambs and head)
+  { ...prop('arch', -16.65, 7.5, Math.PI / 2, 0, { deco: true }), c: STONE },
+  slab(-17, -16.3, 4.5, 6.2, 0, 4.2, { hidden: true }),
+  slab(-17, -16.3, 8.8, 10.5, 0, 4.2, { hidden: true }),
+  slab(-17, -16.3, 6.2, 8.8, 2.4, 4.2, { hidden: true }),
+
+  // arcade on the piazza's east side: three bays, an upper floor, a roof
+  ...[5.8, 9.4, 13.0].map((z) => ({ ...prop('archbay', 12, z, Math.PI / 2, 0, { deco: true }), c: STONE })),
+  ...[4.0, 7.6, 11.2, 14.8].map((z) => slab(11.7, 12.3, z - 0.3, z + 0.3, 0, 2.9, { hidden: true })),
+  slab(11.55, 16, 4, 14.8, 2.9, 6.4, { c: PLASTER[2], noEdge: true }),
+  roof(11.55, 16, 4, 14.8, 6.4),
+  ...[6.2, 11.6].map((z) => ({ ...prop('window', 11.55, z, -Math.PI / 2, 3.9, { deco: true }), c: SAGE })),
+  { ...prop('balcony', 11.55, 9.4, -Math.PI / 2, 3.25, { deco: true }), c: 0x3a3630 },
+  { ...prop('window', 11.55, 9.4, -Math.PI / 2, 3.9, { deco: true }), c: SAGE },
+
+  // site W: crates, a low wall, barrels
+  { ...prop('cratestack', -24.4, 15.6), c: WOOD },
+  { ...prop('crate', -22.2, 16.0, 0.2), c: WOOD },
+  { ...prop('crate', -21.0, 10.6), c: WOOD },
+  { ...prop('cratestack', -19.2, 13.0, Math.PI / 2), c: WOOD },
+  { ...prop('crate', -24.6, 9.6, 0.4), c: WOOD },
+  { ...prop('crate', -18.3, 17.6), c: WOOD },
+  { ...prop('coverwall', -22.2, 7.2, 0, 0, { sx: 2.4 }), c: STONE },
+  { ...prop('pz_barrel', -27.2, 17.8), c: WOOD },
+  { ...prop('pz_barrel', -26.3, 18.3), c: WOOD },
+
+  // piazza dressing: cypress planters, crates by the arcade, a barrel
+  { ...prop('planter', -8.6, 14.0), c: STONE },
+  { ...prop('pz_cypress', -8.6, 14.0, 0, 1.3, { deco: true }), c: LEAF },
+  { ...prop('planter', 8.0, 14.0), c: STONE },
+  { ...prop('pz_cypress', 8.0, 14.0, 0, 1.3, { deco: true }), c: LEAF },
+  { ...prop('crate', 10.3, 4.6, 0.3), c: WOOD },
+  { ...prop('pz_barrel', 10.6, 13.6), c: WOOD },
+  { ...prop('coverwall', -6.5, 5.0, Math.PI / 2, 0, { sx: 1.6 }), c: STONE },
+
+  // main street and the spawn side
+  { ...prop('coverwall', -2.4, 18.4, 0, 0, { sx: 2.2 }), c: STONE },
+  { ...prop('crate', 2.4, 16.4), c: WOOD },
+  { ...prop('crate', -5.6, 22.4), c: WOOD },
+  { ...prop('planter', 5.0, 22.2), c: STONE },
+  { ...prop('pz_cypress', 5.0, 22.2, 0, 1.3, { deco: true }), c: LEAF },
+  { ...prop('crate', -12, 23.4), c: WOOD },
+  { ...prop('coverwall', 12, 23.5, 0, 0, { sx: 3 }), c: STONE },
+  { ...prop('pz_barrel', 24.6, 7.0), c: WOOD },
+];
+
+const SHELL = [
+  { x: 0, y: -0.25, z: 0, w: S, h: 0.5, d: D, floor: true, noEdge: true },
+  { x: 0, y: 4, z: HZ - 0.5, w: S, h: 8, d: 1, wall: true, c: STONE, noEdge: true },
+  { x: 0, y: 4, z: -(HZ - 0.5), w: S, h: 8, d: 1, wall: true, c: STONE, noEdge: true },
+  { x: H - 0.5, y: 4, z: 0, w: 1, h: 8, d: D - 2, wall: true, c: STONE, noEdge: true },
+  { x: -(H - 0.5), y: 4, z: 0, w: 1, h: 8, d: D - 2, wall: true, c: STONE, noEdge: true },
+  // invisible walls above: nobody leaves the town over the roofs
+  { x: 0, y: 15, z: IZ + 0.5, w: S, h: 14, d: 1, hidden: true },
+  { x: 0, y: 15, z: -(IZ + 0.5), w: S, h: 14, d: 1, hidden: true },
+  { x: IX + 0.5, y: 15, z: 0, w: 1, h: 14, d: D - 2, hidden: true },
+  { x: -(IX + 0.5), y: 15, z: 0, w: 1, h: 14, d: D - 2, hidden: true },
+];
+
+// floating rocks round the town (drawn only, outside the bounds)
+const FAR = [];
+for (let i = 0; i < 14; i++) {
+  const a = (i / 14) * Math.PI * 2 + 0.3, r = 52 + ((i * 37) % 30);
+  FAR.push({ ...prop('pz_rock', Math.cos(a) * r, Math.sin(a) * r, i * 1.7, 4 + ((i * 53) % 22), { deco: true, sx: 1.5 + ((i * 7) % 5) }), c: 0xc9a58f });
+}
+
+const half = [...CENTRE_HALF, ...HALF, ...houses()];
+
+export const PIAZZA = {
+  label: 'PIAZZA',
+  note: 'Hilltop town: a bell-tower piazza, crate courtyards, covered bridges',
+  roundTime: 45,
+  layout: {
+    size: S,
+    depth: D,
+    grid: false,
+    color: PLASTER[0],
+    floorColor: 0x9c9089, // grey-pink paving
+    edgeColor: 0xffe2b0, // soft lamp light
+    sky: { top: 0x7aa6e6, horizon: 0xf4dccb, below: 0xe8cfc2, fog: [90, 420] },
+    hill: { x: 0, z: 0, r: 9, y0: -0.5, y1: 3 },
+    pickups: [{ x: -22, y: 0, z: 12.5 }, { x: 22, y: 0, z: -12.5 }],
+    far: FAR,
+    boxes: [...SHELL, ...CENTRE, ...half, ...half.map(mirrorPiece)],
+    spawns: [
+      { x: 0, y: 0, z: 25.5, yaw: 0 },
+      { x: 0, y: 0, z: -25.5, yaw: Math.PI },
+    ],
+  },
+};
