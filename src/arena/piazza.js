@@ -110,11 +110,11 @@ const slab = (x0, x1, z0, z1, y0, y1, extra = {}) => ({ x: (x0 + x1) / 2, y: (y0
 
 // ---- facade kit (Blender, tools/blender/piazzakit.py): every piece is drawn only
 const GLASS = 0x262b2f, IRON = 0x2b2724, DOOR = 0x6e4a2c, PINK = 0xd96a86;
-const put = (name, x, z, ry, y, c) => ({ ...prop(name, x, z, ry, y, { deco: true }), c });
+const put = (name, x, z, ry, y, c, sx = 1) => ({ ...prop(name, x, z, ry, y, { deco: true, sx }), c });
 /** A window whose sill is at (x, y, z) on a wall facing ry: stone surround, glass, casements, open shutters. */
-function win(x, z, ry, y, flowers = false) {
-  const out = [put('pz_winframe', x, z, ry, y, STONE), put('pz_winglass', x, z, ry, y, GLASS), put('pz_casement', x, z, ry, y, WOOD), put('pz_shutters', x, z, ry, y, SAGE)];
-  if (flowers) out.push(put('pz_flowerbox', x, z, ry, y, WOOD), put('pz_leaves', x, z, ry, y, LEAF), put('pz_flowers', x, z, ry, y, PINK));
+function win(x, z, ry, y, flowers = false, sx = 1) {
+  const out = [put('pz_winframe', x, z, ry, y, STONE, sx), put('pz_winglass', x, z, ry, y, GLASS, sx), put('pz_casement', x, z, ry, y, WOOD, sx), put('pz_shutters', x, z, ry, y, SAGE, sx)];
+  if (flowers) out.push(put('pz_flowerbox', x, z, ry, y, WOOD, sx), put('pz_leaves', x, z, ry, y, LEAF, sx), put('pz_flowers', x, z, ry, y, PINK, sx));
   return out;
 }
 /** An arched plank door at ground level, a lantern beside it, a striped awning over a shop. */
@@ -206,27 +206,43 @@ function houses() {
   return out;
 }
 
-// ---- centre: the block with the tower and its two passages
+// ---- centre: the civic block and its bell tower (tools/blender/civickit.py),
+// after the user's elevation sheet and piazza view. The drawn models carry the
+// look; plain hidden boxes are the colliders (the same as before: the tower
+// 5.1 m square, the block 18 x 6 x 6.4 with a 2.2 x 3 m passage each side).
+const BELL = 0x6b5233, CIVIC = 0xd98670, CLOCK = 0xf2e0a0;
+const centred = (p) => ({ ...p, x: 0, z: 0, sym: true });
 const CENTRE = [
-  { ...prop('pz_towertrim', 0, 0), sym: true, c: STONE },
-  { ...prop('pz_tower', 0, 0, 0, 0, { deco: true }), x: 0, z: 0, sym: true, c: BRICK }, // (its box is a few cm off centre)
-  { x: 0, y: 15 + 1.4, z: 0, w: 5.6, h: 2.8, d: 5.6, roof: true, deco: true, c: TERRA },
-  { x: 0, y: 17.95, z: 0, w: 0.16, h: 0.9, d: 0.16, deco: true, c: 0x3a3630 }, // finial
+  { x: 0, y: 7.5, z: 0, w: 5.1, h: 15, d: 5.1, hidden: true, sym: true },
+  centred(put('pz_tower', 0, 0, 0, 0, BRICK)),
+  centred(put('pz_towertrim', 0, 0, 0, 0, STONE)),
+  centred(put('pz_clock', 0, 0, 0, 0, CLOCK)),
+  centred(put('pz_clockhands', 0, 0, 0, 0, IRON)),
+  centred(put('pz_bell', 0, 0, 0, 0, BELL)),
+  { x: 0, y: 15 + 1.4, z: 0, w: 5.8, h: 2.8, d: 5.8, roof: true, deco: true, c: TERRA },
+  { x: 0, y: 17.95, z: 0, w: 0.16, h: 0.9, d: 0.16, deco: true, c: IRON }, // finial
 ];
 const CENTRE_HALF = [
-  slab(-9, -6.6, -3, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }),
-  slab(-4.4, -2.55, -3, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }),
-  slab(-6.6, -4.4, -3, 3, 3.0, 6.4, { c: PLASTER[1], noEdge: true }), // over the passage
-  slab(-2.55, 2.55, 2.55, 3, 0, 6.4, { c: PLASTER[1], noEdge: true }), // between the tower and the front
-  roof(-9, -2.55, -3, 3, 6.4),
-  ...win(-7.8, 3, 0, 3.95, true),
-  ...win(-3.5, 3, 0, 3.95),
-  ...win(-7.8, 3, 0, 0.95),
-  // the block's north face (its twin is the south piazza's east half)
-  ...win(-7.8, -3, Math.PI, 3.95),
-  ...win(-3.5, -3, Math.PI, 3.95, true),
-  ...door(-3.5, -3, Math.PI, { shop: true }),
-  { ...prop('lantern', -3.3, 3, 0, 2.4, { deco: true }), c: IRON },
+  slab(-9, -6.6, -3, 3, 0, 6.4, { hidden: true }),
+  slab(-4.4, -2.55, -3, 3, 0, 6.4, { hidden: true }),
+  slab(-6.6, -4.4, -3, 3, 3.0, 6.4, { hidden: true }), // over the passage
+  slab(-6.6, -6.25, -3, 3, 2.2, 3.0, { hidden: true }), // the arch's haunches
+  slab(-4.75, -4.4, -3, 3, 2.2, 3.0, { hidden: true }),
+  slab(-2.55, 2.55, 2.55, 3, 0, 6.4, { hidden: true }), // the tower's lower stage, in front of the shaft
+  put('pz_civwall', 0, 0, 0, 0, CIVIC),
+  put('pz_civstone', 0, 0, 0, 0, STONE),
+  roof(-9, -2.4, -3, 3, 6.4),
+  // front (south piazza, left of the tower): a plank door, two windows
+  ...door(-7.8, 3, 0),
+  ...win(-7.45, 3, 0, 3.95, true, 0.8),
+  ...win(-4.85, 3, 0, 3.95, false, 0.8),
+  // back (its twin is the south piazza's right side): the shop, a balcony
+  ...door(-7.8, -3, Math.PI, { shop: true }),
+  ...win(-7.45, -3, Math.PI, 3.95, false, 0.8),
+  ...win(-4.85, -3, Math.PI, 3.95, true, 0.8),
+  { ...prop('balcony', -4.85, -3, Math.PI, 3.25, { deco: true, sx: 0.8 }), c: IRON },
+  // the end over terrace B
+  ...win(-9, 0, -Math.PI / 2, 3.95, true, 0.8),
 ];
 
 // ---- the +z half's own pieces
