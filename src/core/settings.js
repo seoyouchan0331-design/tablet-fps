@@ -53,6 +53,9 @@ const clone = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, [.
 /** Kill-sound packs (src/audio/killsounds.js), kept here so settings stay dependency-free. */
 export const KILL_SOUNDS = ['neon', 'chime', 'arcade', 'impact'];
 
+/** Knife looks (src/weapons/knife.js KNIFE_SKINS): cosmetic only. */
+export const KNIFE_SKIN_IDS = ['combat', 'karambit'];
+
 /** How lean buttons work: 'hold' leans while held, 'toggle' flips on/off per press. */
 export const LEAN_MODES = ['hold', 'toggle'];
 
@@ -61,6 +64,7 @@ export function defaultSettings() {
     bindings: clone(DEFAULT_BINDINGS),
     touch: { scale: 1, layout: {}, lookSens: 1 },
     killSound: 'neon',
+    knifeSkin: 'combat',
     // touch: tap to lean (holding a button while aiming is awkward); keys: hold, as on PC
     lean: { touch: 'toggle', keys: 'hold' },
   };
@@ -104,6 +108,7 @@ function sanitize(raw) {
     if (LEAN_MODES.includes(ln.keys)) s.lean.keys = ln.keys;
   }
   if (KILL_SOUNDS.includes(raw.killSound)) s.killSound = raw.killSound;
+  if (KNIFE_SKIN_IDS.includes(raw.knifeSkin)) s.knifeSkin = raw.knifeSkin;
   const t = raw.touch;
   if (t && typeof t === 'object') {
     s.touch.scale = clamp(t.scale, TOUCH_SCALE.min, TOUCH_SCALE.max, 1);

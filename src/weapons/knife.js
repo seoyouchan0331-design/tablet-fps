@@ -26,6 +26,7 @@
  */
 import * as THREE from 'three';
 import KNIFE_MODEL from './models/knife.json';
+import KARAMBIT_MODEL from './models/karambit.json';
 import { Arm } from './hands.js';
 import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
 
@@ -48,27 +49,49 @@ const PART_MATS = {
   guard: [0x1c1e21, 0.45, 0.7],
   grip: [0x2a2d30, 0.8, 0.05],
   dark: [0x1b1c1e, 0.9, 0.0], // the lanyard cord
+  glow: [0x3df2ff, 0.4, 0.0, 0x3df2ff], // the karambit's inlays (emissive)
+};
+
+/**
+ * Knife looks (cosmetic: the same reach and damage). Each: its model, a turn
+ * about X that lays its handle along the fist, and where its tip and the
+ * middle of its edge are (model space, before the turn).
+ */
+export const KNIFE_SKINS = {
+  combat: { label: 'COMBAT', model: KNIFE_MODEL, tilt: 0, tip: [0, -0.01, -0.234], mid: [0, 0, -0.14] },
+  // tools/blender/karambit.py: the handle runs 15° down toward the ring
+  karambit: { label: 'KARAMBIT', model: KARAMBIT_MODEL, tilt: -0.26, tip: [0, -0.036, -0.128], mid: [0, -0.03, -0.09] },
 };
 
 /** The knife as a THREE.Group: origin in the palm, tip toward -Z, spine +Y. */
-export function buildKnife({ shadows = false } = {}) {
+export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
+  const sk = KNIFE_SKINS[skin] ?? KNIFE_SKINS.combat;
   const g = new THREE.Group();
   g.name = 'knife';
-  for (const [part, d] of Object.entries(KNIFE_MODEL)) {
+  g.userData.skin = KNIFE_SKINS[skin] ? skin : 'combat';
+  const body = new THREE.Group();
+  body.rotation.x = sk.tilt;
+  g.add(body);
+  for (const [part, d] of Object.entries(sk.model)) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
     geo.setIndex(d.indices);
     geo.computeVertexNormals();
-    const [color, roughness, metalness] = PART_MATS[part] ?? PART_MATS.dark;
+    const [color, roughness, metalness, emissive] = PART_MATS[part] ?? PART_MATS.dark;
     const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
+    if (emissive) {
+      m.emissive.setHex(emissive);
+      m.emissiveIntensity = 1.6;
+    }
     m.name = `knife_${part}`;
     const mesh = new THREE.Mesh(geo, m);
     mesh.name = `knife-${part}`;
     mesh.castShadow = shadows;
-    g.add(mesh);
+    body.add(mesh);
   }
-  g.userData.tip = new THREE.Vector3(0, -0.01, -0.234);
-  g.userData.mid = new THREE.Vector3(0, 0.0, -0.14);
+  const turn = new THREE.Euler(sk.tilt, 0, 0);
+  g.userData.tip = new THREE.Vector3().fromArray(sk.tip).applyEuler(turn);
+  g.userData.mid = new THREE.Vector3().fromArray(sk.mid).applyEuler(turn);
   g.userData.muzzle = g.userData.tip;
   return g;
 }
@@ -122,6 +145,34 @@ export class MeleeSystem {
   static id = 'melee';
   static deps = ['weapons', 'player', 'physics'];
 
+  /** Swap the knife's look (settings: knifeSkin); keeps its pose. */
+  setSkin(id) {
+    const skin = KNIFE_SKINS[id] ? id : 'combat';
+    if (this.knife?.userData.skin === skin) return;
+    const k = buildKnife({ skin });
+    k.traverse((o) => {
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        o.userData.owNoShadow = true;
+      }
+    });
+    const old = this.knife;
+    if (old) {
+      k.position.copy(old.position);
+      k.quaternion.copy(old.quaternion);
+      k.visible = old.visible;
+      old.removeFromParent();
+      old.traverse((o) => {
+        if (o.isMesh) {
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      });
+    }
+    this.knife = k;
+    this.anchor.add(k);
+  }
+
   init(ctx) {
     this.ctx = ctx;
     this.active = false; // the knife is my weapon right now
@@ -147,14 +198,8 @@ export class MeleeSystem {
     // ---- first-person rig, in the gun's view scene ----
     this.anchor = new THREE.Object3D();
     this.anchor.name = 'knife-anchor';
-    this.knife = buildKnife();
-    this.knife.traverse((o) => {
-      if (o.isMesh) {
-        o.frustumCulled = false;
-        o.userData.owNoShadow = true;
-      }
-    });
-    this.anchor.add(this.knife);
+    this.knife = null;
+    this.setSkin(ctx.settings?.knifeSkin);
     const wp = ctx.peek('weapons');
     const mats = wp?.mats;
     if (mats) {
