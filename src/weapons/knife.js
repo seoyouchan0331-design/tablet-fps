@@ -3,7 +3,8 @@
  * stored as src/weapons/models/knife.json), its first-person motions and its
  * hits.
  *
- *   3 / KNIFE button     take the knife out (again, or 1 / 2 / swap: back to the gun)
+ *   3 / KNIFE button     take the knife out (1: secondary, 2: primary, swap or
+ *                        the KNIFE button again: back to the gun)
  *   FIRE (left click)    light combo of four: diagonal down, backhand across,
  *                        rising thrust, diagonal down (then round again)
  *   ADS (right click)    heavy: flip to a reverse grip, thrust, hold, flip back
@@ -304,10 +305,18 @@ export class MeleeSystem {
     const live = this.active && !this.viewing && !input.frozen && input.enabled !== false && !pl?.dead;
     const adsNow = !!input.ads;
     if (live) {
-      // back to the gun
-      if (!this._justEquipped && (input.actionPressed('swapWeapon') || input.pressed('Digit1') || input.pressed('Digit2') || input.actionPressed('knife'))) {
-        this.equip(false);
-        return;
+      // back to a gun: 1 the secondary, 2 the primary (fixed slots); swap, or
+      // the touch KNIFE button again, the gun that was out. 3 keeps the knife.
+      if (!this._justEquipped) {
+        const slot = input.pressed('Digit1') ? 'secondary' : input.pressed('Digit2') ? 'primary' : null;
+        if (slot || input.actionPressed('swapWeapon') || input.pressed('TouchKnife')) {
+          // straight into that gun (its draw plays from the holster; no
+          // holster-then-draw of the gun that was put away)
+          const id = slot && wp?.loadout?.[slot];
+          if (id && wp.activeId !== id) wp.setWeaponImmediate(id);
+          this.equip(false);
+          return;
+        }
       }
       const heavyPress = adsNow && !this._adsPrev;
       if (heavyPress && input._adsToggled) input.toggleAds(false); // touch ADS latches: each tap is one stab

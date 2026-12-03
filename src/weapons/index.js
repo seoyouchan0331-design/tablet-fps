@@ -675,9 +675,9 @@ export class WeaponSystem {
       if (input.actionPressed('reload')) this.reload();
       if (input.pressed('KeyB')) this.cycleFireMode();
       if (input.pressed('KeyI')) this.inspect();
-      // Only the two loadout weapons are reachable.
-      if (input.pressed('Digit1')) this.setWeapon(this.loadout.primary);
-      if (input.pressed('Digit2')) this.setWeapon(this.loadout.secondary);
+      // Fixed slots: 1 the secondary, 2 the primary (3 the knife, see knife.js).
+      if (input.pressed('Digit1')) this.setWeapon(this.loadout.secondary);
+      if (input.pressed('Digit2')) this.setWeapon(this.loadout.primary);
       if (input.actionPressed('swapWeapon') || input.wheel) this.setWeapon(this.loadout.other(this.activeId));
       this._runTrigger(dt, input.fire, input.firePressed, def, s);
       st.trigger = input.fire && this.canFire();
