@@ -146,4 +146,7 @@ test('a bot shotgun falls off with range like the real one (was 80 everywhere)',
   assert.equal(at(50), 0, 'past its range: nothing');
   const rifle = { damage: 30, pellets: 1, dropoff: 0.5, maxRange: 400 };
   assert.ok(botShotDamage(rifle, { x: 0, y: 0, z: 0 }, { x: 30, y: 0, z: 0 }) > 29, 'a rifle barely falls off at 30 m');
+  // bots.js fires from [x, y, z]: that must hurt too (it read NaN and bots did nothing)
+  assert.ok(botShotDamage(rifle, [0, 1.6, 0], { x: 10, y: 1.6, z: 0 }) > 29, 'a bot shot from an array point');
+  assert.ok(botShotDamage(sg, [0, 0, 0], { x: 3, y: 0, z: 0 }) > 70, 'a bot shotgun from an array point');
 });

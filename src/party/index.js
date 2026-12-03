@@ -792,7 +792,10 @@ export class PartySystem {
         this._applyFire(out);
         if (r.fire.hit && this.rules.canHit(id, r.fire.target)) {
           const base = botShotDamage(bot.weapon, r.fire.from, where(r.fire.target));
-          if (base > 0) this._hostDamage(id, r.fire.target, base, r.fire.head ? 'head' : 'body', r.fire.from, bot.weapon.id);
+          if (base > 0) {
+            this.botHits = (this.botHits ?? 0) + 1;
+            this._hostDamage(id, r.fire.target, base, r.fire.head ? 'head' : 'body', r.fire.from, bot.weapon.id);
+          }
         }
       }
     }

@@ -207,6 +207,9 @@ const p0 = await B.evaluate((id) => { const a = window.__ENGINE__.ctx.peek('oppo
 await A.evaluate(() => window.__ENGINE__.ctx.peek('player').movement.teleport(-21, 3.25, -7.5));
 await B.evaluate(() => window.__ENGINE__.ctx.peek('player').movement.teleport(-21, 3.25, 7.5));
 await waitP(A, () => (window.__ENGINE__.ctx.peek('party').botShots ?? 0) > 0, 150000).catch(() => fail('the bot never found anyone to shoot'));
+// its hits must hurt (a NaN damage once made every bot harmless)
+await waitP(A, () => (window.__ENGINE__.ctx.peek('party').botHits ?? 0) > 0, 90000).catch(() => fail('the bot fired but never did damage'));
+step(`bot hits that did damage: ${await A.evaluate(() => window.__ENGINE__.ctx.peek('party').botHits)}`);
 const by = await A.evaluate((id) => window.__ENGINE__.ctx.peek('party')._bots.get(id).y, botId);
 step(`the bot fired from height ${by.toFixed(2)} m`);
 const p1 = await B.evaluate((id) => { const a = window.__ENGINE__.ctx.peek('opponent').get(id)?.avatar; return a ? [a.position.x, a.position.z, a.alive] : null; }, botId);

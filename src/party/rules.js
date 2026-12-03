@@ -251,7 +251,11 @@ export function pickSpawn(cands, enemies, { side = 0, axis = { x: 1, z: 0 }, rng
  * at best. Before this a bot's shotgun did 80 at any range.
  */
 export function botShotDamage(w, from, to) {
-  const d = from && to ? Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) : 0;
+  // a bot's shot comes from [x, y, z] (bots.js), a player as {x, y, z}: take either
+  const xyz = (p) => (Array.isArray(p) ? p : p && [p.x, p.y, p.z]);
+  const a = xyz(from), b = xyz(to);
+  let d = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) : 0;
+  if (!Number.isFinite(d)) d = 0;
   if (d > w.maxRange) return 0;
   const r01 = Math.min(1, d / w.maxRange);
   const falloff = 1 - (1 - w.dropoff) * r01 * r01;
