@@ -33,10 +33,10 @@ export { KNIFE_CLIPS };
 export const KNIFE = {
   id: 'knife',
   label: 'KNIFE',
-  light: 45, // three of the light combo's four, or two and a bit of anything
-  heavy: 90,
-  damage: 90, // the host's cap per hit
-  cycleTime: 0.28, // the light combo chains every 0.3 s
+  light: 50, // two light hits kill
+  heavy: 100, // one heavy hit kills
+  damage: 100, // the host's cap per hit
+  cycleTime: 0.33, // the light combo chains every 0.36 s
   reach: 2.1, // m from the eye
   maxClaim: 3.2, // the host refuses farther claims (lag slack included)
 };
