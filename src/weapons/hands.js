@@ -157,10 +157,14 @@ function buildGloveFaceted(materials, scale) {
     ])
   );
   root.add(new THREE.Mesh(mergeAll(bumps), materials.glove));
+  // The thenar mound is what a support hand shows the camera from the thumb
+  // side: wrist -> swelling -> thumb. It bulges out past the palm edge and
+  // below the palm, then necks down into the thumb root (0.037, -0.009, -0.04).
   const thenar = loftChain([
-    [chamfer(0.017 * s, -0.012 * s, 0.024 * s, 0.022 * s, 0.35), 0.0],
-    [chamfer(0.027 * s, -0.014 * s, 0.026 * s, 0.022 * s, 0.35), -0.025 * s],
-    [chamfer(0.034 * s, -0.011 * s, 0.018 * s, 0.017 * s, 0.35), -0.048 * s],
+    [chamfer(0.016 * s, -0.012 * s, 0.03 * s, 0.026 * s, 0.35), 0.004 * s],
+    [chamfer(0.028 * s, -0.017 * s, 0.038 * s, 0.034 * s, 0.35), -0.02 * s],
+    [chamfer(0.036 * s, -0.014 * s, 0.03 * s, 0.028 * s, 0.35), -0.036 * s],
+    [chamfer(0.04 * s, -0.01 * s, 0.021 * s, 0.02 * s, 0.35), -0.05 * s],
   ]);
   root.add(new THREE.Mesh(thenar, materials.glove));
   const cuff = loftChain([
