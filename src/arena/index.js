@@ -94,7 +94,7 @@ export class ArenaSystem {
     for (const b of layout.far ? [...layout.boxes, ...layout.far] : layout.boxes) {
       if (b.floor) floorGeos.push(pieceGeometry(b, layout.floorColor ?? FLOOR));
       else if (b.hidden) clipGeos.push(pieceGeometry(b, GREY));
-      else (b.deco ? decoGeos : boxGeos).push(contactShade(pieceGeometry(b, layout.color ?? GREY), b));
+      else (b.deco ? decoGeos : boxGeos).push(plain(contactShade(pieceGeometry(b, layout.color ?? GREY), b), b));
       if (!b.hidden) edgeGeos.push(...edgeGeometries(b, b.floor ? 0.08 : 0.045, layout.edgeColor));
       if (!b.hidden && !b.prop && !b.floor && layout.halo) haloGeos.push(...edgeGeometries(b, 0.13, layout.edgeColor));
     }
@@ -314,6 +314,18 @@ function contactShade(g, b) {
 }
 const PROP_SHADE = true;
 
+/**
+ * b.plain (cloth, leaves, a clock face...): the surface shader leaves it its
+ * flat colour. Flagged in the vertex colour itself (red + 2, which no colour
+ * reaches) so the merged mesh needs no extra attribute; the shader takes it off.
+ */
+function plain(g, b) {
+  if (!b.plain) return g;
+  const col = g.attributes.color;
+  for (let i = 0; i < col.count; i++) col.setX(i, col.getX(i) + 2);
+  return g;
+}
+
 /** Panel seams on the shared box material: dark joints every 1.6 m across, 1.2 m up, in world space. */
 // Painted surfaces (layout.surface): cheap world-space noise, no textures, so
 // nothing extra to download and no extra draw calls. The piece's colour says
@@ -328,7 +340,7 @@ const SURF_NOISE = `
   float sfF(vec3 p){ return sfN(p) * 0.6 + sfN(p * 2.7) * 0.4; }
   float sfJoint(vec2 f, vec2 w){ return smoothstep(0.0, w.x, f.x) * smoothstep(0.0, w.x, 1.0 - f.x) * smoothstep(0.0, w.y, f.y) * smoothstep(0.0, w.y, 1.0 - f.y); }`;
 const SURF_WALLS = `
-  if (uSurface > 0.5) {
+  if (uSurface > 0.5 && !plainPx) {
     vec3 P = vPanelPos, N = normalize(vPanelN), c = diffuseColor.rgb;
     float lum = dot(c, vec3(0.3, 0.59, 0.11));
     vec2 wall = abs(N.x) > abs(N.z) ? vec2(P.z, P.y) : vec2(P.x, P.y);
@@ -394,6 +406,8 @@ function panelShader(material, flag, surface) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uPanels;\nuniform float uSurface;\nvarying vec3 vPanelPos;\nvarying vec3 vPanelN;' + SURF_NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      bool plainPx = diffuseColor.r > 1.5;
+      if (plainPx) diffuseColor.r -= 2.0;
       if (uPanels > 0.5) {
         vec3 an = abs(vPanelN);
         vec2 q = an.y > 0.6 ? vPanelPos.xz : (an.x > an.z ? vPanelPos.zy : vPanelPos.xy);

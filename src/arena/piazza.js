@@ -125,7 +125,10 @@ function balustrade({ x0, z0, x1, z1, y0 = 0 }) {
 
 // ---- facade kit (Blender, tools/blender/piazzakit.py): every piece is drawn only
 const GLASS = 0x262b2f, IRON = 0x2b2724, DOOR = 0x6e4a2c, PINK = 0xd96a86;
-const put = (name, x, z, ry, y, c, sx = 1) => ({ ...prop(name, x, z, ry, y, { deco: true, sx }), c });
+// pieces the surface shader leaves plain (no stone joints on a shirt, no plaster stains on a clock)
+const PLAIN = new Set(['pz_leaves', 'pz_flowers', 'pz_ivy', 'pz_cypress', 'pz_clock', 'pz_bell', 'pz_water', 'pz_awning_a', 'pz_awning_b',
+  'pz_clothw8', 'pz_clothc8', 'pz_clothw3', 'pz_clothc3', 'pz_laundry8', 'pz_laundry3', 'pz_winglass']);
+const put = (name, x, z, ry, y, c, sx = 1) => ({ ...prop(name, x, z, ry, y, { deco: true, sx }), c, ...(PLAIN.has(name) ? { plain: true } : {}) });
 /** A window whose sill is at (x, y, z) on a wall facing ry: stone surround, glass, casements, open shutters. */
 function win(x, z, ry, y, flowers = false, sx = 1) {
   const out = [put('pz_winframe', x, z, ry, y, STONE, sx), put('pz_winglass', x, z, ry, y, GLASS, sx), put('pz_casement', x, z, ry, y, WOOD, sx), put('pz_shutters', x, z, ry, y, SAGE, sx)];
@@ -270,7 +273,7 @@ const FOUNT = { x: 0, z: 8.5 };
 const HALF = [
   // fountain: the model is drawn only; colliders are the basin (an octagon of two boxes) and the column
   { ...prop('pz_fountain', FOUNT.x, FOUNT.z, 0, 0, { deco: true }), c: STONE },
-  { ...prop('pz_water', FOUNT.x, FOUNT.z, 0, 0, { deco: true }), c: WATER },
+  { ...prop('pz_water', FOUNT.x, FOUNT.z, 0, 0, { deco: true }), c: WATER, plain: true },
   { x: FOUNT.x, y: 0.4, z: FOUNT.z, w: 4.4, h: 0.8, d: 2.6, hidden: true },
   { x: FOUNT.x, y: 0.4, z: FOUNT.z, w: 2.6, h: 0.8, d: 4.4, hidden: true },
   { x: FOUNT.x, y: 1.25, z: FOUNT.z, w: 1.0, h: 2.5, d: 1.0, hidden: true },
@@ -331,9 +334,9 @@ const HALF = [
 
   // piazza dressing: cypress planters, crates by the arcade, a barrel
   { ...prop('planter', -8.6, 14.0), c: STONE },
-  { ...prop('pz_cypress', -8.6, 14.0, 0, 1.3, { deco: true }), c: LEAF },
+  { ...prop('pz_cypress', -8.6, 14.0, 0, 1.3, { deco: true }), c: LEAF, plain: true },
   { ...prop('planter', 8.0, 14.0), c: STONE },
-  { ...prop('pz_cypress', 8.0, 14.0, 0, 1.3, { deco: true }), c: LEAF },
+  { ...prop('pz_cypress', 8.0, 14.0, 0, 1.3, { deco: true }), c: LEAF, plain: true },
   { ...prop('crate', 10.3, 4.6, 0.3), c: WOOD },
   { ...prop('pz_barrel', 10.6, 13.6), c: WOOD },
   { ...prop('coverwall', -6.5, 5.0, Math.PI / 2, 0, { sx: 1.6 }), c: STONE },
@@ -351,7 +354,7 @@ const HALF = [
   { ...prop('crate', 2.4, 16.4), c: WOOD },
   { ...prop('crate', -5.6, 22.4), c: WOOD },
   { ...prop('planter', 5.0, 22.2), c: STONE },
-  { ...prop('pz_cypress', 5.0, 22.2, 0, 1.3, { deco: true }), c: LEAF },
+  { ...prop('pz_cypress', 5.0, 22.2, 0, 1.3, { deco: true }), c: LEAF, plain: true },
   { ...prop('crate', -12, 23.4), c: WOOD },
   { ...prop('coverwall', 12, 23.5, 0, 0, { sx: 3 }), c: STONE },
   { ...prop('pz_barrel', 24.6, 7.0), c: WOOD },
