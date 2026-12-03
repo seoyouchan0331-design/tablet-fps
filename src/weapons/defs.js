@@ -109,7 +109,9 @@ export const WEAPON_DEFS = {
      * downrange of a shoulder 200 mm off the eye, and a 572 mm arm has nothing
      * left. The butt pad ends up 60 mm in FRONT of the eye but 140 mm off axis,
      * so it is outside the frustum rather than clipped by the near plane. */
-    hipPos: [0.118, -0.185, -0.3],
+    // 20 mm higher than the solved pose so the shooting hand's fingers wrapping
+    // the pistol grip are on screen (hands only: there is no arm to read).
+    hipPos: [0.114, -0.165, -0.3],
     hipRot: [-0.05, 0.081, -0.135],
     adsCant: [0, 0, 0.004],
     /* Eye to the rear lens.
@@ -258,7 +260,8 @@ export const WEAPON_DEFS = {
      * the hip pose is FURTHER from the eye than a carbine's and the ADS eye
      * relief is most of an arm's length. 0.34 m keeps both elbows visibly bent;
      * past ~0.40 m the two-bone solve hits full extension and they lock. */
-    hipPos: [0.115, -0.15, -0.34],
+    // 20 mm higher so both hands, not just the slide, are on screen.
+    hipPos: [0.115, -0.13, -0.34],
     hipRot: [-0.05, 0.066, -0.115],
     adsCant: [0, 0, 0.003],
     eyeRelief: 0.34,

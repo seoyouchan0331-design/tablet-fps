@@ -269,11 +269,13 @@ export function buildPistol() {
         finger: [0, -0.315, -0.949],
         back: [0.98, 0, -0.2],
       },
-      /** Support hand cups the firing hand rather than the frame. */
+      /** Support hand on the exposed (camera) side of the grip: palm against it,
+       *  thumb forward along the frame, fingers wrapping across the front of the
+       *  firing hand's fingers. The old cup sat under the grip, off screen. */
       gripL: {
-        pos: [-0.03, -0.012, 0.076],
-        finger: [0.34, -0.28, -0.9],
-        back: [0.15, 0.93, -0.33],
+        pos: [-0.064, -0.026, 0.105],
+        finger: [0.35, -0.35, -0.87],
+        back: [-0.85, -0.2, 0.45],
       },
       magSeat: { pos: [0, bore - 0.03, 0.019], rot: [-gripAngle, 0, 0] },
       magDrop: [0, -0.42, 0.05],

@@ -174,8 +174,12 @@ function buildFingerSimple(materials, spec) {
     const j = new THREE.Object3D();
     j.rotation.x = -curl[i];
     parent.add(j);
-    const r = radii[i] * 1.9;
-    j.add(new THREE.Mesh(simpleBox(r, r * 0.9, lengths[i], 0, 0, -lengths[i] / 2), materials.glove));
+    // Narrower than the 19.6 mm finger pitch and a little shorter than the bone,
+    // so there is daylight between the fingers and a crease at every knuckle:
+    // flush boxes merged into one slab the moment a gun was behind them.
+    const r = radii[i] * 1.55;
+    const len = lengths[i] * (i === 2 ? 0.94 : 0.86);
+    j.add(new THREE.Mesh(simpleBox(r, r * 0.95, len, 0, 0, -lengths[i] * 0.06 - len / 2), materials.glove));
     const next = new THREE.Object3D();
     next.position.z = -lengths[i];
     j.add(next);
@@ -325,12 +329,13 @@ function buildThumb(materials, scale = 1, spec = THUMB) {
     const root = new THREE.Object3D();
     const j1 = new THREE.Object3D();
     root.add(j1);
-    const r = spec.r0 * scale * 1.9;
-    j1.add(new THREE.Mesh(simpleBox(r, r, spec.l0 * scale, 0, 0, -spec.l0 * scale / 2), materials.glove));
+    const r = spec.r0 * scale * 1.65;
+    const l0 = spec.l0 * scale, l1 = spec.l1 * scale;
+    j1.add(new THREE.Mesh(simpleBox(r, r, l0 * 0.9, 0, 0, -l0 * 0.45), materials.glove));
     const j2 = new THREE.Object3D();
     j2.position.z = -spec.l0 * scale;
     j1.add(j2);
-    j2.add(new THREE.Mesh(simpleBox(r * 0.9, r * 0.9, spec.l1 * scale, 0, 0, -spec.l1 * scale / 2), materials.glove));
+    j2.add(new THREE.Mesh(simpleBox(r * 0.9, r * 0.9, l1 * 0.92, 0, 0, -l1 * 0.06 - l1 * 0.46), materials.glove));
     return { root, joints: [j1, j2] };
   }
   const root = new THREE.Object3D();
