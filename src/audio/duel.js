@@ -28,7 +28,7 @@ const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'sho
 // footsteps are synthesised (synth.js synthStep), not recorded: no files
 const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
-const FX_FILES = ['knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
+const FX_FILES = ['reload_rifle', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
@@ -48,6 +48,13 @@ const RELOAD_SLICES = {
   slap: ['reload_mag', 1.4, 0.46], // seated with a slap
   grab: ['reload_charge', 0.03, 0.34], // handle pulled back to its stop
   boltrelease: ['reload_charge', 0.4, 0.45], // let go: the bolt slams home
+};
+/** The rifle has its own recording (reload_rifle, user-supplied): one file, every step. */
+const RELOAD_SLICES_RIFLE = {
+  magout: ['reload_rifle', 0.01, 0.3], // release click, the magazine out
+  magin: ['reload_rifle', 0.64, 0.14], // seated: the click at 0.70
+  grab: ['reload_rifle', 1.03, 0.2], // handle dragged back to its stop (1.16)
+  boltrelease: ['reload_rifle', 1.25, 0.2], // let go: the bolt home
 };
 const RELOAD_FILE_LEVEL = 0.55;
 const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
@@ -266,7 +273,8 @@ export class DuelAudioSystem {
     // the recordings, once both have decoded
     const fx = this._files.fx;
     if (fx.reload_mag && fx.reload_charge) {
-      const sl = RELOAD_SLICES[e?.phase];
+      const rifle = (e?.weapon === 'rifle' || e?.weapon?.id === 'rifle') && fx.reload_rifle;
+      const sl = (rifle ? RELOAD_SLICES_RIFLE : RELOAD_SLICES)[e?.phase];
       if (!sl) return;
       const rate = (0.98 + ((this._n * 0.37) % 1) * 0.04);
       this._voice(fx[sl[0]], null, RELOAD_FILE_LEVEL, rate, 9, [sl[1], sl[2]]);

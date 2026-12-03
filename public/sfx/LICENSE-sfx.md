@@ -53,3 +53,5 @@ Knife swings (mono MP3, re-encoded), supplied by the project owner; licence is t
 |---|---|
 | knife_light.mp3 | konpeito_sound knife_swish02 (261130), +1.2 dB |
 | knife_heavy.mp3 | musicholder sword sound (260274), leading silence trimmed, tail faded, +6 dB |
+
+| reload_rifle.mp3 | rifle reload (ElevenLabs-generated), supplied by the project owner, level -2 dB |
