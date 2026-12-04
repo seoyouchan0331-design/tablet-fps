@@ -1,0 +1,240 @@
+"""
+The butterfly knife's first-person motions, keyed in Blender and baked for the game.
+
+  node tools/butterfly-poses.mjs > /tmp/bf_poses.json
+  blender -b -P tools/blender/butterfly_anim.py -- /tmp/bf_poses.json
+
+Writes src/weapons/models/butterfly-anim.json (every clip sampled at 60 Hz) and
+tools/blender/butterfly_anim.blend (the rig, one Action per clip: open it,
+pick the action on "Hand" and edit the curves in the Graph Editor; then run
+this script with --from-blend to bake what is in the file instead of the
+keys below).
+
+The scene is the view camera's own space (three.js: x right, y up, -z ahead):
+the Blender camera sits at the origin looking down -Z, 60 deg tall, 16:9.
+Channels, all on the empty "Hand":
+  location             where pin a is
+  rotation_quaternion  how handle a (the one in the fist) is turned
+  ["s"]                the blade against handle a (0 open, pi shut)
+  ["b"]                handle b against the blade (0 open, pi shut)
+A real balisong's parts turn only half a turn each, so s and b stay in 0..pi.
+A swing is keyed to arrive at speed (a "hit": the curve runs straight into the
+key, nothing eases it out) and knock back a little off the stop.
+"""
+import bpy, json, math, sys, os
+
+args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+OUT_JSON = os.path.join(ROOT, 'src/weapons/models/butterfly-anim.json')
+OUT_BLEND = os.path.join(ROOT, 'tools/blender/butterfly_anim.blend')
+FPS = 60
+PI = math.pi
+from_blend = '--from-blend' in args
+
+if not from_blend:
+    POSES = json.load(open(args[0]))
+    MODEL = json.load(open(os.path.join(ROOT, 'src/weapons/models/butterfly.json')))
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.fps = FPS
+    sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+
+    # the view camera
+    cam = bpy.data.objects.new('ViewCam', bpy.data.cameras.new('ViewCam'))
+    cam.data.sensor_fit = 'VERTICAL'
+    cam.data.angle = math.radians(60)
+    cam.data.clip_start = 0.005
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+
+    def empty(name, parent=None, loc=(0, 0, 0)):
+        o = bpy.data.objects.new(name, None)
+        o.empty_display_size = 0.02
+        o.parent = parent
+        o.location = loc
+        sc.collection.objects.link(o)
+        return o
+
+    def drive(obj, path, idx, src, prop, expr='var'):
+        d = obj.driver_add(path, idx).driver
+        d.type = 'SCRIPTED'
+        v = d.variables.new()
+        v.name = 'var'
+        v.targets[0].id = src
+        v.targets[0].data_path = f'["{prop}"]'
+        d.expression = expr
+
+    hand = empty('Hand')
+    hand.rotation_mode = 'QUATERNION'
+    hand['s'] = 0.0
+    hand['b'] = 0.0
+    for prop in ('s', 'b'):
+        hand.id_properties_ui(prop).update(min=-1.0, max=4.0)
+    # the knife turns with s about pin a (and is drawn half as big again, as in the game)
+    knife = empty('Knife', hand)
+    knife.rotation_mode = 'XYZ'
+    knife.scale = (1.5,) * 3
+    drive(knife, 'rotation_euler', 0, hand, 's')
+    pa, pb = MODEL['pins']['a'], MODEL['pins']['b']
+    ha = empty('HandleA', knife)  # stays in the fist: turned back by -s
+    drive(ha, 'rotation_euler', 0, hand, 's', '-var')
+    hb = empty('HandleB', knife, [pb[i] - pa[i] for i in range(3)])
+    drive(hb, 'rotation_euler', 0, hand, 'b')
+
+    def mesh(name, part, parent, origin):
+        verts = part['positions']
+        v = [(verts[i] - origin[0], verts[i + 1] - origin[1], verts[i + 2] - origin[2]) for i in range(0, len(verts), 3)]
+        ix = part['indices']
+        f = [tuple(ix[i:i + 3]) for i in range(0, len(ix), 3)]
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(v, [], f)
+        o = bpy.data.objects.new(name, me)
+        o.parent = parent
+        sc.collection.objects.link(o)
+
+    for mat, part in MODEL['blade'].items():
+        mesh(f'blade.{mat}', part, knife, pa)
+    for mat, part in MODEL['a'].items():
+        mesh(f'a.{mat}', part, ha, pa)
+    for mat, part in MODEL['b'].items():
+        mesh(f'b.{mat}', part, hb, pb)
+
+    # ---------- the clips ----------
+    class Clip:
+        def __init__(self):
+            self.h, self.s, self.b = [], [], []
+        def H(self, t, pose, p=None):
+            self.h.append((t, pose, p))
+        def S(self, t, v, hit=False):
+            self.s.append((t, v, hit))
+        def B(self, t, v, hit=False):
+            self.b.append((t, v, hit))
+        # a basic close: blade and handle b swing over together, then handle b goes on round onto handle a
+        def close(self, t0, pose='palm'):
+            self.H(t0 + 0.1, pose)
+            self.S(t0, 0); self.S(t0 + 0.13, PI, True); self.S(t0 + 0.17, PI - 0.16); self.S(t0 + 0.21, PI)
+            self.B(t0, 0); self.B(t0 + 0.13, 0); self.B(t0 + 0.26, PI, True); self.B(t0 + 0.3, PI - 0.13); self.B(t0 + 0.34, PI)
+            self.H(t0 + 0.3, 'shut')
+        # a basic open: handle b swings out, the wrist rolls, the blade swings open and handle b comes home
+        def open(self, t0):
+            self.B(t0, PI); self.B(t0 + 0.12, 0, True); self.B(t0 + 0.16, 0.16); self.B(t0 + 0.2, 0)
+            self.S(t0, PI); self.S(t0 + 0.1, PI); self.S(t0 + 0.24, 0, True); self.S(t0 + 0.28, 0.15); self.S(t0 + 0.32, 0)
+            self.H(t0 + 0.1, 'palmL')
+            self.H(t0 + 0.3, 'show')
+        # after a stab: shut, open, on show, the rest
+        def flourish(self, t0):
+            self.close(t0 + 0.08)
+            self.open(t0 + 0.5)
+            self.H(t0 + 1.05, 'show')
+            self.H(t0 + 1.3, 'idle')
+
+    def cam_pt(u, v, d):  # as butterfly-pose.js scr()
+        d *= 1.45
+        tan = math.tan(PI / 6)
+        return [(u * 2 - 1) * d * tan * 16 / 9, (1 - v * 2) * d * tan, -d]
+
+    C = {}
+    c = C['draw'] = Clip()
+    c.S(0, PI); c.B(0, PI)
+    c.H(0, 'shut', cam_pt(0.86, 1.25, 0.27)); c.H(0.16, 'shut')
+    c.open(0.18)
+    c.H(0.75, 'show'); c.H(1.0, 'idle')
+
+    c = C['stab1'] = Clip()
+    c.S(0, 0); c.B(0, 0)
+    c.H(0, 'idle'); c.H(0.09, 'stab1'); c.H(0.2, 'hold1'); c.H(0.32, 'hold1')
+    c.flourish(0.32)
+
+    c = C['stab2'] = Clip()
+    c.S(0, 0); c.B(0, 0)
+    c.H(0, 'hold1'); c.H(0.05, 'wind2'); c.H(0.11, 'stab2'); c.H(0.3, 'stab2')
+    c.flourish(0.3)
+
+    c = C['stab3'] = Clip()
+    c.S(0, 0); c.B(0, 0)
+    c.H(0, 'stab2'); c.H(0.06, 'hold1'); c.H(0.12, 'stab3'); c.H(0.26, 'hold1')
+    c.flourish(0.26)
+
+    c = C['heavy'] = Clip()
+    c.S(0, 0); c.B(0, 0)
+    c.H(0, 'idle'); c.H(0.2, 'hwind'); c.H(0.33, 'heavy'); c.H(1.0, 'heavy'); c.H(1.12, 'hold1')
+    c.flourish(1.12)
+
+    c = C['inspect'] = Clip()
+    c.H(0, 'idle'); c.H(0.15, 'palm')
+    c.close(0.18); c.open(0.56); c.close(0.94)
+    c.H(1.45, 'look'); c.H(1.85, 'look'); c.H(2.15, 'look2'); c.H(2.5, 'look2')
+    c.open(2.6)
+    c.H(3.3, 'show'); c.H(3.7, 'idle')
+
+    def fc(act, path, idx=0):
+        return act.fcurves.find(path, index=idx) or act.fcurves.new(path, index=idx, action_group='Hand')
+
+    def put(curve, t, v, hit=False):
+        k = curve.keyframe_points.insert(t * FPS, v, options={'FAST'})
+        k.interpolation = 'BEZIER'
+        k.handle_left_type = 'VECTOR' if hit else 'AUTO_CLAMPED'
+        k.handle_right_type = 'AUTO_CLAMPED'
+        if hit: HITS.setdefault(curve, set()).add(round(t * FPS, 3))
+
+    HITS = {}
+    for name, c in C.items():
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        prev = None
+        for t, pose, p in sorted(c.h, key=lambda k: k[0]):
+            P = POSES[pose]
+            loc = p or P['p']
+            x, y, z, w = P['q']
+            if prev and (w * prev[0] + x * prev[1] + y * prev[2] + z * prev[3]) < 0:
+                x, y, z, w = -x, -y, -z, -w
+            prev = (w, x, y, z)
+            for i in range(3):
+                put(fc(act, 'location', i), t, loc[i])
+            for i, v in enumerate((w, x, y, z)):
+                put(fc(act, 'rotation_quaternion', i), t, v)
+        for t, v, hit in sorted(c.s, key=lambda k: k[0]):
+            put(fc(act, '["s"]'), t, v, hit)
+        for t, v, hit in sorted(c.b, key=lambda k: k[0]):
+            put(fc(act, '["b"]'), t, v, hit)
+        for cu in act.fcurves:
+            cu.update()
+            # update() may reset handles: put the hits back (arrive at speed)
+            for k in cu.keyframe_points:
+                if round(k.co[0], 3) in HITS.get(cu, ()):
+                    k.handle_left_type = 'VECTOR'
+            cu.update()
+
+    hand.animation_data_create()
+    hand.animation_data.action = bpy.data.actions['inspect']
+    sc.frame_start, sc.frame_end = 0, int(3.7 * FPS)
+    bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
+
+# ---------- bake every action at 60 Hz ----------
+out = {'fps': FPS, 'clips': {}}
+for act in bpy.data.actions:
+    end = max(k.co[0] for cu in act.fcurves for k in cu.keyframe_points)
+    n = int(math.ceil(end)) + 1
+    def ev(path, idx=0, default=0.0):
+        cu = act.fcurves.find(path, index=idx)
+        return (lambda f: cu.evaluate(f)) if cu else (lambda f: default)
+    loc = [ev('location', i) for i in range(3)]
+    rot = [ev('rotation_quaternion', i, 1.0 if i == 0 else 0.0) for i in range(4)]
+    fs, fb = ev('["s"]'), ev('["b"]')
+    P, Q, S, Bv = [], [], [], []
+    prev = None
+    for j in range(n):
+        f = min(j, end)
+        P += [round(loc[i](f), 5) for i in range(3)]
+        w, x, y, z = (rot[i](f) for i in range(4))
+        l = math.sqrt(w * w + x * x + y * y + z * z) or 1
+        q = [x / l, y / l, z / l, w / l]  # three.js order
+        if prev and sum(a * b for a, b in zip(q, prev)) < 0:
+            q = [-v for v in q]
+        prev = q
+        Q += [round(v, 5) for v in q]
+        S.append(round(fs(f), 4))
+        Bv.append(round(fb(f), 4))
+    out['clips'][act.name] = {'T': round(end / FPS, 4), 'p': P, 'q': Q, 's': S, 'b': Bv}
+json.dump(out, open(OUT_JSON, 'w'), separators=(',', ':'))
+print('baked', {k: (v['T'], len(v['s'])) for k, v in out['clips'].items()})

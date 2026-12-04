@@ -204,6 +204,12 @@ const _hb = new THREE.Quaternion();
 export function sampleClip(clip, t, out, gripQ = null) {
   let i = 0;
   while (i < clip.length - 2 && clip[i + 1].t <= t) i++;
+  if (clip.baked) {
+    // keyed and baked in Blender (tools/blender/butterfly_anim.py): the hand holds the knife as it lies
+    sampleBaked(clip.baked, t, out);
+    if (out.h) out.h.copy(out.q).multiply(gripQ ?? _ha.identity());
+    return out;
+  }
   if (clip.spline) return sampleBaked(bakeClip(clip, gripQ), t, out);
   const a = clip[i], b = clip[Math.min(i + 1, clip.length - 1)];
   const span = b.t - a.t;
@@ -373,7 +379,7 @@ function sampleBaked(B, t, out) {
     B.p[j * 3 + 2] + (B.p[j * 3 + 5] - B.p[j * 3 + 2]) * u,
   );
   out.q.fromArray(B.q, j * 4).slerp(_bq2.fromArray(B.q, j * 4 + 4), u);
-  if (out.h) out.h.fromArray(B.h, j * 4).slerp(_bq2.fromArray(B.h, j * 4 + 4), u);
+  if (out.h && B.h) out.h.fromArray(B.h, j * 4).slerp(_bq2.fromArray(B.h, j * 4 + 4), u);
   out.s = B.s[j] + (B.s[j + 1] - B.s[j]) * u;
   out.a = B.a[j] + (B.a[j + 1] - B.a[j]) * u;
   out.b = B.b[j] + (B.b[j + 1] - B.b[j]) * u;
