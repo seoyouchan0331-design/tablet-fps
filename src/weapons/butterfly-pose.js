@@ -44,6 +44,12 @@ export const POSE = {
   insT2: [scr(0.56, 0.4, 0.3), aim([-0.3, 0.9, 0.2], [-0.7, -0.1, 0.7])], // twirl, carried up and left, tilted the other way
   insC: [scr(0.67, 0.6, 0.31), aim([-0.5, 0.5, -0.7], [-0.6, -0.1, 0.8])], // pointing away: the flip comes up over toward us
   showB: [scr(0.74, 0.62, 0.285), aim([-0.05, 1, -0.1], [0.4, 0, 0.92])], // the blade turned to show its other side
+  // inspect, after the reference combo
+  insLeft: [scr(0.66, 0.6, 0.3), aim([-1, 0.1, -0.2], [0, -1, 0.1])], // lying left, palm down, flat to us
+  insUp: [scr(0.7, 0.55, 0.3), aim([0, 1, -0.15], [-1, 0, -0.2])], // stood straight up, flat to us
+  insDown: [scr(0.68, 0.66, 0.3), aim([-0.6, -0.7, -0.3], [0.7, -0.6, 0.3])], // the wrist rolled down, pointing down left
+  fanPalm: [scr(0.64, 0.5, 0.3), aim([-1, 0, -0.1], [0, -1, 0])], // the fan: open hand up, the knife spinning flat to us
+  fanPalm2: [scr(0.58, 0.44, 0.31), aim([-0.9, 0.2, -0.3], [0.1, -0.9, 0.4])], // the fan carried up and left, tilted
 };
 // s: the blade against handle a (0 open, PI shut); b: handle b against the blade (the same).
 // Handle a stays in the fist (a = -s), so only the blade and handle b swing.

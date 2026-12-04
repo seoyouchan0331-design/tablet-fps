@@ -198,7 +198,9 @@ const karam = await p.evaluate(async () => {
   await wait(1000);
   // a fresh, still bot 1.2 m ahead (the first may have died or moved)
   const P = e.peek('party'); const pl = e.peek('player'); const mv = pl.movement;
-  const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false && (P.hp[x.id] ?? 100) >= 60)?.id;
+  // any live bot (the knife test before may have hurt them all): topped up so one cut cannot kill it
+  const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false && P._bots.get(x.id))?.id;
+  P.hp[id] = 100;
   P._bots.get(id).update = () => ({});
   const at = P.ctx.peek('opponent').get(id).avatar.position;
   const ph = e.peek('physics'); const cam = e.camera;

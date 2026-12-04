@@ -163,6 +163,16 @@ if not from_blend:
             self.S(t1, self.A + self.cur, True)
             self.a.append((t1, -self.cur, False))
         # after a swing (20% slower than a bare rollover): shut, open, on show, the rest
+        # a fan: the open hand lets the whole knife spin round the fingers, the
+        # handles flaring apart mid-spin (an X) and closing up again as it is caught
+        def fan(self, t0, t1, turns):
+            self.S(t0, self.A + self.cur)
+            self.A -= 2 * PI * turns
+            self.S(t1, self.A + self.cur, True)
+            u = lambda k: t0 + (t1 - t0) * k
+            self.a += [(t0, -self.cur, False), (u(0.3), -0.85, False), (u(0.7), -0.4, False), (t1, -self.cur, False)]
+            self.B(t0, 0); self.B(u(0.3), 1.2); self.B(u(0.7), 0.5); self.B(t1, 0)
+            self.G(t0, 'bfTwirl'); self.G(t1 - 0.03, 'fist')
         def flourish(self, t0):
             self.close(t0, 0.102)
             self.open(t0 + 0.29, 0.102)
@@ -208,25 +218,28 @@ if not from_blend:
     c.H(0, 'idle'); c.H(0.12, 'hraise'); c.H(0.24, 'hwindUp'); c.H(0.33, 'hcut', hit=True); c.H(0.41, 'hend'); c.H(0.55, 'hend'); c.H(0.72, 'guard'); c.H(0.76, 'guard')
     c.flourish(0.76)
 
-    # inspect: slower rollovers, each in another plane as the wrist turns
-    # (seen flat, side on, end on), a double twirl tilted to us on an arc,
-    # more rollovers, a flick open, both sides of the blade, the rest
+    # inspect, after a reference clip of a real combo (its slow motion read off
+    # frame by frame, timed back to full speed): shut lying left as the wrist
+    # turns down, open stood up, a big fan on the open hand (the handles
+    # flaring in an X), laid left again and a second fan, shut with the wrist
+    # rolled down, open lying left, a short fan, rollovers on the diagonal,
+    # rollovers stood up, a last fan, caught, the rest
     c = C['inspect'] = Clip()
-    c.H(0, 'idle'); c.H(0.25, 'insA')
-    c.close(0.3, 0.13, 'insA2')
-    c.H(0.64, 'insA2')
-    c.open(0.68, 0.13, 'insB')
-    c.H(1.0, 'insT')
-    c.twirl(1.04, 1.64, 2)
-    c.H(1.34, 'insT2'); c.H(1.64, 'insT')
-    c.close(1.7, 0.12, 'insC')
-    c.H(2.02, 'insC')
-    c.open(2.06, 0.12, 'insA')
-    c.H(2.36, 'insA')
-    c.close(2.4, 0.11, 'insB')
-    c.H(2.68, 'insB')
-    c.open(2.72, 0.11, 'show', knock=0.35)
-    c.H(3.05, 'show'); c.H(3.35, 'showB'); c.H(3.6, 'show'); c.H(3.9, 'idle')
+    c.H(0, 'idle')
+    c.close(0.1, 0.11, 'insLeft'); c.H(0.38, 'insLeft')
+    c.open(0.4, 0.11, 'insUp'); c.H(0.66, 'insUp')
+    c.H(0.74, 'fanPalm'); c.fan(0.74, 1.5, 3); c.H(1.12, 'fanPalm2'); c.H(1.5, 'fanPalm')
+    c.H(1.62, 'insLeft')
+    c.H(1.72, 'fanPalm2'); c.fan(1.72, 2.28, 2); c.H(2.28, 'fanPalm')
+    c.close(2.34, 0.1, 'insDown'); c.H(2.6, 'insDown')
+    c.open(2.64, 0.1, 'insLeft'); c.H(2.86, 'insLeft')
+    c.H(2.9, 'fanPalm'); c.fan(2.9, 3.26, 1); c.H(3.26, 'fanPalm2')
+    c.close(3.32, 0.1, 'insB'); c.H(3.58, 'insB')
+    c.open(3.6, 0.1, 'insC'); c.H(3.84, 'insC')
+    c.close(3.88, 0.1, 'insUp'); c.H(4.12, 'insUp')
+    c.open(4.14, 0.1, 'insUp'); c.H(4.38, 'insUp')
+    c.H(4.44, 'fanPalm'); c.fan(4.44, 4.84, 1); c.H(4.84, 'fanPalm2')
+    c.H(5.0, 'show'); c.H(5.35, 'idle')
 
     def fc(act, path, idx=0):
         return act.fcurves.find(path, index=idx) or act.fcurves.new(path, index=idx, action_group='Hand')
@@ -273,7 +286,7 @@ if not from_blend:
     bpy.data.texts.new('finger_steps').write(json.dumps(GSTEPS))
     hand.animation_data_create()
     hand.animation_data.action = bpy.data.actions['inspect']
-    sc.frame_start, sc.frame_end = 0, int(3.9 * FPS)
+    sc.frame_start, sc.frame_end = 0, int(5.35 * FPS)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 # ---------- bake every action at 60 Hz ----------
