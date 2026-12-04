@@ -68,8 +68,9 @@ if not from_blend:
     hand.rotation_mode = 'QUATERNION'
     hand['s'] = 0.0
     hand['b'] = 0.0
-    for prop in ('s', 'b'):
-        hand.id_properties_ui(prop).update(min=-1.0, max=4.0)
+    hand['a'] = 0.0
+    for prop in ('s', 'a', 'b'):
+        hand.id_properties_ui(prop).update(min=-30.0, max=30.0)
     # the knife turns with s about pin a (and is drawn half as big again, as in the game)
     knife = empty('Knife', hand)
     knife.rotation_mode = 'XYZ'
@@ -77,7 +78,7 @@ if not from_blend:
     drive(knife, 'rotation_euler', 0, hand, 's')
     pa, pb = MODEL['pins']['a'], MODEL['pins']['b']
     ha = empty('HandleA', knife)  # stays in the fist: turned back by -s
-    drive(ha, 'rotation_euler', 0, hand, 's', '-var')
+    drive(ha, 'rotation_euler', 0, hand, 'a')
     hb = empty('HandleB', knife, [pb[i] - pa[i] for i in range(3)])
     drive(hb, 'rotation_euler', 0, hand, 'b')
 
@@ -100,33 +101,64 @@ if not from_blend:
         mesh(f'b.{mat}', part, hb, pb)
 
     # ---------- the clips ----------
+    # S: the blade's own turn in the hand (absolute; a whole-knife twirl turns it
+    # round and round). a: handle a against the blade (0 open, -pi shut).
+    # b: handle b against the blade (0 open, pi shut). While the fist holds
+    # handle a still, a = A - S with A where handle a lies (a whole turn of a
+    # twirl moves A on by 2 pi).
     class Clip:
-        def __init__(self):
-            self.h, self.s, self.b = [], [], []
+        def __init__(self, shut=False):
+            self.h, self.s, self.a, self.b = [], [], [], []
+            self.A = 0.0  # where the fist holds handle a
+            self.cur = PI if shut else 0.0  # the blade, against A
+            self.S(0, self.A + self.cur); self.a.append((0, -self.cur, False)); self.B(0, PI if shut else 0)
         def H(self, t, pose, p=None):
             self.h.append((t, pose, p))
         def S(self, t, v, hit=False):
             self.s.append((t, v, hit))
         def B(self, t, v, hit=False):
             self.b.append((t, v, hit))
-        # a basic close: blade and handle b swing over together, then handle b goes on round onto handle a
-        def close(self, t0, pose='palm'):
-            self.H(t0 + 0.1, pose)
-            self.S(t0, 0); self.S(t0 + 0.13, PI, True); self.S(t0 + 0.17, PI - 0.16); self.S(t0 + 0.21, PI)
-            self.B(t0, 0); self.B(t0 + 0.13, 0); self.B(t0 + 0.26, PI, True); self.B(t0 + 0.3, PI - 0.13); self.B(t0 + 0.34, PI)
-            self.H(t0 + 0.3, 'shut')
-        # a basic open: handle b swings out, the wrist rolls, the blade swings open and handle b comes home
-        def open(self, t0):
-            self.B(t0, PI); self.B(t0 + 0.12, 0, True); self.B(t0 + 0.16, 0.16); self.B(t0 + 0.2, 0)
-            self.S(t0, PI); self.S(t0 + 0.1, PI); self.S(t0 + 0.24, 0, True); self.S(t0 + 0.28, 0.15); self.S(t0 + 0.32, 0)
-            self.H(t0 + 0.1, 'palmL')
-            self.H(t0 + 0.3, 'show')
-        # after a stab: shut, open, on show, the rest
+        def held(self, t, rel, hit=False):
+            """The blade at `rel` against the handle in the fist (0 open, pi shut)."""
+            self.S(t, self.A + rel, hit)
+            self.a.append((t, -rel, hit))
+            self.cur = rel
+        # the blade swings to `to` against handle a and knocks back `knock` off the stop
+        def swing(self, t0, to, d, knock=0.14):
+            frm = self.cur
+            self.held(t0, frm)
+            self.held(t0 + d, to, True)
+            back = -knock if to > frm else knock
+            self.held(t0 + d + 0.035, to + back)
+            self.held(t0 + d + 0.07, to)
+        def swingB(self, t0, frm, to, d, knock=0.14):
+            self.B(t0, frm)
+            self.B(t0 + d, to, True)
+            self.B(t0 + d + 0.035, to + (-knock if to > frm else knock))
+            self.B(t0 + d + 0.07, to)
+        # a rollover shut: blade and handle b go over together, handle b on round onto handle a
+        def close(self, t0, d=0.085, pose='palm'):
+            self.swing(t0, PI, d)
+            self.B(t0, 0); self.B(t0 + d * 0.9, 0)
+            self.swingB(t0 + d * 0.9, 0, PI, d)
+            self.H(t0 + d, pose)
+        # a rollover open: handle b out, the wrist rolls, the blade over with it and home
+        def open(self, t0, d=0.085, pose='palmL', knock=0.14):
+            self.swingB(t0, PI, 0, d, knock)
+            self.swing(t0 + d * 0.6, 0, d, knock)
+            self.H(t0 + d, pose)
+        # the whole knife spun round the finger: every part keeps its place on the others
+        def twirl(self, t0, t1, turns):
+            self.S(t0, self.A + self.cur)
+            self.a.append((t0, -self.cur, False))
+            self.A -= 2 * PI * turns
+            self.S(t1, self.A + self.cur, True)
+            self.a.append((t1, -self.cur, False))
         def flourish(self, t0):
-            self.close(t0 + 0.08)
-            self.open(t0 + 0.5)
-            self.H(t0 + 1.05, 'show')
-            self.H(t0 + 1.3, 'idle')
+            self.close(t0)
+            self.open(t0 + 0.24)
+            self.H(t0 + 0.55, 'show')
+            self.H(t0 + 0.85, 'idle')
 
     def cam_pt(u, v, d):  # as butterfly-pose.js scr()
         d *= 1.45
@@ -134,38 +166,46 @@ if not from_blend:
         return [(u * 2 - 1) * d * tan * 16 / 9, (1 - v * 2) * d * tan, -d]
 
     C = {}
-    c = C['draw'] = Clip()
-    c.S(0, PI); c.B(0, PI)
-    c.H(0, 'shut', cam_pt(0.86, 1.25, 0.27)); c.H(0.16, 'shut')
-    c.open(0.18)
-    c.H(0.75, 'show'); c.H(1.0, 'idle')
+    # draw: up from below shut, spun once round the finger by the handle in the
+    # fist, let go open: it flies round, knocks off the stop and bounces, then
+    # snaps home in the fist
+    c = C['draw'] = Clip(shut=True)
+    c.H(0, 'shut', cam_pt(0.86, 1.25, 0.27)); c.H(0.12, 'show')
+    c.twirl(0.06, 0.32, 1)
+    c.swingB(0.3, PI, 0, 0.07, 0.6)  # handle b flung out: a big knock
+    c.swing(0.34, 0, 0.08, 0.55)  # the blade round: a big bounce off the stop
+    c.H(0.34, 'palmL')
+    c.held(0.56, 0); c.held(0.6, 0.0)  # snapped home
+    c.H(0.55, 'show'); c.H(0.85, 'idle')
 
     c = C['stab1'] = Clip()
-    c.S(0, 0); c.B(0, 0)
-    c.H(0, 'idle'); c.H(0.09, 'stab1'); c.H(0.2, 'hold1'); c.H(0.32, 'hold1')
-    c.flourish(0.32)
-
-    c = C['stab2'] = Clip()
-    c.S(0, 0); c.B(0, 0)
-    c.H(0, 'hold1'); c.H(0.05, 'wind2'); c.H(0.11, 'stab2'); c.H(0.3, 'stab2')
+    c.H(0, 'idle'); c.H(0.09, 'stab1'); c.H(0.2, 'hold1'); c.H(0.3, 'hold1')
     c.flourish(0.3)
 
+    c = C['stab2'] = Clip()
+    c.H(0, 'hold1'); c.H(0.05, 'wind2'); c.H(0.11, 'stab2'); c.H(0.28, 'stab2')
+    c.flourish(0.28)
+
     c = C['stab3'] = Clip()
-    c.S(0, 0); c.B(0, 0)
     c.H(0, 'stab2'); c.H(0.06, 'hold1'); c.H(0.12, 'stab3'); c.H(0.26, 'hold1')
     c.flourish(0.26)
 
     c = C['heavy'] = Clip()
-    c.S(0, 0); c.B(0, 0)
-    c.H(0, 'idle'); c.H(0.2, 'hwind'); c.H(0.33, 'heavy'); c.H(1.0, 'heavy'); c.H(1.12, 'hold1')
-    c.flourish(1.12)
+    c.H(0, 'idle'); c.H(0.2, 'hwind'); c.H(0.33, 'heavy'); c.H(0.85, 'heavy'); c.H(0.97, 'hold1')
+    c.flourish(0.97)
 
+    # inspect: never still. Rollovers shut and open, the wrist rocking each way,
+    # a double twirl open on show, faster rollovers, a last flick home and a look
     c = C['inspect'] = Clip()
-    c.H(0, 'idle'); c.H(0.15, 'palm')
-    c.close(0.18); c.open(0.56); c.close(0.94)
-    c.H(1.45, 'look'); c.H(1.85, 'look'); c.H(2.15, 'look2'); c.H(2.5, 'look2')
-    c.open(2.6)
-    c.H(3.3, 'show'); c.H(3.7, 'idle')
+    c.H(0, 'idle'); c.H(0.08, 'palm')
+    c.close(0.08); c.open(0.31)
+    c.close(0.54); c.open(0.77)
+    c.H(0.98, 'show')
+    c.twirl(1.0, 1.42, 2)
+    c.H(1.42, 'show')
+    c.close(1.46, 0.07); c.open(1.65, 0.07)
+    c.close(1.84, 0.07); c.open(2.03, 0.07, knock=0.4)
+    c.H(2.3, 'show'); c.H(2.6, 'show'); c.H(2.9, 'idle')
 
     def fc(act, path, idx=0):
         return act.fcurves.find(path, index=idx) or act.fcurves.new(path, index=idx, action_group='Hand')
@@ -197,6 +237,8 @@ if not from_blend:
             put(fc(act, '["s"]'), t, v, hit)
         for t, v, hit in sorted(c.b, key=lambda k: k[0]):
             put(fc(act, '["b"]'), t, v, hit)
+        for t, v, hit in sorted(c.a, key=lambda k: k[0]):
+            put(fc(act, '["a"]'), t, v, hit)
         for cu in act.fcurves:
             cu.update()
             # update() may reset handles: put the hits back (arrive at speed)
@@ -207,7 +249,7 @@ if not from_blend:
 
     hand.animation_data_create()
     hand.animation_data.action = bpy.data.actions['inspect']
-    sc.frame_start, sc.frame_end = 0, int(3.7 * FPS)
+    sc.frame_start, sc.frame_end = 0, int(2.9 * FPS)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 # ---------- bake every action at 60 Hz ----------
@@ -220,8 +262,8 @@ for act in bpy.data.actions:
         return (lambda f: cu.evaluate(f)) if cu else (lambda f: default)
     loc = [ev('location', i) for i in range(3)]
     rot = [ev('rotation_quaternion', i, 1.0 if i == 0 else 0.0) for i in range(4)]
-    fs, fb = ev('["s"]'), ev('["b"]')
-    P, Q, S, Bv = [], [], [], []
+    fs, fb, fa = ev('["s"]'), ev('["b"]'), ev('["a"]')
+    P, Q, S, Bv, Av = [], [], [], [], []
     prev = None
     for j in range(n):
         f = min(j, end)
@@ -235,6 +277,9 @@ for act in bpy.data.actions:
         Q += [round(v, 5) for v in q]
         S.append(round(fs(f), 4))
         Bv.append(round(fb(f), 4))
-    out['clips'][act.name] = {'T': round(end / FPS, 4), 'p': P, 'q': Q, 's': S, 'b': Bv}
+        Av.append(round(fa(f), 4))
+    out['clips'][act.name] = {'T': round(end / FPS, 4), 'p': P, 'q': Q, 's': S, 'a': Av, 'b': Bv}
+    bad = [j for j in range(n) if not (-PI - 0.02 <= Av[j] <= 0.02 and -0.02 <= Bv[j] <= PI + 0.02)]
+    if bad: print('OUT OF RANGE', act.name, [(j, Av[j], Bv[j]) for j in bad[:5]])
 json.dump(out, open(OUT_JSON, 'w'), separators=(',', ':'))
 print('baked', {k: (v['T'], len(v['s'])) for k, v in out['clips'].items()})

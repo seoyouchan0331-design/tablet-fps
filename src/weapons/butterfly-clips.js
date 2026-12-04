@@ -12,13 +12,13 @@ function baked(name) {
   const A = ANIM.clips[name];
   const n = A.s.length;
   const clip = [
-    { t: 0, p: A.p.slice(0, 3), r: [0, 0, 0], s: A.s[0], a: -A.s[0], b: A.b[0], l: 1, o: 0 },
-    { t: A.T, p: A.p.slice(-3), r: [0, 0, 0], s: A.s[n - 1], a: -A.s[n - 1], b: A.b[n - 1], l: 1, o: 0 },
+    { t: 0, p: A.p.slice(0, 3), r: [0, 0, 0], s: A.s[0], a: A.a[0], b: A.b[0], l: 1, o: 0 },
+    { t: A.T, p: A.p.slice(-3), r: [0, 0, 0], s: A.s[n - 1], a: A.a[n - 1], b: A.b[n - 1], l: 1, o: 0 },
   ];
   clip.baked = {
     n, T: A.T,
     p: Float32Array.from(A.p), q: Float32Array.from(A.q), h: null,
-    s: Float32Array.from(A.s), a: Float32Array.from(A.s, (v) => -v), b: Float32Array.from(A.b),
+    s: Float32Array.from(A.s), a: Float32Array.from(A.a), b: Float32Array.from(A.b),
     o: new Uint8Array(n),
   };
   return clip;
