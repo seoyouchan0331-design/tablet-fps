@@ -161,15 +161,21 @@ const knife = await p.evaluate(async () => {
   await wait(700);
   const out = { id, active: M.active, hud: document.querySelector('.ow-ammo-name')?.textContent, gunHidden: !e.peek('weapons').viewmodel.anchor.visible, w: P._weaponId() };
   const r = P.ctx.peek('opponent').get(id); const at = r.avatar.position;
-  // stand 1.2 m from it, facing its chest
-  const ang = Math.atan2(at.x, at.z);
-  mv.teleport(at.x - Math.sin(ang) * 1.2, at.y + 0.05, at.z - Math.cos(ang) * 1.2);
-  await wait(300);
-  const eye = pl.eyePosition;
-  mv.yaw = Math.atan2(-(at.x - eye.x), -(at.z - eye.z)); mv.pitch = Math.atan2(at.y + 1.0 - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z));
+  // stand 1.2 m from it, facing its chest (from another side if cover or the
+  // teleport spoils the line)
+  const ph = e.peek('physics'); const cam = e.camera;
+  const look = () => { cam.updateMatrixWorld(); const o = cam.position.clone().setFromMatrixPosition(cam.matrixWorld); const f = cam.position.clone().set(0, 0, -1).transformDirection(cam.matrixWorld); return ph.raycast(o, f, 3, ph.MASK.BULLET); };
+  for (let i = 0; i < 4; i++) {
+    const ang = Math.atan2(at.x, at.z) + i * 1.6;
+    mv.teleport(at.x - Math.sin(ang) * 1.2, at.y + 0.05, at.z - Math.cos(ang) * 1.2);
+    await wait(300);
+    const eye = pl.eyePosition;
+    mv.yaw = Math.atan2(-(at.x - eye.x), -(at.z - eye.z)); mv.pitch = Math.atan2(at.y + 1.0 - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z));
+    await wait(200);
+    if (look().actor?.remoteId === id) break;
+  }
   const hp0 = P.hp[id] ?? 100;
-  await wait(200);
-  { const ph = e.peek('physics'); const cam = e.camera; cam.updateMatrixWorld(); const o = cam.position.clone().setFromMatrixPosition(cam.matrixWorld); const f = cam.position.clone().set(0, 0, -1).transformDirection(cam.matrixWorld); const h = ph.raycast(o, f, 3, ph.MASK.BULLET); out.ray = [h.hit, +h.distance.toFixed(2), !!h.actor, h.actor?.remoteId]; out.at = [at.x, at.y, at.z].map((v) => +v.toFixed(2)); out.me = [mv.position.x, mv.position.y, mv.position.z].map((v) => +v.toFixed(2)); }
+  { const h = look(); out.ray = [h.hit, +h.distance.toFixed(2), !!h.actor, h.actor?.remoteId]; out.at = [at.x, at.y, at.z].map((v) => +v.toFixed(2)); out.me = [mv.position.x, mv.position.y, mv.position.z].map((v) => +v.toFixed(2)); }
   await tap('KeyF'); // fire (touch FIRE drives Mouse0 itself)
   await wait(700);
   out.hp0 = hp0; out.hp1 = P.hp[id] ?? 100; out.hits = M.hits; out.swings = M.swings;

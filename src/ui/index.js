@@ -473,7 +473,8 @@ export class UiSystem {
       if (ctx.input.pointerLocked) this._hadPointerLock = true;
       else if (this._hadPointerLock && !this.menu.open && !this.touch?.editing) {
         this._hadPointerLock = false;
-        this.menu.show();
+        // freed because a panel needs clicks: that is not a pause
+        if (!ctx.input.uiNeedsCursor()) this.menu.show();
       }
     }
     this.menu.update(rawDt);

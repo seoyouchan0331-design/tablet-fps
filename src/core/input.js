@@ -63,6 +63,7 @@ export class Input {
     this._pendingWheel = 0;
 
     this.pointerLocked = false;
+    this._uiCheck = 0;
     this.enabled = true;
     /** Set true by capture mode so scripted shots aren't fought by real input. */
     this.frozen = false;
@@ -119,7 +120,26 @@ export class Input {
     this.canvas.removeEventListener('contextmenu', this._bound.contextmenu);
   }
 
+  /**
+   * True while something on screen wants clicks (a menu, a picker, a lobby):
+   * any visible, clickable button or field. In play on a PC there is none
+   * (the touch buttons are off), so the cursor stays free exactly when there
+   * is something to click.
+   */
+  uiNeedsCursor() {
+    for (const e of document.querySelectorAll('button, input, select, textarea')) {
+      if (e.disabled) continue;
+      if (!e.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (getComputedStyle(e).pointerEvents === 'none') continue; // a panel fading out
+      return true;
+    }
+    return false;
+  }
+
   requestPointerLock() {
+    if (this.touch || this.uiNeedsCursor()) return;
     // Chrome returns a promise that rejects if the document is not eligible
     // (headless capture, an iframe, a lock request too soon after an exit).
     // An unhandled rejection there shows up as a page error in the harness, so
@@ -147,7 +167,8 @@ export class Input {
 
   _onMouseDown(e) {
     if (!this.enabled || this.touch) return;
-    if (!this.pointerLocked && e.button === 0) this.requestPointerLock();
+    // lock only on a click into the game itself, never on a button or panel
+    if (!this.pointerLocked && e.button === 0 && e.target === this.canvas) this.requestPointerLock();
     this._pendingDown.add(`Mouse${e.button}`);
   }
 
@@ -251,6 +272,11 @@ export class Input {
 
     this._pollGamepad();
     if (this.touch) this._applyTouch();
+    // a panel with buttons came up while the mouse was captured: free it
+    if (this.pointerLocked && ++this._uiCheck >= 10) {
+      this._uiCheck = 0;
+      if (this.uiNeedsCursor()) document.exitPointerLock?.();
+    }
   }
 
   _applyTouch() {
