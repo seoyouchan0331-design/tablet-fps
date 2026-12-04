@@ -20,7 +20,7 @@
  * bark, setMasterVolume...) as harmless no-ops so callers never break.
  */
 import { SHOT_PROFILES, profileFor, synthShot, synthStep } from './synth.js';
-import { synthMech, MECH_LEVEL, synthKnife } from './mech.js';
+import { synthMech, MECH_LEVEL, synthKnife, synthClack } from './mech.js';
 import { KILL_PACKS, killRate, killLevel, synthKill, synthHitTick, synthHeadDing } from './killsounds.js';
 
 /** Recorded files per weapon id (public/sfx). */
@@ -116,6 +116,7 @@ export class DuelAudioSystem {
       ctx.events.on('weapon:fire', (e) => this._onFire(e)),
       ctx.events.on('explosion', (e) => this._onBlast(e)),
       ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
+      ctx.events.on('melee:flip', (e) => this.running && this._flip(e)),
       ctx.events.on('weapon:reload', (e) => this._onReload(e)),
       // the bolt worked after a sniper shot (the recording's clacks are on the clip's beats)
       ctx.events.on('weapon:cycle', (e) => {
@@ -199,6 +200,7 @@ export class DuelAudioSystem {
     this._mech = {};
     for (const k of Object.keys(MECH_LEVEL)) this._mech[k] = buf(synthMech(k, sr));
     this._knife = { light: buf(synthKnife('light', sr)), heavy: buf(synthKnife('heavy', sr)), hit: buf(synthKnife('hit', sr)) };
+    this._clack = [1, 2, 3, 4].map((k) => buf(synthClack(sr, k)));
     this._steps = {};
     for (const k of ['walk', 'run', 'crouch', 'land']) {
       this._steps[k] = [];
@@ -287,6 +289,23 @@ export class DuelAudioSystem {
     this._n++;
     const level = kind === 'hit' ? 0.15 : file ? (kind === 'heavy' ? 0.8 : 0.75) : kind === 'heavy' ? 0.7 : 0.6;
     this._voice(buf, at ?? null, level, 0.93 + ((this._n * 0.37) % 1) * 0.14);
+  }
+
+  /**
+   * A balisong at work (knife.js _flipSounds): `clack` a part knocking on its
+   * stop (louder the faster it came), `whir` the whole knife spinning on the
+   * fingers (a quick, light swish).
+   */
+  _flip(e) {
+    this._n++;
+    const v = Math.max(0, Math.min(1, e?.v ?? 0.5));
+    if (e?.kind === 'clack') {
+      const buf = this._clack?.[this._n % 4];
+      if (buf) this._voice(buf, null, 0.12 + 0.3 * v, 0.92 + ((this._n * 0.37) % 1) * 0.18);
+    } else if (e?.kind === 'whir') {
+      const buf = this._files.fx.knife_light ?? this._knife?.light;
+      if (buf) this._voice(buf, null, 0.18 + 0.2 * v, 1.25 + ((this._n * 0.37) % 1) * 0.2);
+    }
   }
 
   /** Reload handling sounds, head-locked: only our own weapon emits clip phases. */

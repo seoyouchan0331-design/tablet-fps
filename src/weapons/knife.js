@@ -527,6 +527,7 @@ export class MeleeSystem {
     this._from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, a: 0, b: 0, l: 1 };
     this._blendT = BLEND;
     this._wasShown = false;
+    this._flipEv = { kind: 'clack', v: 0 };
     this._fireEv = { weapon: { id: 'knife', label: 'KNIFE' }, melee: true, fx: false, kind: 'light', remote: false };
     this._hitPoint = new THREE.Vector3();
     this._sway = { x: 0, y: 0, yaw: 0, pitch: 0, has: false };
@@ -791,6 +792,43 @@ export class MeleeSystem {
       this.anchor.add(g);
       return { g, f, mats, hd: g.userData.handles };
     });
+  }
+
+  /**
+   * The balisong's sounds, read off its parts as they move: the blade (against
+   * handle a) or handle b knocking on a stop (open or shut) clacks, louder the
+   * faster it came; the whole knife spun fast on the fingers whirs.
+   */
+  _flipSounds(P, dt) {
+    const st = (this._snd ??= { a: P.a, b: P.b, s: P.s, va: 0, vb: 0, armA: false, armB: false, whir: 0 });
+    const hitStop = (v, prev, vPrev, lo, hi, armed) => {
+      const d = Math.min(Math.abs(v - lo), Math.abs(v - hi));
+      if (d > 0.3) return 1; // away from the stops: arm
+      if (armed && d < 0.07 && vPrev > 6) return 2; // came in fast: clack
+      return armed ? 3 : 0;
+    };
+    const va = Math.abs(P.a - st.a) / dt;
+    const vb = Math.abs(P.b - st.b) / dt;
+    const ra = hitStop(P.a, st.a, Math.max(va, st.va), -Math.PI, 0, st.armA);
+    const rb = hitStop(P.b, st.b, Math.max(vb, st.vb), 0, Math.PI, st.armB);
+    const ev = this._flipEv;
+    if (ra === 2 || rb === 2) {
+      ev.kind = 'clack';
+      ev.v = Math.min(1, Math.max(ra === 2 ? Math.max(va, st.va) : 0, rb === 2 ? Math.max(vb, st.vb) : 0) / 40);
+      this.ctx.events.emit('melee:flip', ev);
+    }
+    st.armA = ra === 1 || ra === 3;
+    st.armB = rb === 1 || rb === 3;
+    // the whole knife spun on the fingers (its blade and handle a turning together)
+    const vs = Math.abs(P.s - st.s) / dt;
+    st.whir -= dt;
+    if (vs > 14 && Math.abs(P.s + P.a - (st.s + st.a)) / dt > 14 && st.whir <= 0) {
+      ev.kind = 'whir';
+      ev.v = Math.min(1, vs / 60);
+      this.ctx.events.emit('melee:flip', ev);
+      st.whir = (2 * Math.PI) / vs; // one a turn
+    }
+    st.a = P.a; st.b = P.b; st.s = P.s; st.va = va; st.vb = vb;
   }
 
   /** A key of the left hand's track as a place and a turn. */
@@ -1108,6 +1146,7 @@ export class MeleeSystem {
     if (hd) {
       hd.a.rotation.x = P.a;
       hd.b.rotation.x = P.b;
+      if (dt > 0 && this.anchor.visible && !this.hold) this._flipSounds(P, dt);
     }
     if (this._ghosts) this._blur(P, this.hold ? 0 : dt);
     if (this.armR) {
