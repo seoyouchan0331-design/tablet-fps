@@ -263,22 +263,29 @@ if not from_blend:
     c.G(0.29, 'bfFlick'); c.G(0.5, 'bfSafe'); c.G(0.57, 'fist')  # flung open, fingers off it; caught as it settles
     c.H(0.55, 'show'); c.H(0.85, 'idle')
 
-    # one: a jab. The hand draws back a touch, drives straight in and arrives
-    # at speed (the curve runs into the key), sinks a little past, comes back to guard
+    # the left click combo, after a reference clip: each swing ends in its own
+    # return, X fans out right, a rollover shut and open, stood up, back down
+    # (a next click within chainAt cuts the return short)
+    def ret(c, t0):
+        c.H(t0 + 0.12, 'hfanR'); c.fanX(t0 + 0.08, t0 + 0.5, 2, False); c.H(t0 + 0.3, 'hfanR')
+        c.H(t0 + 0.55, 'insUp'); c.close(t0 + 0.6, 0.09, 'insUp', 0.1)
+        c.open(t0 + 0.82, 0.09, 'show', 0.1)
+        c.H(t0 + 1.1, 'show'); c.H(t0 + 1.4, 'idle')
+    # one: pulled back low right, a fast thrust at the crosshair, held a moment
     c = C['stab1'] = Clip()
-    c.H(0, 'idle'); c.H(0.05, 'jabBack'); c.H(0.11, 'jab', hit=True); c.H(0.15, 'jabDeep'); c.H(0.3, 'guard'); c.H(0.36, 'guard')
-    c.flourish(0.36)
-    # two: a slash right to left across the body, the edge leading, the wrist
-    # cocked back first and rolling over through the cut
+    c.smooth = True
+    c.H(0, 'idle'); c.H(0.1, 'v1back'); c.H(0.15, 'v1stab', hit=True); c.H(0.26, 'v1hold'); c.H(0.4, 'guard')
+    ret(c, 0.4)
+    # two: swung down low left, cut up through the middle, stood up there
     c = C['stab2'] = Clip()
-    c.H(0, 'guard'); c.H(0.06, 's2wind'); c.H(0.12, 's2cut', hit=True); c.H(0.18, 's2end'); c.H(0.32, 's2rest'); c.H(0.38, 's2rest')
-    c.flourish(0.38)
-    # three: the backhand: up from low left across to high right, the edge leading
+    c.smooth = True
+    c.H(0, 'guard'); c.H(0.12, 'v2wind'); c.H(0.17, 'v2cut', hit=True); c.H(0.3, 'v2end')
+    ret(c, 0.32)
+    # three: carried out left, a flat sweep round through dead ahead and on out right
     c = C['stab3'] = Clip()
-    c.H(0, 's2rest'); c.H(0.06, 's3wind'); c.H(0.12, 's3cut', hit=True); c.H(0.19, 's3end'); c.H(0.33, 'guard'); c.H(0.38, 'guard')
-    c.flourish(0.38)
-    # heavy: drawn up high right over the shoulder, a big diagonal cut down
-    # through the middle to low left, held a beat, back to guard
+    c.smooth = True
+    c.H(0, 'v2end'); c.H(0.08, 'v3wind'); c.H(0.13, 'v3mid', hit=True); c.H(0.19, 'v3end'); c.H(0.32, 'guard')
+    ret(c, 0.34)
     c = C['heavy'] = Clip()
     # heavy, after a reference clip (times are its own): a twist of the wrist,
     # drawn back low right, driven dead ahead with the left hand on the fist,
@@ -394,7 +401,7 @@ POSE_IX = {'fist': 0, 'bfFlick': 1, 'bfSafe': 2, 'bfTwirl': 3}  # the skin's `po
 # and starts again, which reads as a stutter between flips. A short Gaussian
 # over the baked hand path rounds those corners; near the catch the window
 # shrinks so it still lands "딱".
-SMOOTH_HAND = {'inspect': (3.0, [5.32], 0.07), 'heavy': (2.5, [0.29, 2.48], 0.06)}  # sigma (frames), sharp times (s), radius (s)
+SMOOTH_HAND = {'inspect': (3.0, [5.32], 0.07), 'heavy': (2.5, [0.29, 2.48], 0.06), 'stab1': (2.0, [0.15], 0.05), 'stab2': (2.0, [0.17], 0.05), 'stab3': (2.0, [0.13], 0.05)}  # sigma (frames), sharp times (s), radius (s)
 
 def smooth_hand(P, Q, n, sig, sharp, rad):
     def sg(j):

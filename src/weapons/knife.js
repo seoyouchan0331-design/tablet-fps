@@ -200,7 +200,7 @@ const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const TWIRL_AXIS = new THREE.Vector3(-0.5, 0.22, -0.84).normalize(); // a balisong twirl's pin: forward, left, a little up (the wrist stays straight)
-const TWIRL_CLIPS = new Set(['inspect', 'heavy']);
+const TWIRL_CLIPS = new Set(['inspect', 'heavy', 'stab1', 'stab2', 'stab3']);
 // the left hand: out of sight below, and on the right fist (from the right hand's
 // place, in camera space: a little left of and under it, fingers wrapped over)
 const L_OFF = { p: [-0.16, -0.5, -0.16], f: [0.2, 0.5, -0.85], b: [-1, 0, 0] };

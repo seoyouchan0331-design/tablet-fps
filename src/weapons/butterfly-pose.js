@@ -36,6 +36,16 @@ export const POSE = {
   hwindUp: [scr(0.88, 0.14, 0.24), aim([0.35, 0.85, 0.35], [-0.65, -0.3, -0.7])], // high right over the shoulder, edge facing down-left
   hcut: [scr(0.52, 0.56, 0.37), aim([-0.6, 0.45, -0.66], [-0.6, -0.8, 0])], // down through the middle at full reach
   hend: [scr(0.24, 0.9, 0.31), aim([-0.72, 0.15, -0.68], [-0.3, -0.9, 0.3])], // followed through low left
+  // the left click combo, after a reference clip: a thrust, an upward diagonal, a flat sweep
+  v1back: [scr(0.86, 0.9, 0.25), aim([-0.4, 0.2, -0.9], [0.05, -1, 0.2])], // pulled back low right
+  v1stab: [scr(0.7, 0.64, 0.4), aim([-0.8, 0.12, -0.58], [0.05, -1, 0.1])], // driven in at the crosshair, arm long
+  v1hold: [scr(0.73, 0.66, 0.38), aim([-0.78, 0.12, -0.6], [0.05, -1, 0.1])], // held out a moment
+  v2wind: [scr(0.3, 0.88, 0.27), aim([0.1, 0.85, -0.5], [1, 0, 0.2])], // swung down low left, the knife up, edge to the right
+  v2cut: [scr(0.55, 0.5, 0.36), aim([0.2, 0.9, -0.4], [0.95, -0.1, 0.3])], // up through the middle, edge leading
+  v2end: [scr(0.63, 0.46, 0.31), aim([0.08, 1, -0.1], [-1, 0.05, 0])], // stood up in the middle, flat to us
+  v3wind: [scr(0.4, 0.55, 0.36), aim([-1, 0.1, -0.2], [0.1, 0, -1])], // carried out left, pointing left, edge ahead
+  v3mid: [scr(0.52, 0.52, 0.42), aim([0, 0.1, -1], [1, 0, 0])], // swept round through dead ahead, edge leading right
+  v3end: [scr(0.88, 0.56, 0.32), aim([1, 0.1, -0.3], [0.3, -0.1, 0.95])], // carried on out right
   // heavy (two hands): a twist, drawn back low, driven dead ahead with the other hand on the fist
   hpre: [scr(0.66, 0.8, 0.27), aim([-0.7, 0.25, -0.67], [0.1, 0.95, 0.2])], // the wrist twisted, palm up
   hback: [scr(0.72, 0.92, 0.22), aim([-0.15, 0.3, -0.94], [0.05, -1, 0.3])], // pulled back low right, point ahead
