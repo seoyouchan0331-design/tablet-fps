@@ -176,7 +176,7 @@ export class FriendsSystem {
   _onMsg(m, reply) {
     if (!m || typeof m !== 'object') return;
     const code = cleanFriendCode(m.code);
-    if (m.t === 'ping') return reply({ t: 'pong', code: this.code, name: myName(), party: this._partyCode() });
+    if (m.t === 'ping') return reply({ t: 'pong', code: this.code, name: myName(), party: this._roomCode() });
     if (!code) return;
     const name = clean(m.name);
     if (m.t === 'add') {
@@ -192,8 +192,8 @@ export class FriendsSystem {
       reply({ t: 'got' });
       if (!this.list.some((f) => f.code === code)) return; // only friends can invite
       const room = String(m.room ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-      if (room.length !== 5) return;
-      this._card(`${name} invites you to a party`, [
+      if (room.length !== 5 && room.length !== 4) return;
+      this._card(`${name} invites you to ${room.length === 4 ? 'a 1v1' : 'a party'}`, [
         ['JOIN', true, () => this._joinParty(room)],
         ['LATER', false, () => {}],
       ]);
@@ -213,6 +213,12 @@ export class FriendsSystem {
   async _joinParty(room) {
     const p = this.ctx.peek('party');
     if (!p) return;
+    if (room.length === 4) {
+      // a 1v1 room
+      if (p.phase !== 'off') p.leave();
+      this.toggle(false);
+      return this.ctx.peek('match')?.joinRoom(room);
+    }
     if (p.code === room && p.phase !== 'off') return;
     if (p.phase !== 'off') p.leave();
     this.ctx.peek('match')?.lobby?.hide?.();
@@ -244,21 +250,39 @@ export class FriendsSystem {
     this._ask(code, { t: 'rm', code: this.code });
   }
 
+  /** The room I'm in that a friend can join: a party code (5) or my open 1v1 room (4). */
+  _roomCode() {
+    const M = this.ctx.peek('match');
+    if (M?.role === 'host' && M.phase === 'connecting' && M.code) return M.code;
+    return this._partyCode();
+  }
+
   async invite(code) {
     const p = this.ctx.peek('party');
+    const M = this.ctx.peek('match');
     if (!p) return;
-    let room = this._partyCode();
+    let room = this._roomCode();
     if (!room) {
+      // none yet: open the room the main menu's mode asks for (a party by default)
+      const mode = M?.lobby?.main ? M.lobby._mode : 'party';
       if (p.phase !== 'off') p.leave(); // an offline room: open a real one
-      this._msg('Opening a party room…');
-      this.ctx.peek('match')?.lobby?.hide?.();
-      p.create();
-      for (let i = 0; i < 80 && !(room = this._partyCode()); i++) await new Promise((r) => setTimeout(r, 250));
-      if (!room) return this._msg('Could not open a party room.');
+      this._msg(mode === 'duel' ? 'Opening a 1v1 room…' : 'Opening a party room…');
+      this.toggle(false);
+      if (mode === 'duel' && M) {
+        M.createRoom();
+        await new Promise((r) => setTimeout(r, 1500)); // the room's id registers first
+        room = this._roomCode();
+      } else {
+        if (mode === 'bomb' && M?._startBomb) M._startBomb();
+        else p.create();
+        for (let i = 0; i < 80 && !(room = this._partyCode()); i++) await new Promise((r) => setTimeout(r, 250));
+      }
+      if (!room) return this._msg('Could not open a room.');
     }
     const f = this.list.find((x) => x.code === code);
     const r = await this._ask(code, { t: 'inv', code: this.code, name: myName(), room });
-    this._msg(r ? `Invite sent to ${f?.name ?? 'your friend'} (party ${room}).` : `${f?.name ?? 'They'} did not answer: not online.`);
+    if (r) this.invited = [{ code, name: f?.name ?? 'Friend', room }, ...(this.invited ?? []).filter((x) => x.code !== code)].slice(0, 7);
+    this._msg(r ? `Invite sent to ${f?.name ?? 'your friend'} (room ${room}).` : `${f?.name ?? 'They'} did not answer: not online.`);
   }
 
   async refresh() {
@@ -349,7 +373,7 @@ export class FriendsSystem {
       const nm = mk('div', 'nm', row);
       mk('b', null, nm, f.name);
       mk('span', null, nm, s == null ? showCode(f.code) : s.online ? (s.party ? `Online · in party ${s.party}` : 'Online') : 'Offline');
-      if (s?.party && s.party !== this._partyCode()) {
+      if (s?.party && s.party !== this._roomCode()) {
         const j = mk('button', null, row, 'JOIN');
         j.addEventListener('click', () => this._joinParty(s.party));
       }

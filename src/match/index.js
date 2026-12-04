@@ -97,6 +97,7 @@ export class MatchSystem {
       stats: () => this.ctx.peek('stats')?.summary(),
       settings: () => this._openSettings(),
       friends: () => this.ctx.peek('friends')?.toggle(true),
+      invited: () => this.ctx.peek('friends')?.invited ?? [],
       robot: () => {
         if (typeof document === 'undefined') return null;
         this._robot ??= new RobotCard();

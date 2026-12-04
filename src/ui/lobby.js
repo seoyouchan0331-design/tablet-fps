@@ -72,6 +72,13 @@ const CSS = `
 .mm-stage { display: flex; align-items: center; justify-content: center; gap: clamp(14px, 4vw, 60px); flex: 1; min-height: 0; width: 100%; }
 .ow-lobby .mm-slot { width: clamp(110px, 16vw, 220px); height: clamp(150px, 34vh, 330px); min-width: 0; padding: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 6px; border-radius: 16px; border: 2px solid rgba(255,255,255,.22); background: rgba(40,52,64,.45); }
+.mm-slots { display: grid; gap: 10px; width: clamp(110px, 16vw, 220px); }
+.mm-slots.n7 { grid-template-columns: 1fr 1fr; width: clamp(150px, 20vw, 280px); }
+.mm-slots.n7[data-side=left] { grid-template-columns: 1fr; width: clamp(80px, 10vw, 140px); }
+.ow-lobby .mm-slots.n7 .mm-slot { width: 100%; height: clamp(60px, 14vh, 130px); }
+.ow-lobby .mm-slots.n7 .mm-slot .plus { font-size: 34px; }
+.ow-lobby .mm-slot.filled { border-color: #3df2ff; background: rgba(61,242,255,.18); }
+.mm-slot.filled .lbl { color: #fff; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mm-slot .plus { font: 300 64px/1 "Inter",Arial,sans-serif; color: rgba(255,255,255,.7); }
 .mm-slot .lbl { font-size: 12px; letter-spacing: .16em; color: rgba(255,255,255,.6); }
 .mm-card { position: relative; width: clamp(170px, 22vw, 300px); height: clamp(210px, 46vh, 440px); border-radius: 18px; overflow: hidden;
@@ -101,6 +108,12 @@ const CSS = `
   .ow-lobby .mm-modes button { min-height: 32px; padding: 0 14px; font-size: 13px; }
   .mm-slot .plus { font-size: 36px; }
   .ow-lobby .mm-slot { height: 34vh; width: 22vh; }
+  .mm-slots { width: 22vh; gap: 4px; }
+  .mm-slots.n7 { width: 26vh; }
+  .mm-slots.n7[data-side=left] { width: 13vh; }
+  .ow-lobby .mm-slots.n7 .mm-slot { height: 9vh; border-width: 1px; border-radius: 8px; }
+  .ow-lobby .mm-slots.n7 .mm-slot .plus { font-size: 18px; }
+  .mm-slots.n7 .mm-slot .lbl { display: none; }
   .mm-card { height: 42vh; width: 32vh; border-width: 2px; flex: none; }
   .mm-stage { flex: none; }
   .mm-plate { padding: 3px 4px 5px; }
@@ -230,20 +243,32 @@ export class Lobby {
       b.classList.toggle('on', this._mode === id);
     }
     const stage = el('div', 'mm-stage', R);
-    const slot = (side) => {
-      const s = this._btn(stage, '', `invite-${side}`, () => this.on.friends?.());
-      s.className = 'mm-slot';
-      el('span', 'plus', s, '+');
-      el('span', 'lbl', s, 'INVITE');
+    // one slot per friend the mode takes: 1 in a 1v1, 7 in a party (up to 8);
+    // a friend I invited shows in theirs
+    const n = { duel: 1, party: 7, bomb: 7, bots: 0 }[this._mode];
+    const invited = this.on.invited?.() ?? [];
+    let k = 0;
+    const slots = (count, side) => {
+      const col = el('div', `mm-slots n${n}`, stage);
+      col.dataset.side = side;
+      for (let i = 0; i < count; i++, k++) {
+        const f = invited[k];
+        const s = this._btn(col, '', `invite-${k}`, () => this.on.friends?.());
+        s.className = 'mm-slot' + (f ? ' filled' : '');
+        el('span', 'plus', s, f ? '✓' : '+');
+        el('span', 'lbl', s, f ? f.name : 'INVITE');
+      }
     };
-    slot('left');
+    if (n > 1) slots(3, 'left');
+    else el('div', 'mm-slots', stage); // keeps the card in the middle
     const card = el('div', 'mm-card', stage);
     if (this.on.robot) card.appendChild(this.on.robot());
     const plate = el('div', 'mm-plate', card);
     el('b', null, plate, (this.on.name?.() || 'PLAYER').toUpperCase());
     el('span', null, plate, `LV ${st?.level ?? 1}`);
-    slot('right');
-    el('div', 'mm-note', R, MODES[this._mode].note);
+    if (n) slots(n > 1 ? 4 : 1, 'right');
+    else el('div', 'mm-slots', stage);
+    el('div', 'mm-note', R, MODES[this._mode].note + (n > 1 ? ' Invite up to 7 friends.' : n === 1 ? ' Invite 1 friend.' : ''));
     const bar = el('div', 'mm-bar', R);
     this._btn(bar, '◎  PRACTICE', 'practice', () => this.on.practice());
     const start = this._btn(bar, 'START', 'start', () => MODES[this._mode].go(), true);
