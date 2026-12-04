@@ -117,8 +117,8 @@ if not from_blend:
             self.S(0, self.A + self.cur); self.a.append((0, -self.cur, False)); self.B(0, PI if shut else 0)
         def G(self, t, pose):
             self.g.append((t, pose))
-        def H(self, t, pose, p=None):
-            self.h.append((t, pose, p))
+        def H(self, t, pose, p=None, hit=False):
+            self.h.append((t, pose, p, hit))
         def S(self, t, v, hit=False):
             self.s.append((t, v, hit))
         def B(self, t, v, hit=False):
@@ -162,11 +162,12 @@ if not from_blend:
             self.G(t0, 'bfTwirl'); self.G(t1, 'fist')
             self.S(t1, self.A + self.cur, True)
             self.a.append((t1, -self.cur, False))
+        # after a swing (20% slower than a bare rollover): shut, open, on show, the rest
         def flourish(self, t0):
-            self.close(t0)
-            self.open(t0 + 0.24)
-            self.H(t0 + 0.55, 'show')
-            self.H(t0 + 0.85, 'idle')
+            self.close(t0, 0.102)
+            self.open(t0 + 0.29, 0.102)
+            self.H(t0 + 0.66, 'show')
+            self.H(t0 + 1.0, 'idle')
 
     def cam_pt(u, v, d):  # as butterfly-pose.js scr()
         d *= 1.45
@@ -187,34 +188,45 @@ if not from_blend:
     c.G(0.29, 'bfFlick'); c.G(0.5, 'bfSafe'); c.G(0.57, 'fist')  # flung open, fingers off it; caught as it settles
     c.H(0.55, 'show'); c.H(0.85, 'idle')
 
+    # one: a jab. The hand draws back a touch, drives straight in and arrives
+    # at speed (the curve runs into the key), sinks a little past, comes back to guard
     c = C['stab1'] = Clip()
-    c.H(0, 'idle'); c.H(0.09, 'stab1'); c.H(0.2, 'hold1'); c.H(0.3, 'hold1')
-    c.flourish(0.3)
-
+    c.H(0, 'idle'); c.H(0.05, 'jabBack'); c.H(0.11, 'jab', hit=True); c.H(0.15, 'jabDeep'); c.H(0.3, 'guard'); c.H(0.36, 'guard')
+    c.flourish(0.36)
+    # two: a slash right to left across the body, the edge leading, the wrist
+    # cocked back first and rolling over through the cut
     c = C['stab2'] = Clip()
-    c.H(0, 'hold1'); c.H(0.05, 'wind2'); c.H(0.11, 'stab2'); c.H(0.28, 'stab2')
-    c.flourish(0.28)
-
+    c.H(0, 'guard'); c.H(0.06, 's2wind'); c.H(0.12, 's2cut', hit=True); c.H(0.18, 's2end'); c.H(0.32, 's2rest'); c.H(0.38, 's2rest')
+    c.flourish(0.38)
+    # three: the backhand: up from low left across to high right, the edge leading
     c = C['stab3'] = Clip()
-    c.H(0, 'stab2'); c.H(0.06, 'hold1'); c.H(0.12, 'stab3'); c.H(0.26, 'hold1')
-    c.flourish(0.26)
-
+    c.H(0, 's2rest'); c.H(0.06, 's3wind'); c.H(0.12, 's3cut', hit=True); c.H(0.19, 's3end'); c.H(0.33, 'guard'); c.H(0.38, 'guard')
+    c.flourish(0.38)
+    # heavy: drawn up high right over the shoulder, a big diagonal cut down
+    # through the middle to low left, held a beat, back to guard
     c = C['heavy'] = Clip()
-    c.H(0, 'idle'); c.H(0.2, 'hwind'); c.H(0.33, 'heavy'); c.H(0.85, 'heavy'); c.H(0.97, 'hold1')
-    c.flourish(0.97)
+    c.H(0, 'idle'); c.H(0.12, 'hraise'); c.H(0.24, 'hwindUp'); c.H(0.33, 'hcut', hit=True); c.H(0.41, 'hend'); c.H(0.55, 'hend'); c.H(0.72, 'guard'); c.H(0.76, 'guard')
+    c.flourish(0.76)
 
-    # inspect: never still. Rollovers shut and open, the wrist rocking each way,
-    # a double twirl open on show, faster rollovers, a last flick home and a look
+    # inspect: slower rollovers, each in another plane as the wrist turns
+    # (seen flat, side on, end on), a double twirl tilted to us on an arc,
+    # more rollovers, a flick open, both sides of the blade, the rest
     c = C['inspect'] = Clip()
-    c.H(0, 'idle'); c.H(0.08, 'palm')
-    c.close(0.08); c.open(0.31)
-    c.close(0.54); c.open(0.77)
-    c.H(0.98, 'show')
-    c.twirl(1.0, 1.42, 2)
-    c.H(1.42, 'show')
-    c.close(1.46, 0.07); c.open(1.65, 0.07)
-    c.close(1.84, 0.07); c.open(2.03, 0.07, knock=0.4)
-    c.H(2.3, 'show'); c.H(2.6, 'show'); c.H(2.9, 'idle')
+    c.H(0, 'idle'); c.H(0.25, 'insA')
+    c.close(0.3, 0.13, 'insA2')
+    c.H(0.64, 'insA2')
+    c.open(0.68, 0.13, 'insB')
+    c.H(1.0, 'insT')
+    c.twirl(1.04, 1.64, 2)
+    c.H(1.34, 'insT2'); c.H(1.64, 'insT')
+    c.close(1.7, 0.12, 'insC')
+    c.H(2.02, 'insC')
+    c.open(2.06, 0.12, 'insA')
+    c.H(2.36, 'insA')
+    c.close(2.4, 0.11, 'insB')
+    c.H(2.68, 'insB')
+    c.open(2.72, 0.11, 'show', knock=0.35)
+    c.H(3.05, 'show'); c.H(3.35, 'showB'); c.H(3.6, 'show'); c.H(3.9, 'idle')
 
     def fc(act, path, idx=0):
         return act.fcurves.find(path, index=idx) or act.fcurves.new(path, index=idx, action_group='Hand')
@@ -231,7 +243,7 @@ if not from_blend:
         act = bpy.data.actions.new(name)
         act.use_fake_user = True
         prev = None
-        for t, pose, p in sorted(c.h, key=lambda k: k[0]):
+        for t, pose, p, hit in sorted(c.h, key=lambda k: k[0]):
             P = POSES[pose]
             loc = p or P['p']
             x, y, z, w = P['q']
@@ -239,9 +251,9 @@ if not from_blend:
                 x, y, z, w = -x, -y, -z, -w
             prev = (w, x, y, z)
             for i in range(3):
-                put(fc(act, 'location', i), t, loc[i])
+                put(fc(act, 'location', i), t, loc[i], hit)
             for i, v in enumerate((w, x, y, z)):
-                put(fc(act, 'rotation_quaternion', i), t, v)
+                put(fc(act, 'rotation_quaternion', i), t, v, hit)
         for t, v, hit in sorted(c.s, key=lambda k: k[0]):
             put(fc(act, '["s"]'), t, v, hit)
         for t, v, hit in sorted(c.b, key=lambda k: k[0]):
@@ -261,7 +273,7 @@ if not from_blend:
     bpy.data.texts.new('finger_steps').write(json.dumps(GSTEPS))
     hand.animation_data_create()
     hand.animation_data.action = bpy.data.actions['inspect']
-    sc.frame_start, sc.frame_end = 0, int(2.9 * FPS)
+    sc.frame_start, sc.frame_end = 0, int(3.9 * FPS)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 # ---------- bake every action at 60 Hz ----------

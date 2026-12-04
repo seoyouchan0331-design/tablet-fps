@@ -20,6 +20,30 @@ export const POSE = {
   palmL: [scr(0.62, 0.5, 0.31), aim([0.35, 0.88, -0.3], [-0.9, 0.38, 0.1])], // the wrist rolled the other way, knife stood up
   look: [scr(0.68, 0.55, 0.27), aim([-0.2, 0.95, 0.2], [-0.95, -0.2, -0.1])], // shut, held up and turned to look at
   look2: [scr(0.66, 0.55, 0.27), aim([0.25, 0.95, 0.1], [0.3, -0.1, 0.95])], // the same, turned over
+  // the swings (left click combo, heavy). aim(tip, edge): the edge leads a cut
+  guard: [scr(0.7, 0.74, 0.3), aim([-0.6, 0.4, -0.7], [0.05, -1, 0.3])], // between swings: low right, point in and up
+  jabBack: [scr(0.7, 0.78, 0.27), aim([-0.6, 0.4, -0.7], [0.05, -1, 0.35])], // drawn back a touch
+  jab: [scr(0.6, 0.62, 0.37), aim([-0.45, 0.42, -0.79], [0.05, -1, 0.3])], // driven straight in at the crosshair
+  jabDeep: [scr(0.59, 0.61, 0.39), aim([-0.42, 0.4, -0.81], [0.05, -1, 0.3])], // sunk a little past
+  s2wind: [scr(0.9, 0.5, 0.28), aim([0.3, 0.65, -0.7], [-1, 0, -0.35])], // cocked out to the right, edge facing left
+  s2cut: [scr(0.55, 0.57, 0.37), aim([-0.1, 0.65, -0.75], [-1, -0.05, 0])], // through the middle, edge leading left
+  s2end: [scr(0.25, 0.68, 0.31), aim([-0.6, 0.45, -0.66], [-0.55, -0.25, 0.8])], // carried through, low left, the wrist rolled over
+  s2rest: [scr(0.42, 0.76, 0.3), aim([-0.6, 0.4, -0.7], [0.05, -1, 0.3])], // recovered, a little left of centre
+  s3wind: [scr(0.26, 0.84, 0.28), aim([-0.45, 0.55, -0.7], [1, 0.2, 0])], // low left, edge turned to the right
+  s3cut: [scr(0.55, 0.55, 0.37), aim([0.1, 0.65, -0.75], [1, 0.1, 0.05])], // up through the middle, edge leading right
+  s3end: [scr(0.84, 0.34, 0.3), aim([0.5, 0.6, -0.62], [0.7, 0.3, 0.6])], // high right, carried through
+  hraise: [scr(0.8, 0.5, 0.26), aim([-0.1, 0.9, -0.4], [-0.3, 0.2, -0.93])], // knife brought up
+  hwindUp: [scr(0.88, 0.14, 0.24), aim([0.35, 0.85, 0.35], [-0.65, -0.3, -0.7])], // high right over the shoulder, edge facing down-left
+  hcut: [scr(0.52, 0.56, 0.37), aim([-0.6, 0.45, -0.66], [-0.6, -0.8, 0])], // down through the middle at full reach
+  hend: [scr(0.24, 0.9, 0.31), aim([-0.72, 0.15, -0.68], [-0.3, -0.9, 0.3])], // followed through low left
+  // inspect: a turn of the wrist sets each flip in its own plane
+  insA: [scr(0.66, 0.55, 0.3), aim([-0.15, 0.95, -0.25], [-0.75, -0.1, -0.65])], // stood up, flat three-quarters to us
+  insA2: [scr(0.63, 0.5, 0.3), aim([0.15, 0.95, -0.25], [-0.35, -0.05, -0.93])], // rolled: nearly side on
+  insB: [scr(0.6, 0.52, 0.32), aim([-0.3, 0.6, -0.75], [-0.9, -0.2, 0.4])], // turned in: the flip goes toward and away from us
+  insT: [scr(0.62, 0.48, 0.29), aim([0, 1, 0.05], [-0.8, 0, -0.6])], // twirl, tilted
+  insT2: [scr(0.56, 0.4, 0.3), aim([-0.3, 0.9, 0.2], [-0.7, -0.1, 0.7])], // twirl, carried up and left, tilted the other way
+  insC: [scr(0.67, 0.6, 0.31), aim([-0.5, 0.5, -0.7], [-0.6, -0.1, 0.8])], // pointing away: the flip comes up over toward us
+  showB: [scr(0.74, 0.62, 0.285), aim([-0.05, 1, -0.1], [0.4, 0, 0.92])], // the blade turned to show its other side
 };
 // s: the blade against handle a (0 open, PI shut); b: handle b against the blade (the same).
 // Handle a stays in the fist (a = -s), so only the blade and handle b swing.

@@ -29,14 +29,14 @@ export const BUTTERFLY_CLIPS = Object.fromEntries(['draw', 'stab1', 'stab2', 'st
 export const BUTTERFLY_SET = {
   clips: BUTTERFLY_CLIPS,
   combo: ['stab1', 'stab2', 'stab3'],
-  strike: { stab1: 0.08, stab2: 0.1, stab3: 0.11, heavy: 0.32 },
-  chainAt: 0.22, // the next click may cut the hold short
-  comboGap: 0.75, // later than this, the next click starts over at one
-  free: { heavy: 1.2 }, // the flourish after a heavy does not hold the knife up
+  strike: { stab1: 0.1, stab2: 0.11, stab3: 0.11, heavy: 0.32 },
+  chainAt: 0.24, // the next click may cut the recovery short
+  comboGap: 0.8, // later than this, the next click starts over at one
+  free: { heavy: 0.6 }, // the flourish after a heavy does not hold the knife up
   trail: {
-    stab1: [[0.02, 0.1]],
-    stab2: [[0.04, 0.12]],
-    stab3: [[0.05, 0.13]],
-    heavy: [[0.2, 0.34]],
+    stab1: [[0.05, 0.15]],
+    stab2: [[0.05, 0.19]],
+    stab3: [[0.05, 0.2]],
+    heavy: [[0.24, 0.42]],
   },
 };
