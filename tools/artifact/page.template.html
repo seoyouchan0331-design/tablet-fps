@@ -6,6 +6,8 @@
 :root:not([data-theme="light"]){color-scheme:dark}
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{width:100%;height:100%;overflow:hidden;background:#000}
+html,body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
 body{font-family:"Inter","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 /* Pinned to the visible viewport like the HUD (not 100vh: on phones that ran under the address bar). */
 #game{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:none}
