@@ -36,6 +36,16 @@ const CSS = `
   font: 800 16px "Inter","Helvetica Neue",Arial,sans-serif; white-space: nowrap; }
 .ow-killcam .bar { position: absolute; left: 20%; right: 20%; bottom: 18px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); }
 .ow-killcam .bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #ff4a4a; }
+.ow-spec { position: fixed; inset: 0; pointer-events: none; z-index: 30; display: none; }
+.ow-spec.on { display: block; }
+.ow-spec .top { position: absolute; top: 124px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
+.ow-spec .tag { padding: 6px 16px; border-radius: 8px; background: rgba(14,18,24,.85); border: 1px solid rgba(61,242,255,.5);
+  color: #fff; text-align: center; font: 800 15px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .12em; white-space: nowrap; }
+.ow-spec .tag small { display: block; font-size: 10px; letter-spacing: .2em; color: #3df2ff; }
+.ow-spec button { pointer-events: auto; width: 48px; height: 48px; border-radius: 10px; border: 1px solid rgba(61,242,255,.5);
+  background: rgba(14,18,24,.8); color: #dff; font: 800 18px "Inter","Helvetica Neue",Arial,sans-serif; }
+.ow-spec .note { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
+  background: rgba(14,18,24,.7); color: #b9c4cf; font: 700 11px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .14em; white-space: nowrap; }
 .ow-killcam-on .ow-touch, .ow-killcam-on .ow-vitals, .ow-killcam-on .ow-ammo, .ow-killcam-on .ow-cross,
 .ow-killcam-on .ow-hit, .ow-killcam-on .ow-dmg, .ow-killcam-on .ow-blood, .ow-killcam-on .ow-desat,
 .ow-killcam-on .ow-lowbeat, .ow-killcam-on .ow-hitflash, .ow-killcam-on .ow-scope { visibility: hidden !important; }
@@ -66,7 +76,105 @@ export class KillcamSystem {
       bar.appendChild(this.fill);
       this.el.append(this.tag, bar);
       (document.getElementById('ui') ?? document.body).appendChild(this.el);
+      // spectating (BOMB, once I'm out): whose eyes, and buttons to change
+      this.spec = document.createElement('div');
+      this.spec.className = 'ow-spec';
+      this.spec.dataset.act = 'spectate';
+      const top = document.createElement('div');
+      top.className = 'top';
+      const btn = (txt, d) => {
+        const b = document.createElement('button');
+        b.textContent = txt;
+        b.dataset.hud = '1';
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.onSwitch?.(d);
+        });
+        return b;
+      };
+      this.specTag = document.createElement('div');
+      this.specTag.className = 'tag';
+      top.append(btn('◀', -1), this.specTag, btn('▶', 1));
+      this.specNote = document.createElement('div');
+      this.specNote.className = 'note';
+      this.spec.append(top, this.specNote);
+      (document.getElementById('ui') ?? document.body).appendChild(this.spec);
+      this._onSpecKey = (e) => {
+        if (this.followId == null || this.active || e.repeat) return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyQ') this.onSwitch?.(-1);
+        else if (e.code === 'ArrowRight' || e.code === 'KeyE' || e.code === 'Space') this.onSwitch?.(1);
+      };
+      addEventListener('keydown', this._onSpecKey);
     }
+    this.followId = null;
+  }
+
+  /**
+   * Spectate a living player, live, from their eyes (their gun in hand, their
+   * robot hidden). onSwitch(d) is called when the viewer asks for the next
+   * (+1) or previous (-1) one.
+   */
+  follow(id, name = '', note = '') {
+    if (this.followId === id) return;
+    this._unhide();
+    this.followId = id;
+    this.followed = this.ctx.peek('opponent')?.remote?.(id) ?? null;
+    this._gunId = null;
+    if (this.spec) {
+      this.specTag.innerHTML = '';
+      const sm = document.createElement('small');
+      sm.textContent = 'SPECTATING';
+      this.specTag.append(sm, document.createTextNode(name));
+      this.specNote.textContent = note;
+      this.spec.classList.add('on');
+      document.body.classList.add('ow-killcam-on');
+    }
+  }
+
+  unfollow() {
+    if (this.followId == null) return;
+    this._unhide();
+    this.followId = null;
+    this.followed = null;
+    this.spec?.classList.remove('on');
+    if (!this.active) {
+      this._killerGun(false);
+      if (typeof document !== 'undefined') document.body.classList.remove('ow-killcam-on');
+      const pl = this.ctx.peek('player');
+      pl?.rig?.applyTo?.(this.ctx.camera);
+    }
+  }
+
+  _unhide() {
+    const av = this.followed?.avatar;
+    if (av) av.root.visible = av.alive;
+  }
+
+  /** The followed player's eye, live (as the killer's in the replay). */
+  _stepFollow(ctx) {
+    const r = this.followed;
+    if (!r) return;
+    const s = r._s;
+    r.avatar.root.visible = false;
+    this._place(ctx.camera, s);
+    const vm = ctx.peek('weapons')?.viewmodel;
+    if (vm && s.w) this._showGun(s.w);
+    if (vm && s.rl && !this._gunReload) vm.play?.('reloadTac');
+    this._gunReload = !!s.rl;
+  }
+
+  _place(cam, s) {
+    const yaw = s.yaw ?? 0, pitch = s.pitch ?? 0, ln = s.ln ?? 0;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    cam.position.set(
+      s.x + rx * ln * LEAN.offset,
+      s.y + (s.crouch ? EYE.crouch : EYE.stand),
+      s.z + rz * ln * LEAN.offset
+    );
+    this._euler.set(pitch, yaw, -ln * LEAN.roll);
+    cam.quaternion.setFromEuler(this._euler);
+    cam.updateMatrixWorld();
   }
 
   /** Someone else fired (duel: 'opp'; party: their id). */
@@ -74,6 +182,11 @@ export class KillcamSystem {
     const t = this.ctx.time.raw;
     this._shots.push({ t, id, weapon: typeof weapon === 'string' ? weapon : 'rifle', kind });
     while (this._shots.length && t - this._shots[0].t > KEEP) this._shots.shift();
+    // spectating them: their first-person gun kicks (or their knife swings) now
+    if (id === this.followId && !this.active) {
+      if (weapon === 'knife') this.ctx.peek('melee')?.swing(kind);
+      else this.ctx.peek('weapons')?.viewmodel?.addRecoil(0.012, 0, true);
+    }
   }
 
   /** I died to `killerId`: play their view of it. False when there is nothing to show. */
@@ -120,6 +233,11 @@ export class KillcamSystem {
     this.killer = null;
     this._killerGun(false);
     this.el?.classList.remove('on');
+    if (this.followId != null) {
+      // back to whoever I was spectating
+      this._gunId = null;
+      return;
+    }
     if (typeof document !== 'undefined') document.body.classList.remove('ow-killcam-on');
     // back to my own eyes
     const pl = this.ctx.peek('player');
@@ -192,6 +310,7 @@ export class KillcamSystem {
   update(dt, ctx) {
     if (!this.active) {
       this._record();
+      if (this.followId != null) this._stepFollow(ctx);
       return;
     }
     // wall-clock time: the respawn timer runs on it too, and the replay must finish first
@@ -274,7 +393,10 @@ export class KillcamSystem {
   }
 
   dispose() {
+    this.unfollow();
     this.stop();
+    if (this._onSpecKey) removeEventListener('keydown', this._onSpecKey);
+    this.spec?.remove();
     this.el?.remove();
   }
 }

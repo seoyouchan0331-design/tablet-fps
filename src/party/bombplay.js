@@ -93,6 +93,7 @@ export class BombPlay {
         party._deadUntil = null;
         party._killcam = null;
         this.ctx.peek('killcam')?.stop();
+        party._endOut(); // a new round: the report and spectating end, a fresh report starts
         party.ui.hideBoard();
         party.live = false;
         player?.setControlEnabled?.(false);

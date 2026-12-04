@@ -357,6 +357,33 @@ if (!bomb.clockIsFuse) fail('bomb: the clock did not switch to the fuse');
 if (!bomb.won || !bomb.noRespawn) fail('bomb: killing the last defender after a plant did not win the round (or it respawned)');
 if (!bomb.round2 || !bomb.botBack) fail('bomb: no next round with everybody back');
 if (!bomb.defuseShown || !bomb.defused) fail('bomb: the defender could not defuse');
+// BOMB, out: the combat report and a living teammate's eyes
+await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
+await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'town', bots: 3 }));
+await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
+const out = await p.evaluate(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(100); } return false; };
+  const e = window.__ENGINE__.ctx; const P = e.peek('party'); const K = e.peek('killcam');
+  const team = P.players.get(P.me).team;
+  const ps = [...P.players.values()];
+  const foe = ps.find((x) => x.team !== team).id, mate = ps.find((x) => x.team === team && x.id !== P.me)?.id;
+  P._hostDamage(foe, P.me, 30, 'head', [0, 0, 0], 'rifle');
+  P._hostDamage(P.me, foe, 25, 'body', [0, 0, 0], 'rifle');
+  P._hostDamage(foe, P.me, 999, 'body', [0, 0, 0], 'rifle');
+  const shown = await until(() => document.querySelector('[data-act=combat-report]')?.classList.contains('on'), 6000);
+  const r = P._cr.get(foe);
+  const res = { shown, mate, follow: K.followId, spec: document.querySelector('[data-act=spectate]')?.classList.contains('on'),
+    killer: document.querySelector('[data-act=combat-report]')?.textContent.includes('KILLED YOU'), out: r?.out.dmg, inn: r?.in.dmg };
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN' }));
+  res.toggled = !document.querySelector('[data-act=combat-report]').classList.contains('on');
+  return res;
+});
+console.log('bomb out:', JSON.stringify(out));
+if (!out.shown || !out.killer) fail('bomb: no combat report after dying');
+if (!(out.out > 0 && out.inn >= 100)) fail('bomb: the combat report numbers are wrong');
+if (out.mate != null && (out.follow !== out.mate || !out.spec)) fail('bomb: not spectating my living teammate');
+if (!out.toggled) fail('bomb: N did not hide the report');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'ffa', map: 'town', bots: 3 }));
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });

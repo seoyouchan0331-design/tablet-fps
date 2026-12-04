@@ -39,6 +39,7 @@ import { insideXZ } from '../arena/shapes.js';
 import { MAPS } from '../arena/layout.js';
 import { PartyUI, playerName, names, levels, cleanName } from '../ui/party.js';
 import { cleanChat } from '../ui/chat.js';
+import { CombatReport } from '../ui/combatreport.js';
 
 const NAME_KEY = 'tfps.name';
 const loadName = () => { try { return cleanName(localStorage.getItem(NAME_KEY)); } catch { return ''; } };
@@ -88,6 +89,8 @@ export class PartySystem {
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._from = new THREE.Vector3();
+    this._cr = new Map(); // BOMB combat report: enemy id -> what we traded this round
+    this._report = new CombatReport(document.getElementById('ui') ?? document.body, { nameOf: (id) => playerName(id) });
     this.ui = new PartyUI(document.getElementById('ui') ?? document.body, {
       ready: (primary) => this._send({ type: 'p.ready', primary }, true),
       settings: (s) => this._changeSettings(s),
@@ -1057,6 +1060,7 @@ export class PartySystem {
 
   _teardownMatch() {
     this.live = false;
+    this._endOut();
     this._pw = null;
     this.ctx.peek('orbital')?.setState({}, this.me);
     this._bots = null;
@@ -1111,6 +1115,10 @@ export class PartySystem {
         if (bot) bot.weapon = this._botWeapon(gun);
       }
       if (ev.victim === this.me) {
+        this._crKiller = ev.killer === ev.victim ? null : ev.killer;
+        this._crWeapon = ev.weapon ?? '';
+        const r = this._cr.get(ev.killer);
+        if (r) r.killedMe = true;
         player?.setControlEnabled?.(false);
         this._deadUntil = performance.now() / 1000 + (bomb ? 1e6 : 3); // bomb: out until the next round
         if (ev.killer === ev.victim) ui?.banner?.show(ev.weapon === 'fall' ? 'You fell' : 'You died', '');
@@ -1224,6 +1232,7 @@ export class PartySystem {
   _applyHp(m) {
     const ev = this.ctx.events;
     this.hp[m.victim] = m.hp;
+    this._crNote(m);
     if (m.victim === this.me) {
       const player = this.ctx.peek('player');
       this._from.fromArray(Array.isArray(m.from) ? m.from : [0, 0, 0]);
@@ -1494,6 +1503,67 @@ export class PartySystem {
     }
   }
 
+  /** The combat report's numbers: damage between me and each enemy this round. */
+  _crNote(m) {
+    const other = m.victim === this.me ? m.attacker : m.attacker === this.me ? m.victim : null;
+    if (other == null || other === this.me || !Number.isInteger(other)) return;
+    let r = this._cr.get(other);
+    if (!r) this._cr.set(other, (r = { out: { dmg: 0, head: 0, body: 0 }, in: { dmg: 0, head: 0, body: 0 }, killed: false, killedMe: false, weapon: '' }));
+    const side = m.victim === this.me ? r.in : r.out;
+    side.dmg += Number(m.amount) || 0;
+    side[m.headshot ? 'head' : 'body']++;
+    if (m.victim === this.me) r.weapon = m.weapon ?? r.weapon;
+    if (m.killed) r[m.victim === this.me ? 'killedMe' : 'killed'] = true;
+  }
+
+  /** Out of BOMB's dead time (a new round, or leaving): close the report, stop spectating. */
+  _endOut() {
+    this._cr = new Map();
+    this._crKiller = null;
+    this._crWeapon = '';
+    this._crShown = false;
+    this._report?.hide();
+    this.ctx.peek('killcam')?.unfollow?.();
+  }
+
+  /** BOMB, I'm out (after the killcam): the report once, and a living teammate's eyes. */
+  _stepOut() {
+    if (!this._bombPlay || this._deadUntil == null || this.alive[this.me] !== false) return;
+    const kc = this.ctx.peek('killcam');
+    if (kc?.active) return;
+    if (!this._crShown) {
+      this._crShown = true;
+      this._report.show(this._cr, { killer: this._crKiller, weapon: this._crWeapon });
+      this.ui.hideBoard();
+      if (kc) kc.onSwitch = (d) => this._spectate(d);
+    }
+    // whoever I watch died or left: the next one
+    if (kc && (kc.followId == null || this.alive[kc.followId] === false || !this.players.has(kc.followId))) this._spectate(1);
+  }
+
+  /** Living teammates I can watch, in id order. */
+  _watchable() {
+    const mine = this.players.get(this.me)?.team;
+    const opp = this.ctx.peek('opponent');
+    return [...this.players.values()]
+      .filter((p) => p.id !== this.me && this.alive[p.id] !== false && (!isTeamMode(this.settings.mode) || p.team === mine) && opp?.remote?.(p.id))
+      .map((p) => p.id)
+      .sort((a, b) => a - b);
+  }
+
+  _spectate(d) {
+    const kc = this.ctx.peek('killcam');
+    if (!kc) return;
+    const ids = this._watchable();
+    if (!ids.length) {
+      kc.unfollow();
+      return;
+    }
+    const i = ids.indexOf(kc.followId);
+    const next = ids[(i < 0 ? 0 : i + d + ids.length) % ids.length];
+    kc.follow(next, playerName(next), ids.length > 1 ? '◀ ▶ / Q E  CHANGE PLAYER  ·  OUT UNTIL THE NEXT ROUND' : 'OUT UNTIL THE NEXT ROUND');
+  }
+
   /** While I'm dead: ease the view onto my killer and follow them. */
   _stepKillcam(dt) {
     const kc = this._killcam;
@@ -1520,6 +1590,7 @@ export class PartySystem {
     }
     if (this.phase !== 'match') return;
     this._stepKillcam(ctx.time.dt || dt);
+    this._stepOut();
     this._bombPlay?.update();
     const nades = ctx.peek('grenades');
     if (nades) nades.enabled = this.live && this.alive[this.me] !== false;
@@ -1549,7 +1620,8 @@ export class PartySystem {
       this.ui.hideBoard(); // the killcam has the screen; the board comes after it
       this._boardAt = null;
     }
-    if (this._deadUntil != null && !replaying && wall - (this._boardAt ?? -1) > 0.1) {
+    // (BOMB: once the report is up, spectating has the screen instead)
+    if (this._deadUntil != null && !replaying && !(this._bombPlay && this._crShown) && wall - (this._boardAt ?? -1) > 0.1) {
       this._boardAt = wall;
       const left = Math.max(0, this._deadUntil - wall);
       const sub = this._bombPlay ? 'Out until the next round' : `Respawn in ${left.toFixed(1)} s`;
@@ -1583,6 +1655,7 @@ export class PartySystem {
 
   dispose() {
     globalThis.removeEventListener?.('pagehide', this._onPageHide);
+    this._report?.dispose();
     this._offHit?.();
     this._offFire?.();
     this._offNade?.();
