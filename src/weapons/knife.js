@@ -621,6 +621,7 @@ export class MeleeSystem {
       if (this.ctx.input?._adsToggled) this.ctx.input.toggleAds(false);
       this._adsPrev = !!this.ctx.input?.ads;
     } else {
+      if (this._clip && this._clipName === 'inspect') this.ctx.events.emit('melee:inspect', { on: false });
       this._clip = null;
       if (wp?.viewmodel && !this.viewing) wp.viewmodel.play?.('draw');
     }
@@ -680,6 +681,9 @@ export class MeleeSystem {
     } else {
       this._blendT = BLEND;
     }
+    // the inspect has its own recording: started with it, cut when it is cut
+    if (this._clip && this._clipName === 'inspect') this.ctx.events.emit('melee:inspect', { on: false });
+    if (name === 'inspect') this.ctx.events.emit('melee:inspect', { on: true, skin: this.knife?.userData.skin });
     this._clip = this.set.clips[name];
     this._clipName = name;
     this._t = 0;
@@ -801,8 +805,8 @@ export class MeleeSystem {
    * faster it came; the whole knife spun fast on the fingers whirs.
    */
   _flipSounds(P, dt) {
-    if (this._clipName === 'draw') {
-      // the draw has its own recording (melee:equip); keep the state current only
+    if (this._clipName === 'draw' || this._clipName === 'inspect') {
+      // the draw and the inspect have their own recordings; keep the state current only
       const st = this._snd;
       if (st) { st.a = P.a; st.b = P.b; st.s = P.s; st.va = st.vb = 0; st.armA = st.armB = false; }
       return;

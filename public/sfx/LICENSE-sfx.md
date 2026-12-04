@@ -77,3 +77,4 @@ Balisong clacks (public/sfx/bf; one snap each, sliced from the Freesound preview
 The fast spin's whir reuses knife_light.mp3, pitched up.
 
 | bf/equip.mp3 | the balisong's draw, from a screen recording supplied by the project owner (0.92-1.62 s, high-passed, faded, +13.6 dB); licence is the owner's to confirm |
+| bf/inspect.mp3 | the balisong's inspect, from a screen recording supplied by the project owner (0.44-4.64 s, delayed 1.985 s so its last ring meets the final flick open, +9 dB); licence is the owner's to confirm |
