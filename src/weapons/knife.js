@@ -78,7 +78,14 @@ const PART_MATS = {
  * sits in the hand) and `poses` (hand poses for o = 0 / 1).
  */
 export const KNIFE_SKINS = {
-  combat: { label: 'COMBAT', model: KNIFE_MODEL, tilt: 0, tip: [0, -0.01, -0.234], mid: [0, 0, -0.14] },
+  combat: {
+    label: 'COMBAT', model: KNIFE_MODEL, tilt: 0, tip: [0, -0.01, -0.234], mid: [0, 0, -0.14],
+    // a forward grip, held as the balisong is: the fingers wrap the handle's
+    // edge side, the grip's middle on the axis the closed fingers wrap round,
+    // and they close onto the handle (`wrap`: the parts they stop on)
+    fist: { finger: [0, -0.94, -0.34], back: [1, 0, 0], hold: [0, 0, 0], palm: [0.02, -0.035, -0.078] },
+    wrap: ['grip'],
+  },
   // tools/blender/karambit.py: hard-edged metal (flat-shaded), a soft leather
   // grip (smooth); the handle runs 15° down toward the ring
   karambit: {
@@ -87,7 +94,11 @@ export const KNIFE_SKINS = {
     // pivot), the handle down through the fist, the claw under the little finger
     set: KARAMBIT_SET,
     pivot: [0, -0.036, 0.044],
-    grip: { finger: [0, -1, 0], back: [1, 0, 0], at: [-0.028, -0.042, -0.095] },
+    // the fist round the leather (model space, before the tilt): the ring at the
+    // index end, the handle down through the fist to the little finger, the
+    // fingers wrapping its edge side square to the handle
+    fist: { finger: [0, -0.82, -0.58], back: [-1, 0, 0], hold: [0, -0.012, 0.01], palm: [0.02, -0.035, -0.078] },
+    wrap: ['dark'],
     poses: ['fist', 'ring'],
     mats: {
       blade: [0x9da3a9, 0.38, 0.9],
@@ -205,6 +216,7 @@ const EASE = {
 const _qa = new THREE.Quaternion();
 const _qb = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+const _e2 = new THREE.Euler();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
@@ -465,7 +477,17 @@ export class MeleeSystem {
     const sk = KNIFE_SKINS[skin];
     // what the fingers close on (and get out of the way of): each moving part's box
     this._cols = null;
-    if (sk.parts) {
+    if (sk.wrap) {
+      // a one-piece knife: the fingers stop on its handle
+      const body = k.children[0];
+      const box = new THREE.Box3();
+      body.children.forEach((m) => {
+        if (!m.isMesh || !sk.wrap.includes(m.name.slice(6))) return;
+        m.geometry.computeBoundingBox();
+        box.union(m.geometry.boundingBox);
+      });
+      this._cols = [{ obj: body, box, inv: new THREE.Matrix4(), scale: 1, on: true, part: 'grip', last: null }];
+    } else if (sk.parts) {
       const body = k.children[0];
       this._cols = sk.parts.map((part) => {
         const obj = part === 'blade' ? body : k.userData.handles[part];
@@ -489,9 +511,13 @@ export class MeleeSystem {
       // middle sits on the axis the closed fingers wrap round (measured off
       // the fist pose in hands.js), not off to one side of the hand
       const F = sk.fist;
-      handBasis(this._gripQ, ...F.finger, ...F.back);
+      const turn = _e2.set(sk.tilt ?? 0, 0, 0); // F is in model space; the hand holds the turned knife
+      _v.fromArray(F.finger).applyEuler(turn);
+      _v3.fromArray(F.back).applyEuler(turn);
+      const [fx, fy, fz, bx, by, bz] = [_v.x, _v.y, _v.z, _v3.x, _v3.y, _v3.z];
+      handBasis(this._gripQ, fx, fy, fz, bx, by, bz);
       const sz = sk.size ?? 1;
-      _v.fromArray(F.hold).multiplyScalar(sz).sub(_v2.fromArray(sk.pivot).multiplyScalar(sz)); // pivot -> where the fist closes
+      _v.fromArray(F.hold).sub(_v2.fromArray(sk.pivot ?? [0, 0, 0])).applyEuler(turn).multiplyScalar(sz); // pivot -> where the fist closes
       _v.applyQuaternion(_qa.copy(this._gripQ).invert());
       this._gripAt.fromArray(F.palm).sub(_v);
     } else if (g) {
@@ -1224,7 +1250,7 @@ export class MeleeSystem {
         }
         // the handle in the fist only pushes while it turns in the hand (a fan
         // spins it round the pin); held still, the fist is wrapped round it
-        const ca = this._cols[1];
+        const ca = this._cols[1] ?? { on: false };
         ca.on = Math.abs(P.s + P.a - (this._heldA ?? P.s + P.a)) > 0.02;
         this._heldA = P.s + P.a;
         this.armR.yieldTo(this._cols);
