@@ -375,6 +375,40 @@ if not from_blend:
 # ---------- bake every action at 60 Hz ----------
 POSE_IX = {'fist': 0, 'bfFlick': 1, 'bfSafe': 2, 'bfTwirl': 3}  # the skin's `poses` in knife.js
 
+# Keyed hand poses meet at sharp corners: the wrist slams to a stop at each key
+# and starts again, which reads as a stutter between flips. A short Gaussian
+# over the baked hand path rounds those corners; near the catch the window
+# shrinks so it still lands "딱".
+SMOOTH_HAND = {'inspect': (3.0, [5.32], 0.07)}  # sigma (frames), sharp times (s), radius (s)
+
+def smooth_hand(P, Q, n, sig, sharp, rad):
+    def sg(j):
+        d = min((abs(j / FPS - t) for t in sharp), default=9)
+        return 0.6 + (sig - 0.6) * min(1.0, d / rad)
+    def run(V, k):
+        out = []
+        for j in range(n):
+            sj = sg(j); r = int(3 * sj) + 1
+            acc = [0.0] * k; wt = 0.0
+            for i in range(max(0, j - r), min(n, j + r + 1)):
+                w = math.exp(-0.5 * ((i - j) / sj) ** 2) * (1.0 if sg(i) > 0.6 + 1e-9 or i == j else 0.3)
+                wt += w
+                for c in range(k): acc[c] += w * V[k * i + c]
+            out += [a / wt for a in acc]
+        return out
+    P2 = run(P, 3); Q2 = run(Q, 4)
+    for j in range(n):
+        q = Q2[4 * j:4 * j + 4]; l = math.sqrt(sum(v * v for v in q)) or 1
+        Q2[4 * j:4 * j + 4] = [v / l for v in q]
+    # ends ease back to the keyed path (the blend in and out of the clip)
+    for j in range(n):
+        u = min(1.0, j / 12, (n - 1 - j) / 12); u = u * u * (3 - 2 * u)
+        for c in range(3): P2[3 * j + c] = P[3 * j + c] + (P2[3 * j + c] - P[3 * j + c]) * u
+        q = [Q[4 * j + c] + (Q2[4 * j + c] - Q[4 * j + c]) * u for c in range(4)]
+        l = math.sqrt(sum(v * v for v in q)) or 1
+        Q2[4 * j:4 * j + 4] = [v / l for v in q]
+    return [round(v, 5) for v in P2], [round(v, 5) for v in Q2]
+
 out = {'fps': FPS, 'clips': {}}
 for act in bpy.data.actions:
     end = max(k.co[0] for cu in act.fcurves for k in cu.keyframe_points)
@@ -400,6 +434,8 @@ for act in bpy.data.actions:
         S.append(round(fs(f), 4))
         Bv.append(round(fb(f), 4))
         Av.append(round(fa(f), 4))
+    if act.name in SMOOTH_HAND:
+        P, Q = smooth_hand(P, Q, n, *SMOOTH_HAND[act.name])
     G = GSTEPS.get(act.name, [(0, 'fist')])
     Gv = [POSE_IX[max((k for k in G if k[0] * FPS <= j + 1e-6), key=lambda k: k[0])[1]] for j in range(n)]
     out['clips'][act.name] = {'T': round(end / FPS, 4), 'p': P, 'q': Q, 's': S, 'a': Av, 'b': Bv, 'g': Gv}
