@@ -178,7 +178,7 @@ if not from_blend:
         # the blade up and carries it round with it; the blade knocks on its stop
         # with handle b home in the fist
         def open(self, t0, d=0.085, pose='palmL', knock=0.14):
-            T1 = 0.6 * d
+            T1 = 1.1 * d  # long enough that the whip tops out near the close's speed
             acc = 2 * PI / (T1 * T1)
             v1 = acc * T1
             T2 = PI / v1
@@ -309,11 +309,10 @@ if not from_blend:
     c.H(3.26, 'pFlat')
     c.open(3.27, 0.08, 'insLeft', K)
     c.H(3.64, 'diag'); c.fanX(3.48, 3.84, 1, False, 0.8)
-    c.close(3.84, 0.08, 'insDown', K); c.H(4.06, 'insDownV')
-    c.open(4.12, 0.08, 'insUp', K)
-    c.close(4.33, 0.07, 'insUp', K); c.H(4.5, 'insUpSide')
-    c.open(4.55, 0.07, 'insUp', K)
-    c.close(4.75, 0.06, 'insUp', K)
+    # three even, rolling flips before the last fan (was five crammed into 0.9 s)
+    c.close(3.9, 0.11, 'insDown', K); c.H(4.12, 'insDownV')
+    c.open(4.3, 0.11, 'insUp', K); c.H(4.52, 'insUpSide')
+    c.close(4.68, 0.11, 'insUp', K)
     c.H(5.02, 'fanPalm'); c.fanX(4.94, 5.18, 1, True, 0.9)
     c.H(5.22, 'alignV'); c.G(5.18, 'bfFlick')  # lined up, fingers off it
     c.H(5.32, 'finale', hit=True); c.G(5.3, 'fist')  # snapped into the fist
