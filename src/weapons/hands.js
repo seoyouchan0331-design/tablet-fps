@@ -46,7 +46,7 @@ import { box, blob, latheZ, rodZ, dome, extrude, roundRect, ring, mergeAll } fro
  * hierarchy so poses, grips and reload animation are untouched.
  * Set it before the viewmodel constructs its Arms.
  */
-export const HAND_DETAIL = { simple: false, faceted: false };
+export const HAND_DETAIL = { simple: false, faceted: false, fine: typeof location !== 'undefined' && /finehand=1/.test(location.search) };
 
 /* ---- faceted low-poly hand (HAND_DETAIL.faceted; preview only for now) ---- */
 
@@ -317,8 +317,9 @@ function buildFingerSimple(materials, spec) {
     // Narrower than the 19.6 mm finger pitch and a little shorter than the bone,
     // so there is daylight between the fingers and a crease at every knuckle:
     // flush boxes merged into one slab the moment a gun was behind them.
-    const r = radii[i] * 1.55;
-    const len = lengths[i] * (i === 2 ? 0.94 : 0.86);
+    const F = HAND_DETAIL.fine;
+    const r = radii[i] * (F ? 1.27 : 1.55);
+    const len = lengths[i] * (i === 2 ? 0.94 : 0.86) * (F ? 0.86 : 1);
     j.add(new THREE.Mesh(simpleBox(r, r * 0.95, len, 0, 0, -lengths[i] * 0.06 - len / 2), materials.glove));
     const next = new THREE.Object3D();
     next.position.z = -lengths[i];
@@ -334,7 +335,10 @@ function buildGloveSimple(materials, scale) {
   // palm block + wrist cuff
   // Slimmer than a real palm: in pistol ADS the support hand sits right under
   // the sight line, and a full-size slab hides the lower half of the view.
-  root.add(new THREE.Mesh(simpleBox(0.07 * scale, 0.024 * scale, 0.085 * scale, 0, -0.004 * scale, -0.05 * scale), materials.glove));
+  if (HAND_DETAIL.fine) {
+    root.add(new THREE.Mesh(simpleBox(0.064 * scale, 0.012 * scale, 0.08 * scale, 0, 0.003 * scale, -0.05 * scale), materials.glove));
+    root.add(new THREE.Mesh(simpleBox(0.058 * scale, 0.011 * scale, 0.07 * scale, 0, -0.01 * scale, -0.046 * scale), materials.pad));
+  } else root.add(new THREE.Mesh(simpleBox(0.07 * scale, 0.024 * scale, 0.085 * scale, 0, -0.004 * scale, -0.05 * scale), materials.glove));
   root.add(new THREE.Mesh(simpleBox(0.074 * scale, 0.03 * scale, 0.022 * scale, 0, -0.004 * scale, 0.002 * scale), materials.pad));
   return root;
 }
@@ -471,7 +475,7 @@ function buildThumb(materials, scale = 1, spec = THUMB) {
     const root = new THREE.Object3D();
     const j1 = new THREE.Object3D();
     root.add(j1);
-    const r = spec.r0 * scale * 1.65;
+    const r = spec.r0 * scale * (HAND_DETAIL.fine ? 1.35 : 1.65);
     const l0 = spec.l0 * scale, l1 = spec.l1 * scale;
     j1.add(new THREE.Mesh(simpleBox(r, r, l0 * 0.9, 0, 0, -l0 * 0.45), materials.glove));
     const j2 = new THREE.Object3D();
