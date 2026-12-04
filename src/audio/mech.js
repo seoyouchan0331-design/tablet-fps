@@ -163,20 +163,3 @@ export function synthKnife(kind, sr) {
   return d;
 }
 
-/**
- * A balisong part knocking on its stop, or two handles slapping together: a
- * hard tick and a short bright metallic ring (a few inharmonic partials).
- * `seed` varies the partials a little so repeats do not sound stamped.
- */
-export function synthClack(sr, seed = 1) {
-  const d = new Float32Array(Math.floor(sr * 0.09));
-  tick(d, sr, 0, 0.9, 2.5, 91 + seed);
-  const parts = [[2350, 0.35, 0.03], [3890, 0.28, 0.022], [5710, 0.2, 0.015], [7930, 0.12, 0.01]];
-  const j = 1 + ((seed * 0.137) % 1 - 0.5) * 0.08;
-  for (const [f, a, tau] of parts) {
-    const w = (2 * Math.PI * f * j) / sr;
-    for (let i = 0; i < d.length; i++) d[i] += a * Math.sin(w * i) * Math.exp(-i / sr / tau);
-  }
-  for (let i = 0; i < d.length; i++) d[i] = Math.tanh(d[i] * 1.2) * 0.9;
-  return d;
-}

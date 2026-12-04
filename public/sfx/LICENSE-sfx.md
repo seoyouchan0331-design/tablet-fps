@@ -64,3 +64,14 @@ CC0 reload sounds (OpenGameArt), peak-normalised mono MP3:
 | reload_shotgun.mp3 | shotguncock.wav, "Gun Reload Sounds" by SpringySpringo — https://opengameart.org/content/gun-reload-sounds |
 
 | bolt_sniper.mp3 | dennish18 "sniper rifle" (129927), bolt cycle 0.46-1.46 s only, supplied by the project owner |
+
+Balisong clacks (public/sfx/bf; one snap each, sliced from the Freesound previews, high-passed, faded, mono MP3), all **CC0** on Freesound:
+
+| file | source |
+|---|---|
+| bf/clack1.mp3 | "lock_blade_knife_close_01.wav" by zavok — https://freesound.org/people/zavok/sounds/189206/ |
+| bf/clack2.mp3 | "knife_opening.wav" by 1urker — https://freesound.org/people/1urker/sounds/447630/ |
+| bf/clack3.mp3 | "flip knife.wav" by ExplosiveVFX — https://freesound.org/people/ExplosiveVFX/sounds/455437/ |
+| bf/clack4.mp3 | "SW604 Knife Flick" by Rolly-SFX — https://freesound.org/people/Rolly-SFX/sounds/528710/ |
+
+The fast spin's whir reuses knife_light.mp3, pitched up.

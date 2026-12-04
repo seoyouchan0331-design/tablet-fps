@@ -20,7 +20,7 @@
  * bark, setMasterVolume...) as harmless no-ops so callers never break.
  */
 import { SHOT_PROFILES, profileFor, synthShot, synthStep } from './synth.js';
-import { synthMech, MECH_LEVEL, synthKnife, synthClack } from './mech.js';
+import { synthMech, MECH_LEVEL, synthKnife } from './mech.js';
 import { KILL_PACKS, killRate, killLevel, synthKill, synthHitTick, synthHeadDing } from './killsounds.js';
 
 /** Recorded files per weapon id (public/sfx). */
@@ -28,7 +28,7 @@ const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'sho
 // footsteps are synthesised (synth.js synthStep), not recorded: no files
 const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
-const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact'];
+const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact', 'bf/clack1', 'bf/clack2', 'bf/clack3', 'bf/clack4'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
@@ -200,7 +200,6 @@ export class DuelAudioSystem {
     this._mech = {};
     for (const k of Object.keys(MECH_LEVEL)) this._mech[k] = buf(synthMech(k, sr));
     this._knife = { light: buf(synthKnife('light', sr)), heavy: buf(synthKnife('heavy', sr)), hit: buf(synthKnife('hit', sr)) };
-    this._clack = [1, 2, 3, 4].map((k) => buf(synthClack(sr, k)));
     this._steps = {};
     for (const k of ['walk', 'run', 'crouch', 'land']) {
       this._steps[k] = [];
@@ -300,8 +299,9 @@ export class DuelAudioSystem {
     this._n++;
     const v = Math.max(0, Math.min(1, e?.v ?? 0.5));
     if (e?.kind === 'clack') {
-      const buf = this._clack?.[this._n % 4];
-      if (buf) this._voice(buf, null, 0.12 + 0.3 * v, 0.92 + ((this._n * 0.37) % 1) * 0.18);
+      // recordings of real folding knives snapping open and shut (CC0, public/sfx/bf)
+      const buf = this._files.fx[`bf/clack${1 + (this._n % 4)}`];
+      if (buf) this._voice(buf, null, 0.15 + 0.35 * v, 0.94 + ((this._n * 0.37) % 1) * 0.14);
     } else if (e?.kind === 'whir') {
       const buf = this._files.fx.knife_light ?? this._knife?.light;
       if (buf) this._voice(buf, null, 0.18 + 0.2 * v, 1.25 + ((this._n * 0.37) % 1) * 0.2);
