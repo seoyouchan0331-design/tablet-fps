@@ -244,8 +244,11 @@ export class BombPlay {
     const att = team === this.attack;
     const along = (c) => (c.x * ax.x + c.z * ax.z) / len;
     const cands = party._spawnCands();
-    // attackers start at the far end; defenders behind their sites
-    let pool = cands.filter((c) => (att ? along(c) >= 0.55 : along(c) <= -0.45));
+    // a map can name its spawn areas (layout.bombSpawns: rects [x0, x1, z0, z1]); otherwise
+    // attackers start at the far end, defenders behind their sites
+    const zones = L.bombSpawns?.[att ? 'attack' : 'defend'];
+    let pool = zones ? cands.filter((c) => zones.some(([x0, x1, z0, z1]) => c.x >= x0 && c.x <= x1 && c.z >= z0 && c.z <= z1)) : [];
+    if (pool.length < 3) pool = cands.filter((c) => (att ? along(c) >= 0.55 : along(c) <= -0.45));
     if (pool.length < 3) pool = cands.filter((c) => (att ? along(c) > 0.2 : along(c) < -0.2));
     if (!pool.length) pool = cands;
     this._roundTaken ??= {};

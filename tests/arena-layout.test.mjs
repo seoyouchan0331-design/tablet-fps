@@ -62,11 +62,11 @@ test('spawns are not inside a box', () => {
 import { MAPS, MAP_IDS } from '../src/arena/layout.js';
 
 test('seven maps, GRID first and identical to ARENA', () => {
-  assert.deepEqual(MAP_IDS, ['grid', 'lanes', 'blocks', 'town', 'canal', 'monastery', 'piazza', 'skybase', 'field']);
+  assert.deepEqual(MAP_IDS, ['grid', 'lanes', 'blocks', 'town', 'canal', 'monastery', 'piazza', 'saltworks', 'skybase', 'field']);
   assert.equal(MAPS.grid.layout, ARENA);
 });
 
-for (const id of ['grid', 'lanes', 'blocks', 'field', 'town', 'canal', 'monastery', 'piazza', 'skybase']) {
+for (const id of ['grid', 'lanes', 'blocks', 'field', 'town', 'canal', 'monastery', 'piazza', 'saltworks', 'skybase']) {
   const L = MAPS[id].layout;
   test(`${id}: valid (symmetric, bounded, walls, spawns 24 m apart)`, () => {
     assert.deepEqual(validateLayout(L), []);
@@ -200,4 +200,31 @@ test('canal: the tunnel is the way from the canal into the back street (spawn si
   const p = findPath(g, { x: 0, y: -3.2, z: -20 }, { x: 29.5, y: 0, z: -26 });
   assert.ok(p?.length, 'no path');
   assert.ok(p.some((w) => w.x > 10 && w.y < -3), 'the path goes through the tunnel');
+});
+
+test('saltworks: both spawns reach all three sites; attackers are further from every site than defenders from B', () => {
+  const L = MAPS.saltworks.layout;
+  assert.equal(L.sites.length, 3);
+  const g = buildNav(L);
+  const len = (p) => p.reduce((s, w, i) => (i ? s + Math.hypot(w.x - p[i - 1].x, w.z - p[i - 1].z) : 0), 0);
+  const [T, CT] = L.spawns;
+  const d = {};
+  for (const [name, s] of [['T', T], ['CT', CT]]) {
+    for (const [i, site] of L.sites.entries()) {
+      const p = findPath(g, s, { x: site.x + 0.5, y: 0, z: site.z + 0.5 }, 200000);
+      assert.ok(p?.length, `${name} -> site ${'ABC'[i]}: no path`);
+      d[name + 'ABC'[i]] = len(p);
+    }
+  }
+  assert.ok(d.CTB < d.TB, `B is the defenders' site (${d.CTB} vs ${d.TB})`);
+  for (const k of Object.keys(d)) assert.ok(d[k] < 200, `${k} ${d[k]} m`);
+});
+
+test('saltworks: the sea is a hole (no floor there) and the canal and tunnel floors sit at -3.2', () => {
+  const L = MAPS.saltworks.layout;
+  assert.ok(L.killY < -3.2);
+  const floorAt = (x, z) => L.boxes.filter((b) => b.floor && Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.z - z) <= b.d / 2).map((b) => b.y + b.h / 2);
+  assert.deepEqual(floorAt(-100, 20), []); // the bay
+  assert.deepEqual(floorAt(0, 26), [-3.2]); // the canal
+  assert.deepEqual(floorAt(12, 0).sort((a, b) => a - b), [-3.2, 0]); // the tunnel under the mid street
 });

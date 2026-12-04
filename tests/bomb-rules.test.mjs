@@ -144,18 +144,18 @@ test('bomb: a player who joins mid-round sits it out; the carrier leaving passes
   assert.ok(b && b.carrier !== c && g.players.get(b.carrier).team === g.attack);
 });
 
-test('bomb: every map has two sites on the defending half, apart, on the walk graph', () => {
+test('bomb: every map has two sites (three where it names them) on the defending half, apart, on the walk graph', () => {
   for (const [id, M] of Object.entries(MAPS)) {
     if (M.layout.killY != null && !M.layout.sites) continue; // void maps get hand-placed sites if any
     const g = buildNav(M.layout);
     const pts = spawnPoints(g);
     if (pts.length < 8) continue;
     const s = bombSites(M.layout, pts);
-    assert.equal(s.length, 2, id);
+    assert.equal(s.length, M.layout.sites ? Math.min(3, M.layout.sites.length) : 2, id);
     assert.ok(Math.hypot(s[0].x - s[1].x, s[0].z - s[1].z) >= 10, `${id}: sites ${JSON.stringify(s)} too close`);
     const sp = M.layout.spawns[0];
     for (const x of s) {
-      assert.ok(x.x * sp.x + x.z * sp.z < 0, `${id}: site ${x.label} on the attackers' half`);
+      if (!M.layout.asym) assert.ok(x.x * sp.x + x.z * sp.z < 0, `${id}: site ${x.label} on the attackers' half`);
       assert.ok(findPath(g, { x: sp.x, y: 0, z: sp.z }, x), `${id}: site ${x.label} unreachable`);
     }
   }

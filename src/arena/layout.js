@@ -15,6 +15,7 @@ import { SKYBASE } from './skybase.js';
 import { CANAL } from './canal.js';
 import { MONASTERY } from './monastery.js';
 import { PIAZZA } from './piazza.js';
+import { SALTWORKS } from './saltworks.js';
 const SIZE = 30;
 const H = SIZE / 2;
 
@@ -286,6 +287,7 @@ export const MAPS = {
   canal: CANAL,
   monastery: MONASTERY,
   piazza: PIAZZA,
+  saltworks: SALTWORKS,
   skybase: SKYBASE,
   field: {
     label: 'FIELD',
@@ -328,6 +330,7 @@ export function validateLayout(layout) {
     const c = Math.abs(Math.cos(b.ry ?? 0)), s = Math.abs(Math.sin(b.ry ?? 0));
     const ex = (c * b.w + s * b.d) / 2, ez = (s * b.w + c * b.d) / 2;
     if (Math.abs(b.x) + ex > h + EPS || Math.abs(b.z) + ez > hz + EPS) errors.push(`box at ${b.x},${b.z} is outside the arena`);
+    if (layout.asym) continue; // a map built for BOMB: attack and defence differ on purpose
     const twin = layout.boxes.find(
       (o) => same(o.x, -b.x) && same(o.z, -b.z) && same(o.y, b.y) && same(o.w, b.w) && same(o.h, b.h) && same(o.d, b.d) &&
         sameTurn(o, b) && (b.ramp ? o.ramp === FLIP[b.ramp] : !o.ramp)

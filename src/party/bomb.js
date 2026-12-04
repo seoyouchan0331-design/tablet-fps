@@ -50,7 +50,7 @@ export class Demolition {
     this.mode = 'bomb';
     this.team = true;
     this.rounds = o.rounds ?? BOMB.def;
-    this.sites = (o.sites ?? []).map((s, i) => ({ r: BOMB.siteR, label: 'AB'[i] ?? String(i + 1), ...s }));
+    this.sites = (o.sites ?? []).map((s, i) => ({ r: BOMB.siteR, label: 'ABC'[i] ?? String(i + 1), ...s }));
     this.countdown = o.countdown ?? 3;
     this.roundTime = o.roundTime ?? BOMB.roundTime;
     this.prep = o.prep ?? BOMB.prep;
@@ -375,7 +375,7 @@ export class Demolition {
  * @param {{x:number,y:number,z:number}[]} cands open, flat, reachable points (bots.spawnPoints)
  */
 export function bombSites(layout, cands) {
-  if (Array.isArray(layout.sites) && layout.sites.length >= 2) return layout.sites.slice(0, 2).map((s, i) => ({ y: 0, r: BOMB.siteR, label: 'AB'[i], ...s }));
+  if (Array.isArray(layout.sites) && layout.sites.length >= 2) return layout.sites.slice(0, 3).map((s, i) => ({ y: 0, r: BOMB.siteR, label: 'ABC'[i], ...s }));
   const sp = layout.spawns?.[0] ?? { x: 1, z: 0 };
   const L = Math.hypot(sp.x, sp.z) || 1;
   const ax = { x: sp.x / L, z: sp.z / L }; // toward the attackers
