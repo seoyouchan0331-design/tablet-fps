@@ -32,6 +32,12 @@ import { UiSystem } from './ui/index.js';
 import { DuelAudioSystem } from './audio/duel.js';
 
 import { installShotApi } from './dev/shots.js';
+
+// A long press anywhere (HUD, buttons, the game) must not open the browser's
+// menu (copy / download / share): only text boxes keep it.
+addEventListener('contextmenu', (e) => {
+  if (!/^(INPUT|TEXTAREA)$/.test(e.target?.tagName ?? '')) e.preventDefault();
+}, { capture: true });
 import { prewarm } from './core/prewarm.js';
 
 const params = new URLSearchParams(location.search);
