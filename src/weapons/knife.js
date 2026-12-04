@@ -38,6 +38,9 @@ export { KNIFE_CLIPS };
 /** The combat knife's motions (a forward grip, spun about the middle of the grip). */
 const KNIFE_SET = { clips: KNIFE_CLIPS, strike: STRIKE, trail: TRAIL, combo: COMBO };
 
+// clip time the balisong's left-click return recording starts (return start + 0.08)
+const RET_SFX_AT = { stab1: 0.48, stab2: 0.4, stab3: 0.42 };
+
 export const KNIFE = {
   id: 'knife',
   label: 'KNIFE',
@@ -621,7 +624,7 @@ export class MeleeSystem {
       if (this.ctx.input?._adsToggled) this.ctx.input.toggleAds(false);
       this._adsPrev = !!this.ctx.input?.ads;
     } else {
-      if (this._clip && this._clipName === 'inspect') this.ctx.events.emit('melee:inspect', { on: false });
+      this._sfxOff();
       this._clip = null;
       if (wp?.viewmodel && !this.viewing) wp.viewmodel.play?.('draw');
     }
@@ -682,8 +685,9 @@ export class MeleeSystem {
       this._blendT = BLEND;
     }
     // the inspect has its own recording: started with it, cut when it is cut
-    if (this._clip && this._clipName === 'inspect') this.ctx.events.emit('melee:inspect', { on: false });
-    if (name === 'inspect') this.ctx.events.emit('melee:inspect', { on: true, skin: this.knife?.userData.skin });
+    this._sfxOff();
+    this._retDone = false;
+    if (name === 'inspect') this._sfxOn('bf/inspect');
     this._clip = this.set.clips[name];
     this._clipName = name;
     this._t = 0;
@@ -804,8 +808,21 @@ export class MeleeSystem {
    * handle a) or handle b knocking on a stop (open or shut) clacks, louder the
    * faster it came; the whole knife spun fast on the fingers whirs.
    */
+  _sfxOn(sfx) {
+    this._sfx = true;
+    this.ctx.events.emit('melee:inspect', { on: true, skin: this.knife?.userData.skin, sfx });
+  }
+
+  _sfxOff() {
+    if (this._sfx) this.ctx.events.emit('melee:inspect', { on: false });
+    this._sfx = false;
+  }
+
   _flipSounds(P, dt) {
-    if (this._clipName === 'draw' || this._clipName === 'inspect') {
+    // a combo's return flourish has its own recording (its last clack meets the final flick open)
+    const ret = RET_SFX_AT[this._clipName];
+    if (ret !== undefined && this._t >= ret && !this._retDone) { this._retDone = true; this._sfxOn('bf/ret'); }
+    if (this._clipName === 'draw' || this._clipName === 'inspect' || (ret !== undefined && this._retDone)) {
       // the draw and the inspect have their own recordings; keep the state current only
       const st = this._snd;
       if (st) { st.a = P.a; st.b = P.b; st.s = P.s; st.va = st.vb = 0; st.armA = st.armB = false; }
