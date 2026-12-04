@@ -63,6 +63,8 @@ export class Input {
     this._pendingWheel = 0;
 
     this.pointerLocked = false;
+    this._lockRefused = false;
+    this._lastTouch = -1e9;
     this._uiCheck = 0;
     this.enabled = true;
     /** Set true by capture mode so scripted shots aren't fought by real input. */
@@ -91,6 +93,15 @@ export class Input {
       mousemove: this._onMouseMove.bind(this),
       wheel: this._onWheel.bind(this),
       lockchange: this._onLockChange.bind(this),
+      lockerror: () => {
+        // refused twice in a row (not just "too soon after Esc"): the page may
+        // never capture the mouse here; look with the free cursor instead
+        this._lockErrors = (this._lockErrors ?? 0) + 1;
+        if (this._lockErrors >= 2) this._lockRefused = true;
+      },
+      touchstart: () => {
+        this._lastTouch = performance.now();
+      },
       blur: this._onBlur.bind(this),
       contextmenu: (e) => e.preventDefault(),
     };
@@ -105,6 +116,8 @@ export class Input {
     addEventListener('wheel', this._bound.wheel, { passive: true });
     addEventListener('blur', this._bound.blur);
     document.addEventListener('pointerlockchange', this._bound.lockchange);
+    document.addEventListener('pointerlockerror', this._bound.lockerror);
+    addEventListener('touchstart', this._bound.touchstart, { passive: true, capture: true });
     this.canvas.addEventListener('contextmenu', this._bound.contextmenu);
   }
 
@@ -117,6 +130,8 @@ export class Input {
     removeEventListener('wheel', this._bound.wheel);
     removeEventListener('blur', this._bound.blur);
     document.removeEventListener('pointerlockchange', this._bound.lockchange);
+    document.removeEventListener('pointerlockerror', this._bound.lockerror);
+    removeEventListener('touchstart', this._bound.touchstart, { capture: true });
     this.canvas.removeEventListener('contextmenu', this._bound.contextmenu);
   }
 
@@ -129,6 +144,7 @@ export class Input {
   uiNeedsCursor() {
     for (const e of document.querySelectorAll('button, input, select, textarea')) {
       if (e.disabled) continue;
+      if (e.closest('[data-hud]')) continue; // play's own buttons (touch controls, the DEV button) are not a menu
       if (!e.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })) continue;
       const r = e.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
@@ -139,7 +155,7 @@ export class Input {
   }
 
   requestPointerLock() {
-    if (this.touch || this.uiNeedsCursor()) return;
+    if (this.uiNeedsCursor()) return;
     // Chrome returns a promise that rejects if the document is not eligible
     // (headless capture, an iframe, a lock request too soon after an exit).
     // An unhandled rejection there shows up as a page error in the harness, so
@@ -165,20 +181,35 @@ export class Input {
     this._pendingUp.add(e.code);
   }
 
+  /**
+   * A real mouse, not the mouse events a browser makes up after a tap. On a
+   * tablet with a mouse or trackpad both work: touch on the screen controls,
+   * the mouse captured for look and fire like on a PC.
+   */
+  _realMouse(e) {
+    if (e.sourceCapabilities?.firesTouchEvents) return false;
+    return performance.now() - this._lastTouch > 900;
+  }
+
   _onMouseDown(e) {
-    if (!this.enabled || this.touch) return;
-    // lock only on a click into the game itself, never on a button or panel
-    if (!this.pointerLocked && e.button === 0 && e.target === this.canvas) this.requestPointerLock();
+    if (!this.enabled || !this._realMouse(e)) return;
+    // a click into the game itself (or the touch controls' open screen), never a button or panel
+    const onGame = e.target === this.canvas || (!!e.target?.closest?.('[data-hud]') && !e.target.closest('button'));
+    if (!this.pointerLocked && !onGame) return;
+    if (!this.pointerLocked && e.button === 0) this.requestPointerLock();
     this._pendingDown.add(`Mouse${e.button}`);
   }
 
   _onMouseUp(e) {
-    if (!this.enabled || this.touch) return;
+    if (!this.enabled || !this._realMouse(e)) return;
     this._pendingUp.add(`Mouse${e.button}`);
   }
 
   _onMouseMove(e) {
-    if (!this.enabled || !this.pointerLocked || this.frozen) return;
+    if (!this.enabled || this.frozen) return;
+    // not captured: only where capture is refused for good (an embed that does
+    // not allow it), and only over the game itself, the cursor drives the look
+    if (!this.pointerLocked && !(this._lockRefused && e.target === this.canvas && this._realMouse(e))) return;
     // movementX/Y is already relative and unaffected by cursor clamping.
     this._rawLook.x += e.movementX ?? 0;
     this._rawLook.y += e.movementY ?? 0;
@@ -191,6 +222,7 @@ export class Input {
 
   _onLockChange() {
     this.pointerLocked = document.pointerLockElement === this.canvas;
+    if (this.pointerLocked) this._lockRefused = false;
     if (!this.pointerLocked) this._onBlur();
   }
 

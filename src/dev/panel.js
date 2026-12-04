@@ -48,6 +48,7 @@ export class DevPanel {
     style.textContent = CSS;
     document.head.appendChild(style);
     this.btn = this._el('button', 'dev-btn', document.body, 'DEV');
+    this.btn.dataset.hud = '';
     this.panel = this._el('div', 'dev-panel', document.body);
     this.panel.hidden = true;
     this.btn.addEventListener('click', () => {

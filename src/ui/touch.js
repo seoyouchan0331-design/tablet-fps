@@ -70,6 +70,7 @@ export class TouchControls {
     document.head.appendChild(this.style);
 
     this.root = el('div', 'ow-touch', null);
+    this.root.dataset.hud = '';
     host.insertBefore(this.root, host.firstChild);
 
     this.ring = el('div', 'ring', this.root);
