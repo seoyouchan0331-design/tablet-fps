@@ -84,6 +84,86 @@ const spline = (keys) => {
   return keys;
 };
 
+/**
+ * Inspect keys. The handles are keyed on their own here (not a = -s):
+ *   - a flip (blade round pin a, handle a in the fist): s and a move
+ *     opposite, s + a stays put
+ *   - a twirl (the whole knife round the finger on pin a): s turns, a and b
+ *     stay, so the handles go round with the blade
+ * Shut is a = b = π (mod 2π), open a = b = 0.
+ */
+const FLAT = aim([-0.95, 0.05, -0.3], [-0.25, 0.6, 0.76]); // lying flat, tipped up toward us so its face shows
+const IP = {
+  // the flourish's poses, nearer (the reference holds the inspect close)
+  palm: [scr(0.7, 0.52, 0.42), POSE.palm[1]],
+  show: [scr(0.74, 0.58, 0.4), POSE.show[1]],
+  shut: [scr(0.7, 0.56, 0.38), aim([0.05, 1, 0.1], [-1, 0, 0.05])], // shut, stood up in the fist, both ends showing
+  low: [scr(0.6, 0.8, 0.4), FLAT], // palm down, low middle
+  flat: [scr(0.6, 0.66, 0.42), FLAT], // palm down, out in front
+  flatL: [scr(0.48, 0.62, 0.44), aim([-0.9, 0.1, -0.42], [-0.3, 0.6, 0.74])], // reaching in to the left
+  hang: [scr(0.62, 0.72, 0.4), aim([-0.2, 0.95, -0.25], [-1, -0.2, 0])], // shut, hung under the fingers
+  wind: [scr(0.64, 0.56, 0.44), aim([-0.4, 0.9, -0.1], [-0.9, -0.4, 0])], // flat to us: a windmill round the finger
+  high: [scr(0.7, 0.4, 0.44), aim([-0.3, 0.95, -0.1], [-0.95, -0.3, 0])], // up high to the right
+};
+const ip = (t, name, s, a, b, ease = 'smooth') => {
+  const [p, r] = IP[name] ?? POSE[name];
+  return { t, p, r, s, a, b, l: 1, o: 0, ease };
+};
+/** A twirl: the whole knife round pin a from s0 to s1, a key every quarter turn. */
+function twirl(P, t0, t1, name, s0, s1, a, b) {
+  const n = Math.max(1, Math.round(Math.abs(s1 - s0) / (PI / 2)));
+  for (let i = 1; i <= n; i++) P.push(ip(t0 + ((t1 - t0) * i) / n, name, s0 + ((s1 - s0) * i) / n, a, b, 'linear'));
+}
+
+function inspect() {
+  const P = [];
+  P.push(ip(0, 'idle', 0, 0, 0, 'out'));
+  // up and open: one flip shut, open on show, a big flip shut again
+  P.push(ip(0.17, 'palm', 0, 0, 0));
+  P.push(ip(0.35, 'palm', PI, -PI, -PI, 'linear'));
+  P.push(ip(0.55, 'show', 2 * PI, -2 * PI, -2 * PI, 'out'));
+  P.push(ip(0.95, 'show', 2 * PI, -2 * PI, -2 * PI));
+  P.push(ip(1.15, 'palm', 2.5 * PI, -2.5 * PI, -2.2 * PI, 'linear'));
+  P.push(ip(1.35, 'palm', 3 * PI, -3 * PI, -3 * PI, 'out'));
+  // palm over, shut and flat low in the middle; flicked open to the left
+  P.push(ip(1.7, 'low', 3 * PI, -3 * PI, -3 * PI, 'out'));
+  P.push(ip(2.0, 'flat', 3.5 * PI, -3.5 * PI, -3.4 * PI, 'linear'));
+  P.push(ip(2.2, 'flat', 4 * PI, -4 * PI, -4 * PI, 'out'));
+  // twirled flat over the hand, once round, stood up on show
+  twirl(P, 2.3, 3.4, 'flatL', 4 * PI, 6 * PI, -4 * PI, -4 * PI);
+  P.push(ip(3.7, 'show', 6 * PI, -4 * PI, -4 * PI, 'out'));
+  P.push(ip(3.85, 'show', 6 * PI, -4 * PI, -4 * PI));
+  // reaching left again, twirled once more
+  P.push(ip(4.05, 'flatL', 6 * PI, -4 * PI, -4 * PI));
+  twirl(P, 4.1, 4.75, 'flatL', 6 * PI, 8 * PI, -4 * PI, -4 * PI);
+  // shut and hung from the fingers, swung open, a turn round the finger, shut
+  P.push(ip(5.05, 'show', 8 * PI, -4 * PI, -4 * PI));
+  P.push(ip(5.35, 'hang', 9 * PI, -5 * PI, -5 * PI, 'out'));
+  P.push(ip(5.65, 'hang', 9 * PI, -5 * PI, -5 * PI));
+  P.push(ip(5.9, 'wind', 10 * PI, -6 * PI, -6 * PI, 'linear'));
+  twirl(P, 5.95, 6.35, 'wind', 10 * PI, 12 * PI, -6 * PI, -6 * PI);
+  P.push(ip(6.6, 'palm', 13 * PI, -7 * PI, -7 * PI, 'out'));
+  // open again: the windmill round the finger, flat to us
+  P.push(ip(6.85, 'wind', 14 * PI, -8 * PI, -8 * PI, 'linear'));
+  twirl(P, 6.9, 7.5, 'wind', 14 * PI, 18 * PI, -8 * PI, -8 * PI);
+  // shut, down low to the right, hung, swung open
+  P.push(ip(7.75, 'hang', 19 * PI, -9 * PI, -9 * PI, 'out'));
+  P.push(ip(8.0, 'hang', 19 * PI, -9 * PI, -9 * PI));
+  P.push(ip(8.25, 'wind', 20 * PI, -10 * PI, -10 * PI, 'linear'));
+  // the long windmill, rising high to the right
+  twirl(P, 8.3, 9.3, 'wind', 20 * PI, 24 * PI, -10 * PI, -10 * PI);
+  twirl(P, 9.35, 9.85, 'high', 24 * PI, 26 * PI, -10 * PI, -10 * PI);
+  // caught shut, held up in the fist
+  P.push(ip(10.1, 'shut', 27 * PI, -11 * PI, -11 * PI, 'out'));
+  P.push(ip(11.5, 'shut', 27 * PI, -11 * PI, -11 * PI));
+  // tipped over flat, low; flicked open to the left; into the rest
+  P.push(ip(11.85, 'low', 27 * PI, -11 * PI, -11 * PI, 'out'));
+  P.push(ip(12.1, 'flat', 27.5 * PI, -11.5 * PI, -11.4 * PI, 'linear'));
+  P.push(ip(12.3, 'flat', 28 * PI, -12 * PI, -12 * PI, 'out'));
+  P.push(ip(12.7, 'idle', 28 * PI, -12 * PI, -12 * PI, 'out'));
+  return P;
+}
+
 export const BUTTERFLY_CLIPS = {
   // up from below shut, flicked open, one turn round pin a, shut and open
   // again, on show, into the rest (~1.2 s real; the reference is slowed down)
@@ -138,8 +218,9 @@ export const BUTTERFLY_CLIPS = {
     ...flourish(1.32),
   ]),
 
-  // inspect: the flourish twice over
-  inspect: spline([at(0, 'idle', 0, 0, 'out'), at(0.25, 'hold1', 0, 0, 'out'), ...flourish(0.25), ...flourish(1.9).map((key) => ({ ...key, s: key.s + 4 * PI, a: -(key.s + 4 * PI), b: key.b - 4 * PI }))]),
+  // inspect: the long trick run off the reference (video 06, real speed,
+  // read every 1/6 s), its clock shifted to start at the rest
+  inspect: spline(inspect()),
 };
 
 export const BUTTERFLY_SET = {
