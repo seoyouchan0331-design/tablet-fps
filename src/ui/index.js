@@ -126,28 +126,22 @@ export class UiSystem {
       },
       onClose: () => {},
     });
-    const cb = el('button', 'ow-btn', this.menu.resumeBtn.parentNode, 'Controls');
-    cb.type = 'button';
-    cb.dataset.act = 'open-controls';
-    cb.addEventListener('click', () => this.controls.show());
-    const lb = el('button', 'ow-btn', this.menu.resumeBtn.parentNode, 'Loadout');
-    lb.type = 'button';
-    lb.addEventListener('click', () => {
+    const unstuckBtn = this.menu.nav.querySelector('[data-act=unstuck]');
+    const cb = this.menu.addNav('Controls', 'open-controls', () => this.controls.show());
+    const lb = this.menu.addNav('Loadout', 'pm-loadout', () => {
       this.menu.close();
       this.loadout.show();
     });
+    this.menu.nav.append(cb, lb, unstuckBtn);
     // leave whatever is running (practice, a duel, a party) for the main menu
-    const mb = el('button', 'ow-btn danger', this.menu.resumeBtn.parentNode, 'Main menu');
-    mb.type = 'button';
-    mb.dataset.act = 'main-menu';
-    mb.addEventListener('click', () => {
+    const mb = this.menu.addNav('Leave to menu', 'main-menu', () => {
       this.menu.close();
       document.exitPointerLock?.();
       this._hadPointerLock = false;
       const party = ctx.peek('party');
       if (party && party.phase !== 'off') party.leave();
       else ctx.peek('match')?.leave();
-    });
+    }, { danger: true });
     // not when the menu was opened from the main menu itself (SETTINGS)
     ctx.events.on('ui:pause', (e) => {
       if (e?.paused) mb.style.display = ctx.peek('match')?.phase === 'menu' ? 'none' : '';

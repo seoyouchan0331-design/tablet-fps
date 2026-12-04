@@ -40,6 +40,7 @@ import { MAPS } from '../arena/layout.js';
 import { PartyUI, playerName, names, levels, cleanName } from '../ui/party.js';
 import { cleanChat } from '../ui/chat.js';
 import { CombatReport } from '../ui/combatreport.js';
+import { ResultsScreen, combatScore, pickCards } from '../ui/results.js';
 
 const NAME_KEY = 'tfps.name';
 const loadName = () => { try { return cleanName(localStorage.getItem(NAME_KEY)); } catch { return ''; } };
@@ -128,7 +129,7 @@ export class PartySystem {
     this.code = makeRoomCode(undefined, 5);
     this.phase = 'connecting';
     this._enterParty();
-    this.ui.showBusy('Opening a party…', '', () => this.leave());
+    this._menuToast('Opening a party…');
     try {
       this._abort = new AbortController();
       this.link = await openPartyHost(this.net, this.code, { signal: this._abort.signal });
@@ -177,13 +178,15 @@ export class PartySystem {
    * Straight into an offline match against bots (the dev panel's SOLO
    * buttons): mode, map, how many bots.
    */
-  async startSolo({ mode = 'ffa', map = 'town', bots = 3 } = {}) {
+  async startSolo({ mode = 'ffa', map = 'town', bots = 3, level, coop = false, primary } = {}) {
     if (this.phase !== 'off') this.leave();
     await this.createOffline();
     while ([...this.players.values()].filter((p) => p.bot).length > bots) this._removeBot();
     while ([...this.players.values()].filter((p) => p.bot).length < bots) this._addBot();
-    this._changeSettings({ ...this.settings, mode, map, scoreLimit: PARTY_MODES[mode]?.def });
-    this._send({ type: 'p.ready', primary: this.ui.primary ?? 'rifle' }, true);
+    this._changeSettings({ ...this.settings, mode, map, scoreLimit: PARTY_MODES[mode]?.def, botLevel: level ?? this.settings.botLevel, coop });
+    if (level) this.setBotLevel(level);
+    if (coop) for (const p of this.players.values()) p.team = p.bot ? 1 : 0;
+    this._send({ type: 'p.ready', primary: primary ?? this._primary ?? this.ui.primary ?? 'rifle' }, true);
   }
 
   /** Bot difficulty now, for the bots already playing too (dev panel). */
@@ -197,7 +200,7 @@ export class PartySystem {
     this.code = code;
     this.phase = 'connecting';
     this._enterParty();
-    this.ui.showBusy(`Joining party ${code}…`, 'Connecting to the host.', () => this.leave());
+    this._menuToast(`Joining party ${code}…`);
     try {
       this._abort = new AbortController();
       this.link = await openPartyGuest(this.net, code, { signal: this._abort.signal });
@@ -318,7 +321,7 @@ export class PartySystem {
         if (st) b.place(st.x, st.z, st.yaw, st.y);
         if (this.settings.mode === 'gun') b.weapon = this._botWeapon(gunFor(this._scores?.[id]?.[0] ?? 0));
       }
-      if (this.phase === 'results' && this._lastEnd) this.ui.showResults({ ...this._lastEnd, host: true });
+      if (this.phase === 'results' && this._lastEnd) this._showResults();
     }
     this._broadcastRoster(false);
     return true;
@@ -369,12 +372,98 @@ export class PartySystem {
 
   /** Take over the screen from the duel menu. */
   _enterParty() {
+    // the main menu is the party's room: it stays up until a match starts
     const match = this.ctx.peek('match');
-    if (match) {
-      match.phase = 'party';
-      match.lobby.hide();
-    }
+    if (match && match.phase !== 'menu') match.showMenu();
+    else if (match && !match.lobby.main) match.lobby.showMenu(); // from the code screen
     this.ctx.peek('player')?.setControlEnabled?.(false);
+  }
+
+  _menuToast(t) {
+    this.ctx.peek('match')?.lobby?.toast?.(t);
+  }
+
+  /** The room on the main menu: redrawn whenever the roster or the settings change. */
+  _menuRefresh() {
+    const M = this.ctx.peek('match');
+    if (!M || this.phase !== 'lobby') return;
+    if (M.phase !== 'menu') return M.showMenu();
+    if (M.lobby.main) M.lobby.showMenu();
+  }
+
+  /** For the menu: who is in my party and what the leader picked (null when alone). */
+  menuState() {
+    if (this.phase !== 'lobby' || this.offline) return null;
+    const s = this.settings;
+    const bots = [...this.players.values()].filter((p) => p.bot);
+    return {
+      host: this.host, me: this.me, hostId: this.hostId ?? 0, code: this.code,
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.bot ? p.name : playerName(p.id), lv: p.lv, bot: !!p.bot, team: p.team })),
+      prefs: {
+        mode: s.menu ?? (s.mode === 'bomb' ? 'bomb' : 'party'),
+        sub: s.mode === 'bomb' ? 'ffa' : s.mode,
+        map: s.map, bots: bots.length, level: s.botLevel ?? 'normal',
+      },
+    };
+  }
+
+  /** The leader changed something on the menu: the room follows (mode, map, bots). */
+  setMenuPrefs(pr) {
+    if (!this.host || this.phase !== 'lobby' || this.offline) return;
+    this._applyPrefs(pr);
+  }
+
+  _applyPrefs(pr) {
+    const mode = pr.mode === 'party' ? pr.sub : pr.mode === 'bomb' ? 'bomb' : 'tdm';
+    const humans = [...this.players.values()].filter((p) => !p.bot).length;
+    const want = pr.mode === 'duel' ? 0 : Math.max(pr.mode === 'bots' || humans < 2 ? 1 : 0, Math.min(8 - humans, pr.bots));
+    while ([...this.players.values()].filter((p) => p.bot).length > want && this._removeBot(false));
+    while ([...this.players.values()].filter((p) => p.bot).length < want && this.players.size < 8) this._addBot(false);
+    this._changeSettings({ ...this.settings, mode, map: pr.map, scoreLimit: mode === this.settings.mode ? this.settings.scoreLimit : PARTY_MODES[mode]?.def, botLevel: pr.level, menu: pr.mode, coop: pr.mode === 'bots' }, false);
+    this.setBotLevel(pr.level);
+  }
+
+  /** START from the leader: teams are dealt, everyone is ready, the match begins. */
+  goMatch(pr) {
+    if (!this.host || this.phase !== 'lobby') return;
+    this._applyPrefs(pr);
+    const humans = [...this.players.values()].filter((p) => !p.bot).sort((a, b) => a.id - b.id);
+    const bots = [...this.players.values()].filter((p) => p.bot);
+    if (this.settings.coop) {
+      for (const p of humans) p.team = 0;
+      for (const b of bots) b.team = 1;
+    } else {
+      // like a party queueing together: friends on one side (up to half the room), bots fill the rest
+      const cap = Math.ceil(this.players.size / 2);
+      humans.forEach((p, i) => { p.team = i < cap ? 0 : 1; });
+      for (const b of bots) b.team = 2; // not counted while dealing
+      for (const b of bots) b.team = this._smallerTeam(b.id);
+    }
+    if (this.players.size < 2) return this._menuToast('Add a bot or invite a friend first.');
+    const me = this.players.get(this.me);
+    if (me) me.primary = this._myPrimary();
+    for (const p of this.players.values()) p.ready = true;
+    this._broadcastRoster();
+  }
+
+  /** DUEL with the one friend in my party: a 1v1 room, and they are sent its code. */
+  async startDuel() {
+    const M = this.ctx.peek('match');
+    if (!this.host || !M) return;
+    M.createRoom();
+    for (let i = 0; i < 40 && !(M.phase === 'connecting' && M.code); i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 1200)); // the room's id registers first
+    if (M.code) this.link?.broadcast({ type: 'p.duel', code: M.code });
+  }
+
+  _myPrimary() {
+    return this._primary ?? this.ctx.peek('match')?.lobby?.primary ?? 'rifle';
+  }
+
+  /** My gun for party matches (the menu's LOADOUT). */
+  setPrimary(id) {
+    this._primary = id;
+    if (this.phase === 'lobby') this._send({ type: 'p.loadout', primary: id }, true);
   }
 
   // ------------------------------------------------------------------ chat --
@@ -453,7 +542,7 @@ export class PartySystem {
     }
     let id = 1;
     while (this.players.has(id)) id++;
-    const team = this._smallerTeam();
+    const team = this.settings.coop ? 0 : this._smallerTeam();
     this.players.set(id, { id, team, ready: late, primary: 'rifle', peer, name: '' });
     this._heard.set(id, performance.now() / 1000);
     this.link.send(peer, { type: 'p.welcome', you: id, code: this.code });
@@ -479,21 +568,21 @@ export class PartySystem {
     this._broadcastRoster();
   }
 
-  _smallerTeam() {
+  _smallerTeam(skip) {
     const n = [0, 0];
-    for (const p of this.players.values()) n[p.team]++;
+    for (const p of this.players.values()) if (p.id !== skip) n[p.team]++;
     return n[1] < n[0] ? 1 : 0;
   }
 
   /** Host, in the room: a bot takes a free slot (8 players at most). */
-  _addBot() {
+  _addBot(announce = true) {
     if (!this.host || this.phase !== 'lobby' || this.players.size >= 8) return;
     let id = 1;
     while (this.players.has(id)) id++;
     const n = [...this.players.values()].filter((p) => p.bot).length + 1;
     const primary = ['rifle', 'smg', 'shotgun'][n % 3];
     this.players.set(id, { id, team: this._smallerTeam(), ready: true, primary, bot: true, name: `Bot ${n}` });
-    this._broadcastRoster(false);
+    if (announce) this._broadcastRoster(false);
   }
 
   /** Drop the newest bot (to make room, or on request). False when there is none. */
@@ -519,6 +608,8 @@ export class PartySystem {
       timeLimit: s.timeLimit === 600 ? 600 : 300,
       aimAssist: s.aimAssist ?? 'low',
       botLevel: BOT_LEVELS[s.botLevel] ? s.botLevel : 'normal',
+      menu: ['duel', 'party', 'bomb', 'bots'].includes(s.menu) ? s.menu : undefined, // the main menu's tab
+      coop: !!s.coop, // BOTS: every human on team 0 against the bots
     };
     for (const p of this.players.values()) p.ready = !!p.bot;
     this._broadcastRoster();
@@ -582,6 +673,12 @@ export class PartySystem {
           p.ready = true;
           p.primary = typeof m.primary === 'string' ? m.primary : 'rifle';
           this._broadcastRoster();
+        }
+        break;
+      case 'p.loadout':
+        if (p && this.phase === 'lobby' && typeof m.primary === 'string') {
+          p.primary = m.primary;
+          this._broadcastRoster(false);
         }
         break;
       case 'p.name':
@@ -895,6 +992,7 @@ export class PartySystem {
       case 'p.welcome':
         if (Number.isInteger(m.you)) this.me = m.you;
         this.link?.send({ type: 'p.name', name: loadName(), lv: this._myLv() });
+        this.link?.send({ type: 'p.loadout', primary: this._myPrimary() });
         break;
       case 'p.full':
         this.link?.close();
@@ -925,6 +1023,10 @@ export class PartySystem {
         break;
       case 'p.room':
         this._applyRoom();
+        break;
+      case 'p.duel':
+        // the leader opened a 1v1 for the two of us
+        if (typeof m.code === 'string' && this.phase === 'lobby') this.ctx.peek('match')?.joinRoom(m.code);
         break;
       case 'p.ev':
         if (m.ev) this._applyEvent(m.ev);
@@ -981,7 +1083,8 @@ export class PartySystem {
         this.hp[p.id] ??= MAX_HP;
       }
     }
-    if (this.phase === 'lobby') {
+    if (this.phase === 'lobby' && !this.offline) this._menuRefresh();
+    else if (this.phase === 'lobby') {
       const net = this.host ? '' : this.rtt != null ? `${Math.round(this.rtt)} ms` : '';
       this.ui.showLobby({ offline: this.host && this.offline, offlineWhy: this._offlineWhy, code: this.code, me: this.me, host: this.host, hostId: this.hostId ?? 0, players: [...this.players.values()], settings: this.settings, net });
     }
@@ -992,11 +1095,17 @@ export class PartySystem {
     this.settings = m.settings ?? this.settings;
     if (!this.host) this.players = new Map(m.players.map((p) => [p.id, { ...p }]));
     this.phase = 'match';
+    const M = ctx.peek('match');
+    if (M) {
+      M.phase = 'party';
+      M.lobby.hide();
+    }
     this._pw = null;
     this.ctx.peek('orbital')?.setState({}, this.me);
     this.ui.hide();
     this.ui.clearFeed();
     ctx.events.emit('match:start', {});
+    this._dmg = {}; // damage dealt per player this match (combat score)
     ctx.config.aimAssist = this.settings.aimAssist;
     ctx.peek('practice')?.setActive(false);
     ctx.peek('world')?.load?.(this.settings.map);
@@ -1069,6 +1178,7 @@ export class PartySystem {
 
   _teardownMatch() {
     this.live = false;
+    this.results?.hide();
     this._endOut();
     this._pw = null;
     this.ctx.peek('orbital')?.setState({}, this.me);
@@ -1174,8 +1284,39 @@ export class PartySystem {
       this._lastEnd = { standings: ev.standings ?? [], teams: ev.teams ?? [0, 0], mode: this.settings.mode, winner: ev.winner, me: this.me };
       const mine = isTeamMode(this.settings.mode) ? this.players.get(this.me)?.team : this.me;
       ctx.events.emit('match:result', { win: ev.winner != null && ev.winner === mine, mode: this.settings.mode });
-      this.ui.showResults({ ...this._lastEnd, host: this.host });
+      this._showResults();
     }
+  }
+
+  /** The end-of-match screen: VICTORY / DEFEAT, player cards, combat score, MVP. */
+  _showResults() {
+    const e = this._lastEnd;
+    if (!e) return;
+    this.results ??= new ResultsScreen(document.getElementById('ui') ?? document.body);
+    const team = isTeamMode(e.mode);
+    const myTeam = e.standings.find((p) => p.id === e.me)?.team ?? this.players.get(this.me)?.team;
+    const rows = e.standings.map((s) => {
+      const p = this.players.get(s.id);
+      return { id: s.id, name: playerName(s.id), team: team ? s.team : s.id === e.me ? 0 : null, k: s.kills, d: s.deaths, a: s.assists ?? 0,
+        score: combatScore(this._dmg?.[s.id], s.kills, s.assists), lv: p?.lv ?? levels.get(s.id), bot: !!p?.bot, me: s.id === e.me };
+    });
+    const { cards, mvp, rows: all } = pickCards(rows, { team, myTeam, winner: e.winner });
+    const mine = team ? myTeam : e.me;
+    const result = e.winner == null ? 'draw' : e.winner === mine ? 'win' : 'loss';
+    const def = PARTY_MODES[e.mode];
+    this.results.show({
+      result,
+      title: !team && result === 'loss' ? `${playerName(e.winner)} WINS` : undefined,
+      sub: team ? undefined : `${rows.find((r) => r.me) ? `YOU ${1 + all.findIndex((r) => r.me) === 1 ? '1ST' : `#${1 + all.findIndex((r) => r.me)}`}` : ''}`,
+      mode: def?.label ?? String(e.mode).toUpperCase(),
+      map: MAPS[this.settings.map]?.label ?? '',
+      us: team ? e.teams[myTeam] ?? 0 : null,
+      them: team ? e.teams[1 - myTeam] ?? 0 : null,
+      rows: all, cards, mvp,
+      onAgain: this.host ? () => this._backToRoom() : null,
+      waitText: 'WAITING FOR LEADER',
+      onLeave: () => this.leave(),
+    });
   }
 
   /** HUD score: FFA = my kills vs the best other; TDM = my team vs theirs. */
@@ -1242,6 +1383,10 @@ export class PartySystem {
     const ev = this.ctx.events;
     this.hp[m.victim] = m.hp;
     this._crNote(m);
+    if (m.attacker != null && m.attacker !== m.victim && m.amount > 0) {
+      this._dmg ??= {};
+      this._dmg[m.attacker] = (this._dmg[m.attacker] ?? 0) + Number(m.amount);
+    }
     if (m.victim === this.me) {
       const player = this.ctx.peek('player');
       this._from.fromArray(Array.isArray(m.from) ? m.from : [0, 0, 0]);

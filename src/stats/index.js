@@ -32,6 +32,7 @@ export function summary(s) {
     hs: s.kills ? (100 * s.headshots) / s.kills : 0,
     winRate: s.matches ? (100 * s.wins) / s.matches : 0,
     toNext: xpForLevel(lv + 1) - s.xp,
+    frac: (s.xp - xpForLevel(lv)) / Math.max(1, xpForLevel(lv + 1) - xpForLevel(lv)),
     ...s,
   };
 }

@@ -396,8 +396,8 @@ await click('party-leave');
 await p.waitForSelector('[data-act="mm-mode-bots"]', { timeout: 15000 });
 await p.evaluate(() => document.querySelector('[data-act="mm-mode-bots"]').click());
 await p.evaluate(() => document.querySelector('[data-act="start"]').click());
-await p.waitForFunction(() => { const P = window.__ENGINE__.ctx.peek('party'); return P.phase === 'lobby' && P.offline && [...P.players.values()].filter((x) => x.bot).length === 3; }, null, { timeout: 15000, polling: 250 })
-  .catch(() => fail('VS BOTS did not open an offline room with 3 bots'));
+await p.waitForFunction(() => { const P = window.__ENGINE__.ctx.peek('party'); return P.phase === 'match' && P.offline && [...P.players.values()].filter((x) => x.bot).length >= 1; }, null, { timeout: 15000, polling: 250 })
+  .catch(() => fail('BOTS + START did not start an offline match with bots'));
 console.log('vs bots room:', await p.evaluate(() => document.querySelector('[data-act="net-info"]')?.textContent));
 await b.close();
 console.log(failed ? 'DEV FAILED' : 'DEV OK');

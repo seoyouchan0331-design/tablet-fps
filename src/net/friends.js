@@ -221,7 +221,6 @@ export class FriendsSystem {
     }
     if (p.code === room && p.phase !== 'off') return;
     if (p.phase !== 'off') p.leave();
-    this.ctx.peek('match')?.lobby?.hide?.();
     this.toggle(false);
     await p.join(room);
   }
@@ -263,26 +262,38 @@ export class FriendsSystem {
     if (!p) return;
     let room = this._roomCode();
     if (!room) {
-      // none yet: open the room the main menu's mode asks for (a party by default)
-      const mode = M?.lobby?.main ? M.lobby._mode : 'party';
+      // not in a party yet: open one (it lives on the main menu), then invite
       if (p.phase !== 'off') p.leave(); // an offline room: open a real one
-      this._msg(mode === 'duel' ? 'Opening a 1v1 room…' : 'Opening a party room…');
+      this._msg('Opening a party…');
+      M?.lobby?.toast?.('Opening a party…');
       this.toggle(false);
-      if (mode === 'duel' && M) {
-        M.createRoom();
-        await new Promise((r) => setTimeout(r, 1500)); // the room's id registers first
-        room = this._roomCode();
-      } else {
-        if (mode === 'bomb' && M?._startBomb) M._startBomb();
-        else p.create();
-        for (let i = 0; i < 80 && !(room = this._partyCode()); i++) await new Promise((r) => setTimeout(r, 250));
-      }
-      if (!room) return this._msg('Could not open a room.');
+      const pr = M?.lobby?.prefs;
+      await p.create();
+      if (pr) p.setMenuPrefs?.(pr.mode === 'duel' ? pr : { ...pr });
+      for (let i = 0; i < 80 && !(room = this._partyCode()); i++) await new Promise((r) => setTimeout(r, 250));
+      if (!room) return this._msg('Could not open a party.');
     }
     const f = this.list.find((x) => x.code === code);
     const r = await this._ask(code, { t: 'inv', code: this.code, name: myName(), room });
     if (r) this.invited = [{ code, name: f?.name ?? 'Friend', room }, ...(this.invited ?? []).filter((x) => x.code !== code)].slice(0, 7);
-    this._msg(r ? `Invite sent to ${f?.name ?? 'your friend'} (room ${room}).` : `${f?.name ?? 'They'} did not answer: not online.`);
+    const t = r ? `Invite sent to ${f?.name ?? 'your friend'}` : `${f?.name ?? 'They'} did not answer: not online`;
+    this._msg(t + '.');
+    M?.lobby?.toast?.(t);
+  }
+
+  /** For the main menu's friends rail: online first. */
+  menuList() {
+    const now = performance.now();
+    if (!this._railAt || now - this._railAt > 20000) {
+      this._railAt = now;
+      this.refresh().then(() => {
+        const L = this.ctx.peek('match')?.lobby;
+        if (L?.main && (L._page ?? 'play') === 'play' && !L.root.querySelector('.mm-pop')) L.showMenu();
+      });
+    }
+    return this.list
+      .map((f) => ({ code: f.code, name: f.name, online: !!this.status.get(f.code)?.online, party: this.status.get(f.code)?.party ?? null }))
+      .sort((a, b) => b.online - a.online || a.name.localeCompare(b.name));
   }
 
   async refresh() {
@@ -416,7 +427,7 @@ export class FriendsSystem {
     // the button is up on the menus (main menu, party/duel lobby), not in a fight
     const party = this.ctx.peek('party');
     const match = this.ctx.peek('match');
-    const menus = (!!match?.lobby?.open && !match.lobby.main) || party?.phase === 'lobby'; // the main menu has its own INVITE slots
+    const menus = !!match?.lobby?.open && !match.lobby.main; // the main menu has its own friends rail
     if (this._menus !== menus) {
       this._menus = menus;
       this.btn.classList.toggle('on', menus);

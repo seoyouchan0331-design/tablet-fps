@@ -1,4 +1,5 @@
 import { el, setText, setStyle, clamp, damp, ease } from './util.js';
+import { installTheme } from './theme.js';
 
 /**
  * Pause / settings menu.
@@ -14,15 +15,19 @@ import { el, setText, setStyle, clamp, damp, ease } from './util.js';
 export class PauseMenu {
   constructor(parent, ctx) {
     this.ctx = ctx;
+    installTheme();
     this.root = el('div', 'ow-menu', parent);
-    const inner = el('div', 'ow-menu-inner', this.root);
+    // left: title, sections, leave at the bottom; right: the settings rows and RESUME
+    const side = el('div', 'pm-side', this.root);
+    el('h1', null, side, 'PAUSED');
+    this.nav = el('div', 'pm-nav', side);
+    this.foot = el('div', 'pm-foot', side);
+    const main = el('div', 'pm-main', this.root);
+    el('div', 'ui-lbl pm-h', main, 'GAME');
+    this.addNav('Game', 'pm-game', () => {}).classList.add('on');
 
-    const h = el('h1', null, inner, 'Paused');
-    h.textContent = 'PAUSED';
-    el('div', 'sub', inner, 'TABLET FPS — TOUCH EDITION');
-    el('div', 'rule', inner);
-
-    this.rows = el('div', null, inner);
+    this.rows = el('div', 'pm-rows', main);
+    const inner = main;
 
     // ---- sensitivity -----------------------------------------------------
     this.sens = this._slider('Mouse Sensitivity', 0.2, 3.0, 0.01, (v) => {
@@ -77,32 +82,39 @@ export class PauseMenu {
     }
 
     // ---- buttons ---------------------------------------------------------
-    const btns = el('div', 'ow-btns', inner);
-    this.resumeBtn = el('button', 'ow-btn primary', btns, 'Resume');
+    const btns = el('div', 'pm-btns', inner);
+    this.resumeBtn = el('button', 'ui-btn go pm-resume', btns, 'Resume');
     this.resumeBtn.type = 'button';
+    this.resumeBtn.dataset.act = 'resume';
     this.resumeBtn.addEventListener('click', () => this.close());
-    // trapped somewhere? the nearest spot on the main walkable area
-    const unstuck = el('button', 'ow-btn', btns, 'Stuck? Move me');
-    unstuck.type = 'button';
-    unstuck.dataset.act = 'unstuck';
-    unstuck.addEventListener('click', () => {
-      this.ctx.peek('unstuck')?.rescue();
-      this.close();
-    });
-    const reset = el('button', 'ow-btn', btns, 'Defaults');
+    const reset = el('button', 'ui-btn', btns, 'Defaults');
     reset.type = 'button';
     reset.addEventListener('click', () => {
       this.sens.set(1);
       this.fov.set(80);
       this.ctx.config.invertY = false;
+      this.syncFromConfig();
     });
-    el('div', 'hint', inner, 'ESC RESUME · WASD MOVE · SHIFT SPRINT · R RELOAD · F USE');
+    // trapped somewhere? the nearest spot on the main walkable area
+    this.addNav('Stuck? Move me', 'unstuck', () => {
+      this.ctx.peek('unstuck')?.rescue();
+      this.close();
+    });
 
     this.open = false;
     this.shown = 0;
     setStyle(this.root, 'display', 'none');
     setStyle(this.root, 'cursor', 'default');
     this.syncFromConfig();
+  }
+
+  /** A section button on the left; `danger` ones sit at the bottom in red. */
+  addNav(label, act, fn, { danger = false } = {}) {
+    const b = el('button', `pm-nav-b${danger ? ' bad' : ''}`, danger ? this.foot : this.nav, label);
+    b.type = 'button';
+    b.dataset.act = act;
+    b.addEventListener('click', fn);
+    return b;
   }
 
   _row(name) {
@@ -159,6 +171,7 @@ export class PauseMenu {
     this.root.classList.remove('ow-closing');
     this.syncFromConfig();
     setStyle(this.root, 'display', '');
+    document.body.classList.add('ow-pm-on');
     document.exitPointerLock?.();
     const t = this.ctx.time;
     // In a live duel the other player keeps playing: never freeze game time.
@@ -178,6 +191,7 @@ export class PauseMenu {
     // their own pointer-events:auto, so the class switches off the whole tree.
     setStyle(this.root, 'pointer-events', 'none');
     this.root.classList.add('ow-closing');
+    document.body.classList.remove('ow-pm-on');
     const t = this.ctx.time;
     if (t && this._prevScale !== undefined) t.scale = this._prevScale;
     this._prevScale = undefined;

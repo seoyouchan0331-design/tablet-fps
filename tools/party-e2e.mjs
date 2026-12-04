@@ -43,12 +43,17 @@ const say = async (p, text, team = false) => {
   await p.fill('[data-act="chat-input"]', text);
   await click(p, 'chat-send');
 };
+/** The leader changes the main menu (mode / sub / map / bots / level), as its buttons do. */
+const pref = (p, k, v) => p.evaluate(([k, v]) => window.__ENGINE__.ctx.peek('match').lobby._setPref(k, v), [k, v]);
+const start = (p) => click(p, 'start');
+const inMenu = (p, timeout = 15000) => waitP(p, () => window.__ENGINE__.ctx.peek('party').phase === 'lobby' && !!document.querySelector('.mm-bar [data-act=start]'), timeout);
 const heard = (p, text, timeout = 15000) => waitP(p, (t) => window.__ENGINE__.ctx.peek('chat').lines.some((l) => l.text === t), timeout, text);
 
 // ---- open / join ------------------------------------------------------------
-await waitAct(A, 'mm-mode-party'); await click(A, 'mm-mode-party'); await click(A, 'start');
-await waitAct(A, 'room-code');
-const code = await A.evaluate(() => document.querySelector('[data-act="room-code"]').textContent.trim());
+await waitAct(A, 'mm-mode-party'); await click(A, 'mm-mode-party');
+await A.evaluate(() => window.__ENGINE__.ctx.peek('party').create());
+await waitP(A, () => /^[A-Z0-9]{5}$/.test(document.querySelector('.mm-code [data-act="room-code"]')?.textContent.trim() ?? ''), 30000).catch(() => fail('no party code on the menu'));
+const code = await A.evaluate(() => document.querySelector('.mm-code [data-act="room-code"]').textContent.trim());
 step(`party ${code}`);
 if (!/^[A-HJ-NP-Z2-9]{5}$/.test(code)) fail(`bad party code ${code}`);
 for (const p of [B, C]) {
@@ -62,22 +67,21 @@ const ids = await Promise.all([A, B, C].map((p) => party(p, () => window.__ENGIN
 step(`ids ${ids}`);
 if (ids.join() !== '0,1,2') fail(`ids ${ids}`);
 
-// chat in the room
-await say(B, 'hi everyone');
-await Promise.all([A, C].map((p) => heard(p, 'hi everyone').catch(() => fail('a room chat line did not reach everyone'))));
-step('room chat reached A and C');
+// (no chat on the main menu: chat is checked in the hill match below)
 
 // names: A calls itself Alpha; everyone's list shows it
-await A.fill('[data-act="name"]', 'Alpha');
-await A.evaluate(() => document.querySelector('[data-act="name"]').dispatchEvent(new Event('change')));
-await waitP(B, () => document.querySelector('[data-act="players"]')?.textContent.includes('Alpha'), 15000).catch(() => fail("B's player list does not show A's name"));
+await A.evaluate(() => window.__ENGINE__.ctx.peek('party').ui.on.name('Alpha'));
+await waitP(B, () => document.querySelector('.mm-stage')?.textContent.includes('Alpha'), 15000).catch(() => fail("B's party slots do not show A's name"));
 
 // host settings reach the guests
-await click(A, 'map-lanes');
+await pref(A, 'sub', 'ffa');
+await pref(A, 'bots', 0);
+await pref(A, 'map', 'lanes');
 await waitP(C, () => window.__ENGINE__.ctx.peek('party').settings.map === 'lanes', 15000).catch(() => fail('guest did not get the map pick'));
-await click(B, 'primary-smg');
+await B.evaluate(() => window.__ENGINE__.ctx.peek('party').setPrimary('smg'));
+await waitP(B, () => document.querySelector('.mm-bar [data-act=start]')?.disabled === true, 5000).catch(() => fail('a guest can press START'));
 await B.screenshot({ path: 'shots/party-lobby.png' });
-for (const p of [A, B, C]) await click(p, 'ready');
+await start(A);
 const dump = () => Promise.all([A, B, C].map((p) => party(p, () => { const P = window.__ENGINE__.ctx.peek('party'); return JSON.stringify({ me: P.me, phase: P.phase, live: P.live, players: [...P.players.values()].map((x) => [x.id, x.ready]), rules: P.rules?.state }); })));
 try {
   await Promise.all([A, B, C].map((p) => waitP(p, () => window.__ENGINE__.ctx.peek('party').live === true)));
@@ -181,23 +185,26 @@ await Promise.all([A, B, D].map((p) => waitAct(p, 'result', 15000).catch(() => f
 const res = await B.evaluate(() => document.querySelector('[data-act="result"]').textContent);
 step(`B result: ${res}`);
 if (res !== 'Alpha WINS') fail(`B should see Alpha win, saw ${res}`);
+const mvp = await B.evaluate(() => document.querySelector('.rs .cd.mvp .nm')?.textContent);
+step(`MVP on B's results: ${mvp}`);
+if (mvp !== 'Alpha') fail('the winner should be the MVP');
+await B.screenshot({ path: 'shots/party-results.png' });
 await click(A, 'again');
-await waitAct(B, 'ready', 15000).catch(() => fail('guest not back in the room'));
+await inMenu(B).catch(() => fail('guest not back in the room'));
 const ph = await Promise.all([A, B].map((p) => party(p, () => window.__ENGINE__.ctx.peek('party').phase)));
 if (ph.join() !== 'lobby,lobby') fail(`phases after BACK TO ROOM: ${ph}`);
 step('back in the room');
 
 // ---- bots ----------------------------------------------------------------------------
-await click(A, 'add-bot');
-await click(A, 'add-bot');
+await pref(A, 'bots', 2);
 await waitP(B, () => [...window.__ENGINE__.ctx.peek('party').players.values()].filter((p) => p.bot).length === 2, 15000).catch(() => fail('B does not list the two bots'));
-await click(A, 'remove-bot');
+await pref(A, 'bots', 1);
 await waitP(B, () => [...window.__ENGINE__.ctx.peek('party').players.values()].filter((p) => p.bot).length === 1, 15000).catch(() => fail('bot not removed'));
-await click(A, 'map-town');
-await click(A, 'bots-hard');
+await pref(A, 'map', 'town');
+await pref(A, 'level', 'hard');
 await waitP(B, () => window.__ENGINE__.ctx.peek('party').settings.botLevel === 'hard', 15000).catch(() => fail('bot level did not reach the guest'));
 await D.close();
-for (const p of [A, B]) await click(p, 'ready');
+await start(A);
 await Promise.all([A, B].map((p) => waitP(p, () => window.__ENGINE__.ctx.peek('party').live === true, 60000).catch(() => fail('bot match never went live'))));
 const botId = await A.evaluate(() => [...window.__ENGINE__.ctx.peek('party').players.values()].find((p) => p.bot).id);
 const p0 = await B.evaluate((id) => { const a = window.__ENGINE__.ctx.peek('opponent').get(id)?.avatar; return a ? [a.position.x, a.position.z, a.alive] : null; }, botId);
@@ -223,15 +230,13 @@ const backToRoom = async () => {
   await A.evaluate(() => { window.__ENGINE__.ctx.peek('party').rules.timeLeft = 0.01; });
   await Promise.all([A, B].map((p) => waitAct(p, 'result', 20000).catch(() => fail('no results screen'))));
   await click(A, 'again');
-  await waitAct(B, 'ready', 15000).catch(() => fail('guest not back in the room'));
+  await inMenu(B).catch(() => fail('guest not back in the room'));
 };
 await backToRoom();
-await click(A, 'remove-bot');
-await click(A, 'mode-koth');
+await pref(A, 'bots', 0);
+await pref(A, 'sub', 'koth');
 await waitP(B, () => window.__ENGINE__.ctx.peek('party').settings.mode === 'koth', 15000).catch(() => fail('mode did not reach the guest'));
-const teams = await A.evaluate(() => [...window.__ENGINE__.ctx.peek('party').players.values()].map((p) => p.team));
-if (new Set(teams).size < 2) await click(B, 'switch-team');
-for (const p of [A, B]) await click(p, 'ready');
+await start(A);
 await Promise.all([A, B].map((p) => waitP(p, () => window.__ENGINE__.ctx.peek('party').live === true, 60000).catch(() => fail('hill match never went live'))));
 await A.evaluate(() => window.__ENGINE__.ctx.peek('player').movement.teleport(5, 0.03, 0));
 await B.evaluate(() => window.__ENGINE__.ctx.peek('player').movement.teleport(-29.5, 0.03, 0));
@@ -255,9 +260,9 @@ if (hill.hud < 2) fail("A's HUD does not show the hill points");
 
 // ---- bomb: the guest carries the bomb into a site and plants it with the hold button ---------
 await backToRoom();
-await click(A, 'mode-bomb');
+await pref(A, 'mode', 'bomb');
 await waitP(B, () => window.__ENGINE__.ctx.peek('party').settings.mode === 'bomb', 15000).catch(() => fail('bomb mode did not reach the guest'));
-for (const p of [A, B]) await click(p, 'ready');
+await start(A);
 await Promise.all([A, B].map((p) => waitP(p, () => window.__ENGINE__.ctx.peek('party').live === true, 60000).catch(() => fail('bomb match never went live'))));
 const bTeam = await A.evaluate(() => {
   const P = window.__ENGINE__.ctx.peek('party'); const R = P.rules;
@@ -281,9 +286,10 @@ await Promise.all([A, B].map((p) => waitAct(p, 'result', 20000).catch(() => fail
 
 // ---- gun game ------------------------------------------------------------------------------
 await backToRoom();
-await click(A, 'mode-gun');
+await pref(A, 'mode', 'party');
+await pref(A, 'sub', 'gun');
 await waitP(B, () => window.__ENGINE__.ctx.peek('party').settings.mode === 'gun', 15000).catch(() => fail('gun mode did not reach the guest'));
-for (const p of [A, B]) await click(p, 'ready');
+await start(A);
 await Promise.all([A, B].map((p) => waitP(p, () => window.__ENGINE__.ctx.peek('party').live === true, 60000).catch(() => fail('gun game never went live'))));
 const w0 = await B.evaluate(() => window.__ENGINE__.ctx.peek('weapons').activeId);
 // two kills for B, booked by the host's rules

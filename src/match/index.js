@@ -42,6 +42,7 @@ import { saveSettings } from '../core/settings.js';
 import { Scoreboard, scoreRows } from '../ui/scoreboard.js';
 import { PARTY_MODES, isTeamMode } from '../party/rules.js';
 import { playerName, levels } from '../ui/party.js';
+import { ResultsScreen } from '../ui/results.js';
 
 const STATE_HZ = 30;
 /** Both sides ping every second; silence this long means the other device is gone. */
@@ -100,7 +101,13 @@ export class MatchSystem {
       stats: () => this.ctx.peek('stats')?.summary(),
       openSettings: () => this._openSettings(),
       friends: () => this.ctx.peek('friends')?.toggle(true),
-      invited: () => this.ctx.peek('friends')?.invited ?? [],
+      partyState: () => this.ctx.peek('party')?.menuState?.() ?? null,
+      start: (prefs) => this._menuStart(prefs),
+      prefsChanged: (prefs) => this.ctx.peek('party')?.setMenuPrefs?.(prefs),
+      leaveParty: () => this.ctx.peek('party')?.leave(),
+      friendList: () => this.ctx.peek('friends')?.menuList?.() ?? [],
+      invite: (code) => this.ctx.peek('friends')?.invite(code),
+      primary: (id) => this.ctx.peek('party')?.setPrimary?.(id),
       robot: () => {
         if (typeof document === 'undefined') return null;
         this._robot ??= new RobotCard();
@@ -121,6 +128,8 @@ export class MatchSystem {
         // the arena shows through: no HUD and no gun in hand behind the menu
         if (typeof document !== 'undefined') document.body.classList.toggle('ow-mm-on', on);
         if (this.ctx.viewScene) this.ctx.viewScene.visible = !on;
+        const w = this.ctx.peek('weapons');
+        if (on && w) w.secondaryPick = this.lobby.secondary;
         if (on) this._robot?.start();
         else this._robot?.stop();
       },
@@ -160,12 +169,26 @@ export class MatchSystem {
 
   // ------------------------------------------------------------------ flow --
   showMenu(error = '') {
-    this.ctx.peek('chat')?.detach();
+    if (!this.ctx.peek('party')?.active) this.ctx.peek('chat')?.detach();
     this._teardownMatch();
     this.phase = 'menu';
     this.ctx.peek('practice')?.setActive(true);
     this.ctx.peek('player')?.setControlEnabled?.(false);
     this.lobby.showMenu(error);
+  }
+
+  /** START on the main menu: alone, or as the party's leader. */
+  _menuStart(prefs) {
+    const P = this.ctx.peek('party');
+    if (P?.phase === 'lobby') {
+      if (!P.host) return;
+      const humans = [...P.players.values()].filter((p) => !p.bot).length;
+      if (prefs.mode === 'duel') return humans === 2 ? P.startDuel() : this.createRoom();
+      return P.goMatch(prefs);
+    }
+    if (prefs.mode === 'duel') return this.createRoom();
+    const mode = prefs.mode === 'party' ? prefs.sub : prefs.mode === 'bots' ? 'tdm' : 'bomb';
+    P?.startSolo({ mode, map: prefs.map, bots: Math.max(1, prefs.bots), level: prefs.level, coop: prefs.mode === 'bots', primary: this.lobby.primary });
   }
 
   /** BOMB from the menu: a party room set to BOMB (friends join, the host adds bots). */
@@ -390,6 +413,7 @@ export class MatchSystem {
     ctx.events.emit('match:start', {}); // kill counters / banners reset
     this.rematch = { host: false, guest: false };
     this.lobby.hide();
+    this.results?.hide();
     ctx.config.aimAssist = this.settings.aimAssist;
     ctx.peek('practice')?.setActive(false);
     ctx.peek('world')?.load?.(this.settings.map ?? 'grid'); // both sides build the host's pick
@@ -477,14 +501,27 @@ export class MatchSystem {
 
   _renderResults() {
     if (this.phase !== 'results') return;
-    this.lobby.showResults({
-      win: this._winner === this.role,
-      score: { me: this.score[this.role], them: this.score[this.other] },
-      waiting: this.rematch[this.role],
+    this.results ??= new ResultsScreen(document.getElementById('ui') ?? document.body);
+    const win = this._winner === this.role;
+    const b = this._duelBoard();
+    const rows = b.rows.map((r) => ({ ...r, score: 100 * r.k, team: r.me ? 0 : 1 }));
+    const waiting = this.rematch[this.role];
+    this.results.show({
+      result: win ? 'win' : 'loss',
+      title: win ? 'YOU WIN' : 'YOU LOSE',
+      sub: 'ROUNDS WON',
+      mode: 'DUEL',
+      map: MAPS[this.settings.map]?.label ?? '',
+      us: b.teams[0], them: b.teams[1],
+      rows, cards: rows, mvp: win ? rows[0].id : rows[1].id,
+      again: waiting ? 'WAITING…' : 'REMATCH', againAct: 'rematch', againDisabled: waiting,
+      onAgain: () => this.requestRematch(),
+      onLeave: () => this.leave(),
     });
   }
 
   _teardownMatch() {
+    this.results?.hide();
     this.roundPick?.hide();
     this.deathRecap?.hide();
     this._killcam = null;

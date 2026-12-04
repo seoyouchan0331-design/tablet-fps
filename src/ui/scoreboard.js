@@ -7,25 +7,26 @@
  *   data: { title, sub, teams?: [a, b], rows: [{id, name, team, k, d, a, lv, bot, dead, me}] }
  */
 import { el } from './util.js';
+import { installTheme } from './theme.js';
 
 const CSS = `
 .ow-sb { position: fixed; inset: 0; z-index: 34; display: none; align-items: flex-start; justify-content: center; padding-top: max(70px, 9vh);
-  pointer-events: none; font-family: "Inter","Helvetica Neue",Arial,sans-serif; color: #eef1f5; }
+  pointer-events: none; font-family: var(--ff-b); color: #f1f4f8; }
 .ow-sb.on { display: flex; }
-.ow-sb .box { width: min(860px, 94vw); background: rgba(12,16,22,.9); border: 1px solid rgba(255,255,255,.1); }
+.ow-sb .box { width: min(860px, 94vw); background: rgba(13,16,21,.94); border: 1px solid var(--line); border-top: 3px solid var(--go); }
 .ow-sb .hd { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,.1); }
-.ow-sb .hd .t { font-weight: 800; font-size: 14px; letter-spacing: .16em; color: #8a94a6; }
-.ow-sb .hd .sc { font-weight: 800; font-size: 30px; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
-.ow-sb .hd .sc .c0 { color: #3df2ff; } .ow-sb .hd .sc .c1 { color: #ff7a52; } .ow-sb .hd .sc i { font-style: normal; color: #8a94a6; margin: 0 10px; font-size: 20px; }
+.ow-sb .hd .t { font-family: var(--ff-d); font-weight: 800; font-size: 16px; letter-spacing: .16em; color: #8a94a6; }
+.ow-sb .hd .sc { font-family: var(--ff-d); font-weight: 800; font-size: 36px; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.ow-sb .hd .sc .c0 { color: var(--sel); } .ow-sb .hd .sc .c1 { color: var(--foe); } .ow-sb .hd .sc i { font-style: normal; color: #8a94a6; margin: 0 10px; font-size: 20px; }
 .ow-sb .hd .s { font-weight: 600; font-size: 13px; color: #8a94a6; }
 .ow-sb table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.ow-sb th { font-weight: 700; font-size: 11px; letter-spacing: .16em; color: #8a94a6; padding: 8px 12px 6px; text-align: right; }
+.ow-sb th { font-family: var(--ff-d); font-weight: 700; font-size: 12px; letter-spacing: .16em; color: #8a94a6; padding: 8px 12px 6px; text-align: right; }
 .ow-sb th:first-child, .ow-sb td:first-child { text-align: left; }
 .ow-sb td { padding: 0 12px; height: 38px; font-weight: 600; font-size: 15px; text-align: right; border-top: 1px solid rgba(255,255,255,.06); }
 .ow-sb td.n { display: flex; align-items: center; gap: 10px; height: 38px; }
-.ow-sb td.n b { font-weight: 700; } .ow-sb td.n small { font-size: 11px; font-weight: 700; color: #8a94a6; letter-spacing: .08em; }
+.ow-sb td.n b { font-family: var(--ff-d); font-weight: 700; font-size: 17px; letter-spacing: .03em; } .ow-sb td.n small { font-size: 11px; font-weight: 700; color: #8a94a6; letter-spacing: .08em; }
 .ow-sb .bar { width: 4px; height: 22px; background: #8a94a6; flex: none; }
-.ow-sb tr.t0 .bar { background: #3df2ff; } .ow-sb tr.t1 .bar { background: #ff7a52; }
+.ow-sb tr.t0 .bar { background: var(--sel); } .ow-sb tr.t1 .bar { background: var(--foe); }
 .ow-sb tr.sep td { height: 8px; border: none; }
 .ow-sb tr.me td { background: rgba(255,255,255,.08); } .ow-sb tr.me td.n b { color: #fff; }
 .ow-sb tr.dead td { color: #6a7384; } .ow-sb tr.dead td.n b { text-decoration: line-through; text-decoration-color: rgba(255,90,80,.7); }
@@ -33,13 +34,14 @@ const CSS = `
 .ow-sb .ft { padding: 8px; text-align: center; font-size: 11px; letter-spacing: .14em; color: #6a7384; border-top: 1px solid rgba(255,255,255,.06); }
 .ow-sb-btn { position: fixed; right: max(150px, calc(env(safe-area-inset-right) + 150px)); top: 16px; z-index: 33; height: 44px; padding: 0 14px;
   border-radius: 22px; border: 2px solid rgba(255,255,255,.3); background: rgba(10,14,18,.5); color: #e8f4f8;
-  font: 700 13px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .06em; display: none; pointer-events: auto; }
+  font: 700 14px var(--ff-d); letter-spacing: .1em; display: none; pointer-events: auto; }
 .ow-sb-btn.on { display: block; }
 @media (max-height: 560px) { .ow-sb { padding-top: 54px; } .ow-sb td, .ow-sb td.n { height: 30px; font-size: 13px; } .ow-sb .hd .sc { font-size: 24px; } }
 `;
 
 export class Scoreboard {
   constructor(host, { touch = false } = {}) {
+    installTheme();
     this.style = document.createElement('style');
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
