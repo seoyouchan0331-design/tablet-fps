@@ -719,6 +719,112 @@ export class MeleeSystem {
     ctx.events.emit('melee:strike', { kind, hit: hitActors.size > 0 });
   }
 
+  /**
+   * Balisong physics. The hand holds handle a (the pose's frame); the blade
+   * hangs on pin a and handle b on the blade, and both swing as the wrist
+   * moves them: each is a pendulum on its pin, pushed by gravity less the
+   * pin's own acceleration, and left behind when the wrist turns. As on a
+   * real one, each part turns only half a turn against the one it hangs on
+   * and stops there with a small knock:
+   *   s  the blade against handle a: 0 open, π shut
+   *   b  handle b against the blade: 0 open, π shut
+   * A key's `lock` ('open' | 'shut') means the fist holds both handles (the
+   * motion starts and ends that way); a key's `kick` / `kickB` (rad/s) is a
+   * flick of the thumb or fingers that sets a part going as the clip passes it.
+   */
+  _flip(P, t, clip, dt) {
+    const F = this._fs ?? (this._fs = { s: 0, sv: 0, b: 0, bv: 0, pv: new THREE.Vector3(), pp: new THREE.Vector3(), qp: new THREE.Quaternion(), w: 0, has: false, t: 0, clip: null });
+    // the clip's own state at t: the last key's lock, the kicks passed since last frame
+    let lock = 'open';
+    for (const k of clip) {
+      if (k.t > t + 1e-6) break;
+      if (k.lock !== undefined) lock = k.lock;
+    }
+    const fresh = F.clip !== clip || t < F.t - 1e-6;
+    if (fresh) F.t = t; // a new clip (or a seek back): kicks from here on
+    for (const k of clip) if ((k.kick || k.kickB) && k.t > F.t && k.t <= t + 1e-6) {
+      // a flick sets the blade going; handle b keeps its own way (so against the blade it goes the other way)
+      F.sv += k.kick ?? 0;
+      F.bv += (k.kickB ?? 0) - (k.kick ?? 0);
+    }
+    F.t = t;
+    F.clip = clip;
+    if (!(dt > 0) || this.hold) {
+      // no time going by (the knife put on screen, tests holding a frame): no forces, just stay put
+      if (!F.has) { F.s = F.b = lock === 'shut' ? Math.PI : 0; F.sv = F.bv = 0; }
+      F.has = true;
+      F.pp.copy(P.p); F.qp.copy(P.q); F.pv.set(0, 0, 0); F.w = 0;
+    } else {
+      const h = Math.min(dt, 1 / 30);
+      if (!F.has) { F.pp.copy(P.p); F.qp.copy(P.q); F.has = true; }
+      // the pin's acceleration and the wrist's turn about the pins (smoothed: the pose is a curve sampled per frame)
+      const v = _v.copy(P.p).sub(F.pp).divideScalar(h);
+      const acc = _v2.copy(v).sub(F.pv).divideScalar(h);
+      F.pv.lerp(v, 0.6);
+      _qb.copy(F.qp).invert().multiply(P.q);
+      if (_qb.w < 0) _qb.set(-_qb.x, -_qb.y, -_qb.z, -_qb.w);
+      const w = (2 * Math.atan2(_qb.x, _qb.w)) / h;
+      const alpha = (w - F.w) / h;
+      F.w += (w - F.w) * 0.6;
+      F.pp.copy(P.p); F.qp.copy(P.q);
+      // gravity less the pin's acceleration, in the hand's frame (only y, z matter: the pins run along x)
+      _v3.set(0, -9.8, 0).sub(acc.clampLength(0, 80)).applyQuaternion(_qa.copy(P.q).invert());
+      const gy = _v3.y, gz = _v3.z;
+      const torque = (ang, base) => {
+        // a part pointing `base` (+1 to the butt, -1 to the tip) turned by ang about x: its push about x
+        const cy = -base * Math.sin(ang), cz = base * Math.cos(ang);
+        return cy * gz - cz * gy;
+      };
+      const A = Math.max(-400, Math.min(400, alpha));
+      const n = 4, st = h / n;
+      for (let i = 0; i < n; i++) {
+        // the blade (tip end, base -1) on pin a; handle b (butt end, base +1) on the blade
+        const bladeAcc = 7 * torque(F.s, -1) - A;
+        const bAcc = 8 * torque(F.s + F.b, 1) - A - bladeAcc;
+        F.sv += (bladeAcc - 0.5 * F.sv) * st;
+        F.bv += (bAcc - 0.5 * F.bv) * st;
+        if (lock) {
+          // held in the fist: pulled firmly to open or shut
+          const goal = lock === 'shut' ? Math.PI : 0;
+          F.sv += (-900 * (F.s - goal) - 55 * F.sv) * st;
+          F.bv += (-900 * (F.b - goal) - 55 * F.bv) * st;
+        }
+        F.s += F.sv * st;
+        F.b += F.bv * st;
+        // the stops: half a turn each way, a small knock back. Handle b
+        // rides on the blade but is not stopped with it: it carries on
+        // round (that is what wraps it over the blade when a flip shuts)
+        const sv0 = F.sv;
+        if (F.s < 0) { F.s = 0; if (F.sv < 0) F.sv *= -0.18; }
+        if (F.s > Math.PI) { F.s = Math.PI; if (F.sv > 0) F.sv *= -0.18; }
+        F.bv += sv0 - F.sv;
+        if (F.b < 0) { F.b = 0; if (F.bv < 0) F.bv *= -0.18; }
+        if (F.b > Math.PI) { F.b = Math.PI; if (F.bv > 0) F.bv *= -0.18; }
+      }
+    }
+    P.s = F.s;
+    P.a = -F.s;
+    P.b = F.b;
+  }
+
+  /** Tests: play a clip from its start to t in even 1/60 s steps (the flips are simulated), then hold there. */
+  seek(name, t) {
+    this.hold = false;
+    this._play(name);
+    this._blendT = BLEND;
+    if (this._fs) this._fs.has = false;
+    const clip = this._clip;
+    const lock0 = clip[0].lock;
+    this._applyPose(0, clip, 0);
+    if (this._fs) { this._fs.s = this._fs.b = lock0 === 'shut' ? Math.PI : 0; this._fs.sv = this._fs.bv = 0; }
+    for (let k = 1; k / 60 <= t + 1e-9; k++) {
+      this._t = k / 60;
+      this._applyPose(this._t, clip, 1 / 60);
+    }
+    this._t = t;
+    this.hold = true;
+  }
+
   /** Knife, hands and trail for clip time t. */
   _applyPose(t, clip, dt = 0, pl = null) {
     const cam = this.ctx.camera;
@@ -761,6 +867,9 @@ export class MeleeSystem {
     const bobA = Math.min(1, speed / 6) * 0.009;
     P.p.x += sw.x + Math.sin(this._bob) * bobA;
     P.p.y += sw.y - Math.abs(Math.cos(this._bob)) * bobA;
+
+    // a balisong: the blade and the free handle swing on their own (see _flip)
+    if (this.set.flip) this._flip(P, t, clip, dt);
 
     // knife = pose + spin about its flat's normal through the pivot (the
     // middle of the grip, or the karambit's ring); the hand does not spin
