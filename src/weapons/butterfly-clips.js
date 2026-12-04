@@ -6,6 +6,7 @@
  * The hand poses they are keyed from live in butterfly-pose.js.
  */
 import ANIM from './models/butterfly-anim.json';
+import { scr } from './butterfly-pose.js';
 
 /** A baked clip: two keys for its length, the motion itself in `baked` (knife.js sampleClip). */
 function baked(name) {
@@ -26,17 +27,32 @@ function baked(name) {
 
 export const BUTTERFLY_CLIPS = Object.fromEntries(['draw', 'stab1', 'stab2', 'stab3', 'heavy', 'inspect'].map((k) => [k, baked(k)]));
 
+// The left hand, in the heavy only: up under the right fist for the two-handed
+// thrust, then palm up under the flips down left, and away. `at`: 'off' (out of
+// sight below), 'cup' (on the right fist), or a place on screen with the way
+// its fingers point and its back faces; `pose`: its fingers from that key on.
+const LOW_PALM = { p: scr(0.36, 0.86, 0.28), f: [0.62, 0.12, -0.78], b: [0.05, -1, 0.1] };
+BUTTERFLY_CLIPS.heavy.left = [
+  { t: 0, at: 'off', pose: 'open' },
+  { t: 0.1, at: 'off' },
+  { t: 0.26, at: 'cup', pose: 'cup' },
+  { t: 0.6, at: 'cup' },
+  { t: 0.76, at: LOW_PALM, pose: 'open' },
+  { t: 1.04, at: LOW_PALM },
+  { t: 1.3, at: 'off' },
+];
+
 export const BUTTERFLY_SET = {
   clips: BUTTERFLY_CLIPS,
   combo: ['stab1', 'stab2', 'stab3'],
-  strike: { stab1: 0.1, stab2: 0.11, stab3: 0.11, heavy: 0.32 },
+  strike: { stab1: 0.1, stab2: 0.11, stab3: 0.11, heavy: 0.29 },
   chainAt: 0.24, // the next click may cut the recovery short
   comboGap: 0.8, // later than this, the next click starts over at one
-  free: { heavy: 0.6 }, // the flourish after a heavy does not hold the knife up
+  free: { heavy: 0.64 }, // the flourish after a heavy does not hold the knife up
   trail: {
     stab1: [[0.05, 0.15]],
     stab2: [[0.05, 0.19]],
     stab3: [[0.05, 0.2]],
-    heavy: [[0.24, 0.42]],
+    heavy: [[0.23, 0.4]],
   },
 };

@@ -201,6 +201,14 @@ const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const TWIRL_AXIS = new THREE.Vector3(-0.5, 0.22, -0.84).normalize(); // a balisong twirl's pin: forward, left, a little up (the wrist stays straight)
 const TWIRL_CLIPS = new Set(['inspect', 'heavy']);
+// the left hand: out of sight below, and on the right fist (from the right hand's
+// place, in camera space: a little left of and under it, fingers wrapped over)
+const L_OFF = { p: [-0.16, -0.5, -0.16], f: [0.2, 0.5, -0.85], b: [-1, 0, 0] };
+const L_CUP = { p: [-0.06, -0.045, 0.005], f: [0.45, 0.55, -0.7], b: [-1, 0, 0] };
+const _lpA = new THREE.Vector3();
+const _lpB = new THREE.Vector3();
+const _lqA = new THREE.Quaternion();
+const _lqB = new THREE.Quaternion();
 const TWIRL_IN = 0.18; // s into or out of a twirl's index grip
 const TWIRL_SHIFT = new THREE.Vector3(0.02, -0.05, 0.12); // a twirl's hand: nearer the eye and lower (it rises as it turns)
 const GHOST_AT = [0.25, 0.5, 0.75]; // motion blur copies: how far back toward last frame's pose
@@ -544,6 +552,12 @@ export class MeleeSystem {
       // one hand, no arm: the knife hand alone
       this.armR = new Arm(1, handMats, { shoulderX: 0.205, shoulderY: -0.2, shoulderZ: 0.06, pose: 'fist' });
       this.anchor.add(this.armR.root);
+      // the other hand, for the clips that use it (the balisong's heavy)
+      this.armL = new Arm(-1, handMats, { scale: 0.97, shoulderX: 0.2, shoulderY: -0.22, shoulderZ: 0.02, pose: 'open' });
+      this.armL.root.visible = false;
+      this.anchor.add(this.armL.root);
+      this._lP = new THREE.Vector3().fromArray(L_OFF.p);
+      this._lQ = handBasis(new THREE.Quaternion(), ...L_OFF.f, ...L_OFF.b);
     }
 
     // ---- slash trail: a ribbon behind the blade, additive ----
@@ -761,6 +775,48 @@ export class MeleeSystem {
       this.anchor.add(g);
       return { g, f, mats, hd: g.userData.handles };
     });
+  }
+
+  /** A key of the left hand's track as a place and a turn. */
+  _leftAt(at, p, q) {
+    const k = at === 'off' ? L_OFF : at === 'cup' ? L_CUP : at;
+    p.fromArray(k.p);
+    if (at === 'cup') p.add(this._handP);
+    handBasis(q, ...k.f, ...k.b);
+  }
+
+  /** The left hand: follows the clip's `left` track, or goes away below. */
+  _leftHand(dt) {
+    const track = this._clip?.left;
+    const L = this.armL;
+    let pose = L.pose;
+    let show;
+    if (track) {
+      const t = this._t;
+      let i = 0;
+      while (i < track.length - 2 && track[i + 1].t <= t) i++;
+      const a = track[i];
+      const b = track[i + 1];
+      let u = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+      u = u * u * (3 - 2 * u);
+      this._leftAt(a.at, _lpA, _lqA);
+      this._leftAt(b.at, _lpB, _lqB);
+      this._lP.lerpVectors(_lpA, _lpB, u);
+      this._lQ.slerpQuaternions(_lqA, _lqB, u);
+      for (const k of track) if (k.pose && k.t - 0.08 <= t) pose = k.pose;
+      show = t >= b.t ? b.at !== 'off' : !(a.at === 'off' && b.at === 'off');
+    } else {
+      this._leftAt('off', _lpA, _lqA);
+      const k = dt > 0 ? 1 - Math.exp(-dt / 0.06) : 1;
+      this._lP.lerp(_lpA, k);
+      this._lQ.slerp(_lqA, k);
+      show = L.root.visible && this._lP.distanceTo(_lpA) > 0.02;
+    }
+    L.root.visible = show;
+    if (!show) return;
+    L.solve(this._lP, this._lQ);
+    if (dt > 0) L.easePose(pose, 1 - Math.exp(-dt / 0.04));
+    else if (L.pose !== pose) L.setPose(pose);
   }
 
   _blur(P, dt) {
@@ -1017,6 +1073,7 @@ export class MeleeSystem {
           // start with the index the way the fingers already point, the back
           // of the hand the way it already faces: the hand turns the short way
           if (_v.dot(_v2.set(0, 0, -1).applyQuaternion(P.h)) < 0) _v.negate();
+          if (_v.dot(TWIRL_AXIS) < -0.2) _v.negate(); // but never back at the eye
           this._twBack.set(0, 1, 0).applyQuaternion(P.h);
         } else if (_v.dot(this._twDir) < 0) _v.negate();
         this._twDir.copy(_v);
@@ -1088,6 +1145,7 @@ export class MeleeSystem {
         this._heldA = P.s + P.a;
         this.armR.yieldTo(this._cols);
       }
+      if (this.armL) this._leftHand(dt);
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----

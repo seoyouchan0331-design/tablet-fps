@@ -36,6 +36,15 @@ export const POSE = {
   hwindUp: [scr(0.88, 0.14, 0.24), aim([0.35, 0.85, 0.35], [-0.65, -0.3, -0.7])], // high right over the shoulder, edge facing down-left
   hcut: [scr(0.52, 0.56, 0.37), aim([-0.6, 0.45, -0.66], [-0.6, -0.8, 0])], // down through the middle at full reach
   hend: [scr(0.24, 0.9, 0.31), aim([-0.72, 0.15, -0.68], [-0.3, -0.9, 0.3])], // followed through low left
+  // heavy (two hands): a twist, drawn back low, driven dead ahead with the other hand on the fist
+  hpre: [scr(0.66, 0.8, 0.27), aim([-0.7, 0.25, -0.67], [0.1, 0.95, 0.2])], // the wrist twisted, palm up
+  hback: [scr(0.72, 0.92, 0.22), aim([-0.15, 0.3, -0.94], [0.05, -1, 0.3])], // pulled back low right, point ahead
+  hthrust: [scr(0.55, 0.68, 0.36), aim([-0.32, 0.3, -0.9], [0.05, -1, 0.3])], // driven in, both hands, at the crosshair
+  hthrust2: [scr(0.54, 0.67, 0.38), aim([-0.3, 0.28, -0.91], [0.05, -1, 0.3])], // leaned on a little more
+  hlowL: [scr(0.4, 0.74, 0.31), aim([-1, 0.1, -0.2], [0, -1, 0.1])], // snapped down left, flat to us
+  hlowL2: [scr(0.42, 0.7, 0.31), aim([-0.5, 0.85, -0.1], [-0.85, -0.5, 0])], // the wrist rolled up for the flip back
+  hmid: [scr(0.58, 0.64, 0.3), aim([-1, 0, -0.1], [0, -1, 0])], // to the middle, open hand: the fan
+  hfanR: [scr(0.66, 0.58, 0.31), aim([-0.9, 0.2, -0.3], [0.1, -0.9, 0.4])], // carried up and right, tilted
   // inspect: a turn of the wrist sets each flip in its own plane
   insA: [scr(0.66, 0.55, 0.3), aim([-0.15, 0.95, -0.25], [-0.75, -0.1, -0.65])], // stood up, flat three-quarters to us
   insA2: [scr(0.63, 0.5, 0.3), aim([0.15, 0.95, -0.25], [-0.35, -0.05, -0.93])], // rolled: nearly side on

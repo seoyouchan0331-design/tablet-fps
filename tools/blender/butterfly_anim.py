@@ -280,8 +280,24 @@ if not from_blend:
     # heavy: drawn up high right over the shoulder, a big diagonal cut down
     # through the middle to low left, held a beat, back to guard
     c = C['heavy'] = Clip()
-    c.H(0, 'idle'); c.H(0.12, 'hraise'); c.H(0.24, 'hwindUp'); c.H(0.33, 'hcut', hit=True); c.H(0.41, 'hend'); c.H(0.55, 'hend'); c.H(0.72, 'guard'); c.H(0.76, 'guard')
-    c.flourish(0.76)
+    # heavy, after a reference clip (times are its own): a twist of the wrist,
+    # drawn back low right, driven dead ahead with the left hand on the fist,
+    # leaned on; snapped down left for a rollover shut and open over the left
+    # palm; to the middle for a long fan, up right, a second fan that shuts;
+    # caught upright in the fist, flicked open, the rest
+    c.smooth = True
+    c.H(0, 'idle'); c.H(0.13, 'hpre'); c.H(0.23, 'hback'); c.H(0.29, 'hthrust', hit=True)
+    c.H(0.45, 'hthrust2'); c.H(0.58, 'hthrust2')
+    c.H(0.67, 'hlowL')
+    c.close(0.7, 0.09, 'hlowL', 0.1); c.H(0.88, 'hlowL2')
+    c.open(0.9, 0.09, 'hlowL', 0.1); c.H(1.1, 'hlowL')
+    c.H(1.28, 'hmid'); c.fanX(1.16, 1.7, 2, False); c.H(1.55, 'hfanR')
+    c.H(1.78, 'hmid'); c.fanX(1.8, 2.3, 2, True); c.H(2.1, 'hfanR')
+    c.H(2.38, 'alignV'); c.G(2.3, 'bfFlick')
+    c.H(2.48, 'finale', hit=True); c.G(2.46, 'fist')
+    c.H(2.6, 'finale2'); c.H(2.72, 'finale2')
+    c.open(2.76, 0.1, 'show', 0.1)
+    c.H(3.05, 'show'); c.H(3.4, 'idle')
 
     # inspect, after a reference clip of a real combo, read off its slow motion
     # every 1/60 s of real time (the times below are the reference's):
@@ -378,7 +394,7 @@ POSE_IX = {'fist': 0, 'bfFlick': 1, 'bfSafe': 2, 'bfTwirl': 3}  # the skin's `po
 # and starts again, which reads as a stutter between flips. A short Gaussian
 # over the baked hand path rounds those corners; near the catch the window
 # shrinks so it still lands "딱".
-SMOOTH_HAND = {'inspect': (3.0, [5.32], 0.07)}  # sigma (frames), sharp times (s), radius (s)
+SMOOTH_HAND = {'inspect': (3.0, [5.32], 0.07), 'heavy': (2.5, [0.29, 2.48], 0.06)}  # sigma (frames), sharp times (s), radius (s)
 
 def smooth_hand(P, Q, n, sig, sharp, rad):
     def sg(j):
