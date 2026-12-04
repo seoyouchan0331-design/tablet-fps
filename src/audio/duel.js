@@ -28,7 +28,7 @@ const SHOT_FILES = { rifle: 'rifle', smg: 'smg', pistol: 'pistol', shotgun: 'sho
 // footsteps are synthesised (synth.js synthStep), not recorded: no files
 const STEP_FILES = [];
 /** Blasts and the orbital laser (Kenney Sci-Fi Sounds, CC0). */
-const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact', 'bf/clack1', 'bf/clack2', 'bf/clack3', 'bf/clack4', 'bf/equip', 'bf/inspect', 'bf/ret'];
+const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact', 'bf/clack1', 'bf/clack2', 'bf/clack3', 'bf/clack4', 'bf/equip', 'bf/inspect', 'bf/ret', 'bf/heavy'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };

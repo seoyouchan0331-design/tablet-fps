@@ -38,8 +38,9 @@ export { KNIFE_CLIPS };
 /** The combat knife's motions (a forward grip, spun about the middle of the grip). */
 const KNIFE_SET = { clips: KNIFE_CLIPS, strike: STRIKE, trail: TRAIL, combo: COMBO };
 
-// clip time the balisong's left-click return recording starts (return start + 0.08)
-const RET_SFX_AT = { stab1: 0.48, stab2: 0.4, stab3: 0.42 };
+// clip time a balisong clip's own recording starts: the left-click returns
+// (return start + 0.08) and the heavy's flourish after the thrust
+const RET_SFX_AT = { stab1: [0.48, 'bf/ret'], stab2: [0.4, 'bf/ret'], stab3: [0.42, 'bf/ret'], heavy: [0.74, 'bf/heavy'] };
 
 export const KNIFE = {
   id: 'knife',
@@ -821,7 +822,7 @@ export class MeleeSystem {
   _flipSounds(P, dt) {
     // a combo's return flourish has its own recording (its last clack meets the final flick open)
     const ret = RET_SFX_AT[this._clipName];
-    if (ret !== undefined && this._t >= ret && !this._retDone) { this._retDone = true; this._sfxOn('bf/ret'); }
+    if (ret !== undefined && this._t >= ret[0] && !this._retDone) { this._retDone = true; this._sfxOn(ret[1]); }
     if (this._clipName === 'draw' || this._clipName === 'inspect' || (ret !== undefined && this._retDone)) {
       // the draw and the inspect have their own recordings; keep the state current only
       const st = this._snd;
