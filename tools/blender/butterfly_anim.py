@@ -142,18 +142,59 @@ if not from_blend:
             self.B(t0 + d, to, True)
             self.B(t0 + d + 0.035, to + (-knock if to > frm else knock))
             self.B(t0 + d + 0.07, to)
-        # a rollover shut: blade and handle b go over together, handle b on round onto handle a
+        def _flip(self, t0, t1, fn):
+            """Key the blade and both handles every frame from fn(time since t0) ->
+            (blade, handle b), both absolute against the fist's handle: exact
+            curves, so handle b can carry straight on round while the blade stops."""
+            n = max(2, int(round((t1 - t0) * FPS)))
+            for k in range(n + 1):
+                tau = (t1 - t0) * k / n
+                th, ph = fn(tau)
+                self.S(t0 + tau, self.A + th)
+                self.a.append((t0 + tau, -th, False))
+                self.B(t0 + tau, min(PI, max(0.0, ph - th)))
+        # a rollover shut. The wrist throws blade and handle b up together; the
+        # blade stops dead on its pin after half a turn (a small knock), handle b
+        # flies straight on round, slowing a little, and slaps onto handle a
         def close(self, t0, d=0.085, pose='palm', knock=0.14):
-            self.swing(t0, PI, d, knock)
-            self.B(t0, 0); self.B(t0 + d * 0.9, 0)
-            self.swingB(t0 + d * 0.9, 0, PI, d, knock)
-            self.G(t0, 'bfSafe'); self.G(t0 + 1.3 * d, 'bfFlick'); self.G(t0 + 1.85 * d, 'fist')  # pinch, open for handle b, caught
+            w = 2 * PI / d  # the blade's speed as it hits the stop
+            T = 0.625 * d  # handle b's second half: in at 0.6 of that speed
+            dec = 0.4 * w / T
+            kb = min(knock, 0.1) * 0.6
+            bump = lambda x: kb * math.sin(PI * x / 0.06) if 0 <= x < 0.06 else 0.0
+            def fn(tau):
+                if tau <= d:
+                    th = PI * (tau / d) ** 2
+                    return th, th
+                x = tau - d
+                th = PI - bump(x)
+                ph = PI + w * x - 0.5 * dec * x * x if x <= T else 2 * PI - bump(x - T)
+                return th, ph
+            self._flip(t0, t0 + d + T + 0.06, fn)
+            self.cur = PI
+            self.G(t0, 'bfSafe'); self.G(t0 + d + 0.3 * T, 'bfFlick'); self.G(t0 + d + T, 'fist')  # pinch, open for handle b, caught
             self.H(t0 + d, pose)
-        # a rollover open: handle b out, the wrist rolls, the blade over with it and home
+        # a rollover open: handle b drops out and round, picking up speed, catches
+        # the blade up and carries it round with it; the blade knocks on its stop
+        # with handle b home in the fist
         def open(self, t0, d=0.085, pose='palmL', knock=0.14):
-            self.swingB(t0, PI, 0, d, knock)
-            self.swing(t0 + d * 0.6, 0, d, knock)
-            self.G(t0, 'bfSafe'); self.G(t0 + 0.45 * d, 'bfFlick'); self.G(t0 + 1.55 * d, 'fist')  # let go, open, caught
+            T1 = 0.6 * d
+            acc = 2 * PI / (T1 * T1)
+            v1 = acc * T1
+            T2 = PI / v1
+            kb = min(knock, 0.1) * 0.6
+            def fn(tau):
+                if tau <= T1:
+                    return PI, 2 * PI - 0.5 * acc * tau * tau
+                if tau <= T1 + T2:
+                    ph = PI - v1 * (tau - T1)
+                    return ph, ph
+                x = tau - T1 - T2
+                th = kb * math.sin(PI * x / 0.06) if x < 0.06 else 0.0
+                return th, th
+            self._flip(t0, t0 + T1 + T2 + 0.06, fn)
+            self.cur = 0.0
+            self.G(t0, 'bfSafe'); self.G(t0 + 0.3 * T1, 'bfFlick'); self.G(t0 + T1 + T2, 'fist')  # let go, open, caught
             self.H(t0 + d, pose)
         # the whole knife spun round the finger: every part keeps its place on the others
         def twirl(self, t0, t1, turns):

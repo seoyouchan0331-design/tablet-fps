@@ -191,6 +191,7 @@ const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
+const GHOST_AT = [0.25, 0.5, 0.75]; // motion blur copies: how far back toward last frame's pose
 const _m = new THREE.Matrix4();
 const X = new THREE.Vector3(1, 0, 0);
 
@@ -431,6 +432,7 @@ export class MeleeSystem {
     }
     this.knife = k;
     this.anchor.add(k);
+    this._buildGhosts(skin);
     const sk = KNIFE_SKINS[skin];
     this.set = sk.set ?? KNIFE_SET;
     this._poses = sk.poses ?? ['fist', 'open'];
@@ -682,6 +684,70 @@ export class MeleeSystem {
     this._wasShown = true;
   }
 
+  /**
+   * Motion blur for a knife with moving parts (the balisong): a few faint
+   * copies laid between last frame's pose and this one, shown only while a
+   * part turns faster than the eye can follow from one frame to the next.
+   */
+  _buildGhosts(skin) {
+    for (const gh of this._ghosts ?? []) {
+      gh.g.removeFromParent();
+      gh.g.traverse((o) => {
+        if (o.isMesh) {
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      });
+    }
+    this._ghosts = null;
+    this._prevK = { p: new THREE.Vector3(), q: new THREE.Quaternion(), a: 0, b: 0, has: false };
+    if (!KNIFE_SKINS[skin]?.parts) return;
+    this._ghosts = GHOST_AT.map((f) => {
+      const g = buildKnife({ skin });
+      const mats = [];
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        o.frustumCulled = false;
+        o.userData.owNoShadow = true;
+        o.material.transparent = true;
+        o.material.depthWrite = false;
+        o.material.opacity = 0;
+        mats.push(o.material);
+      });
+      g.visible = false;
+      this.anchor.add(g);
+      return { g, f, mats, hd: g.userData.handles };
+    });
+  }
+
+  _blur(P, dt) {
+    if (!(dt > 0)) return; // a frozen frame keeps the blur it had
+    const pk = this._prevK;
+    const k = this.knife;
+    let sp = 0;
+    if (pk.has) {
+      sp = Math.max(2 * Math.acos(Math.min(1, Math.abs(k.quaternion.dot(pk.q)))), Math.abs(P.a - pk.a), Math.abs(P.b - pk.b));
+      // per frame: so a slow frame rate smears more, as an eye or a camera would
+    }
+    const strength = Math.min(1, Math.max(0, (sp - 0.3) / 0.6));
+    for (const gh of this._ghosts) {
+      gh.g.visible = strength > 0;
+      if (!gh.g.visible) continue;
+      gh.g.position.lerpVectors(k.position, pk.p, gh.f);
+      gh.g.quaternion.slerpQuaternions(k.quaternion, pk.q, gh.f);
+      gh.g.scale.copy(k.scale);
+      gh.hd.a.rotation.x = P.a + (pk.a - P.a) * gh.f;
+      gh.hd.b.rotation.x = P.b + (pk.b - P.b) * gh.f;
+      const op = 0.4 * (1 - gh.f) * strength;
+      for (const m of gh.mats) m.opacity = op;
+    }
+    pk.p.copy(k.position);
+    pk.q.copy(k.quaternion);
+    pk.a = P.a;
+    pk.b = P.b;
+    pk.has = true;
+  }
+
   _swingMine(kind) {
     this.swing(kind);
     this._mine = true;
@@ -888,6 +954,7 @@ export class MeleeSystem {
       hd.a.rotation.x = P.a;
       hd.b.rotation.x = P.b;
     }
+    if (this._ghosts) this._blur(P, this.hold ? 0 : dt);
     if (this.armR) {
       // the hand holds the pivot (the karambit's ring on its index)
       this._handQ.copy(P.h);
