@@ -32,6 +32,7 @@ import { prop } from './shapes.js';
 const SX = 230, SZ = 130;
 const HX = SX / 2, HZ = SZ / 2;
 const FH = 3.2; // the upper level: cliff top, catwalks, balconies
+const HC = 4.8; // the C terrace: the balcony over the plaza (after the concept: a full storey up)
 const LOW = -3.2; // the canal and the tunnel under mid
 const SEA = -3.9; // sea level (drawn): well below the quays (the kill line is just under it)
 const DYKE = 0.4; // salt pool dykes: knee-high, a step over (bots walk it)
@@ -67,14 +68,16 @@ const WALK = [
   // B
   [15, 46, -38, -9], // the tank hall (and its south door)
   // C
-  [60, 100, -22, 16], // lighthouse plaza (and hell under the balcony)
+  [58, 100, -14, 16], // lighthouse plaza
+  [74, 86, -22, -14], // C hell: the arched underpass under the balcony
 ];
 // raised or sunken, built by hand (the raster leaves them alone)
 const MANUAL = [
   [-8, 26, -63, -46], // CT spawn on the cliff top
   [18, 24, -46, -42], [18, 32, -42, -38], // the garage: CT -> B catwalk, one bend
   [26, 70, -54, -46], // cliff road east
-  [60, 104, -46, -22], // lighthouse yard
+  [54, 107, -46, -14], // the C terrace (HC): balcony, house, lighthouse; the west loggia
+  [54, 58, -14, -4],
   [-56, -44, -34, -22], // dock office upper floor (A heaven)
   [-8, 15, 19, 33], // the canal
   [9, 15, -13, 19], // the tunnel under mid (its stair is in the B link room)
@@ -83,18 +86,23 @@ const MANUAL = [
 // you fall through (the bay by the quay, the north harbour, the open coast)
 const ISLAND = [
   [-100, -48, -44, 6], // the harbour pier
-  [-72, 110, -56, 6], // the main body
+  [-72, 100, -56, 6], // the main body
+  [100, 107, -56, -14], // the lighthouse terrace
   [-12, 30, -65, -56], // the CT cliff top
   [-62, 84, 6, 64], // the T side
   [-74, -62, 30, 64], // the south-west rocks
-  [84, 108, 6, 46], // the south-east rocks
-  [104, 114, -42, -26], // the lighthouse point
+  [84, 100, 6, 46], // the south-east rocks
 ];
 // solid landmarks placed by hand (not raster houses)
-const LIGHTHOUSE = { x: 108, z: -34, r: 4 };
+const LIGHTHOUSE = { x: 95, z: -21, r: 4.2 };
+const HILL = [70, 107, -56, -46]; // the rock behind the C terrace, pines on top
 const TOWER = { x0: 2, x1: 16, z0: -63, z1: -57 }; // the control tower on the CT cliff
 // walk areas standing on the upper level (for their sea railings)
-const HIGH = [MANUAL[0], MANUAL[1], MANUAL[2], MANUAL[3], MANUAL[4], MANUAL[5]];
+const C_HIGH = [[54, 107, -46, -14], [54, 58, -14, -4], [58, 70, -54, -46]];
+const HIGH = [MANUAL[0], MANUAL[1], MANUAL[2], MANUAL[3], MANUAL[6]];
+// the C zone's edges get a stone balustrade, not the yellow works railing
+const STONE_EDGE = [[52, 108, -48, 17]];
+const PAVED = [[58, 100, -14, 16], [76, 84, -22, -8]];
 
 // ---- raster (0.5 m): 0 to be built, 1 walk, 2 manual, 3 sea, 4 landmark
 const R = 2, NX = SX * R, NZ = SZ * R;
@@ -107,8 +115,8 @@ function mark([x0, x1, z0, z1], v) {
 for (const r of ISLAND) mark(r, 0);
 for (const r of WALK) mark(r, 1);
 for (const r of MANUAL) mark(r, 2);
-mark([LIGHTHOUSE.x - LIGHTHOUSE.r, LIGHTHOUSE.x + LIGHTHOUSE.r, LIGHTHOUSE.z - LIGHTHOUSE.r, LIGHTHOUSE.z + LIGHTHOUSE.r], 4);
 mark([TOWER.x0, TOWER.x1, TOWER.z0, TOWER.z1], 4);
+mark(HILL, 4);
 const g = (i, k) => (i < 0 || k < 0 || i >= NX || k >= NZ ? 3 : grid[k * NX + i]);
 
 /** Greedy rectangles over the cells where test(i, k) holds. */
@@ -150,7 +158,8 @@ const TUNNEL_R = [9, 15, -19, 19]; // the tunnel and the stair up into the B lin
 const LINK_STAIR = [9, 15, -19, -13];
 const land = (i, k) => grid[k * NX + i] !== 3;
 const GROUND = [
-  ...rects((i, k) => land(i, k) && !inAny([CANAL_R, LINK_STAIR], ...cellXZ(i, k))).map((r) => slab(r.x0, r.x1, r.z0, r.z1, -0.5, 0, { floor: true, noEdge: true })),
+  ...rects((i, k) => land(i, k) && !inAny([CANAL_R, LINK_STAIR, ...PAVED], ...cellXZ(i, k))).map((r) => slab(r.x0, r.x1, r.z0, r.z1, -0.5, 0, { floor: true, noEdge: true })),
+  ...PAVED.map((r) => slab(...r, -0.5, 0, { floor: true, noEdge: true, c: 0xd9ccba })), // warm stone paving
   ...rects((i, k) => land(i, k) && !inAny([CANAL_R, TUNNEL_R], ...cellXZ(i, k))).map((r) => slab(r.x0, r.x1, r.z0, r.z1, LOW - 0.6, -0.5, { hidden: true })),
   ...rects((i, k) => land(i, k) && !inAny([CANAL_R, TUNNEL_R], ...cellXZ(i, k))).map((r) => slab(r.x0, r.x1, r.z0, r.z1, SEA - 3, -0.5, { c: ROCKS[2], deco: true, noEdge: true, plain: true })), // the cliff face
   slab(...CANAL_R, LOW - 0.5, LOW, { floor: true, noEdge: true }),
@@ -180,7 +189,8 @@ function cliffRocks() {
 function seaRails() {
   const out = [];
   const walk = (i, k) => g(i, k) === 1 || g(i, k) === 2;
-  const yAt = (i, k) => (inAny(HIGH, ...cellXZ(i, k)) ? FH : 0);
+  const yAt = (i, k) => (inAny(C_HIGH, ...cellXZ(i, k)) ? HC : inAny(HIGH, ...cellXZ(i, k)) ? FH : 0);
+  const rail = (x0, z0, x1, z1, y) => (inAny(STONE_EDGE, (x0 + x1) / 2, (z0 + z1) / 2) ? balustrade(x0, z0, x1, z1, y) : railing(x0, z0, x1, z1, y));
   // edges along x (between rows k and k + 1) and along z (between columns)
   for (const [di, dk] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const alongX = di === 0;
@@ -195,10 +205,10 @@ function seaRails() {
           // the edge line sits between this cell and the sea, the rail just inside it
           if (alongX) {
             const z = (dk > 0 ? a + 1 : a) / R - HZ - dk * 0.1;
-            out.push(...railing(run / R - HX, z, b / R - HX, z, ry));
+            out.push(...rail(run / R - HX, z, b / R - HX, z, ry));
           } else {
             const x = (di > 0 ? a + 1 : a) / R - HX - di * 0.1;
-            out.push(...railing(x, run / R - HZ, x, b / R - HZ, ry));
+            out.push(...rail(x, run / R - HZ, x, b / R - HZ, ry));
           }
           run = -1;
         }
@@ -290,6 +300,22 @@ function railing(x0, z0, x1, z1, y0 = 0, c = YELLOW) {
     const u = -len / 2 + (len * i) / n;
     out.push({ x: alongX ? x + u : x, y: y0 + 0.55, z: alongX ? z : z + u, w: 0.12, h: 1.1, d: 0.12, deco: true, c, noEdge: true });
   }
+  return out;
+}
+
+/** A stone balustrade from (x0, z0) to (x1, z1) on y0: a hidden cover box, drawn bays and end piers (the PIAZZA kit). */
+function balustrade(x0, z0, x1, z1, y0 = 0) {
+  const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+  const len = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0);
+  const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+  const out = [alongX ? { x, y: y0 + 0.55, z, w: len, h: 1.1, d: 0.34, hidden: true } : { x, y: y0 + 0.55, z, w: 0.34, h: 1.1, d: len, hidden: true }];
+  if (len < 0.6) return out;
+  const n = Math.max(1, Math.round((len - 0.4) / 1.0)), seg = (len - 0.4) / n;
+  for (let i = 0; i < n; i++) {
+    const u = -len / 2 + 0.2 + seg * (i + 0.5);
+    out.push({ ...prop('pz_balus', alongX ? x + u : x, alongX ? z : z + u, alongX ? 0 : Math.PI / 2, y0, { deco: true, sx: seg }), c: STONE, noEdge: true });
+  }
+  for (const u of [-len / 2 + 0.2, len / 2 - 0.2]) out.push(put('pz_baluspier', alongX ? x + u : x, alongX ? z : z + u, 0, y0, STONE));
   return out;
 }
 
@@ -404,7 +430,11 @@ const CT_SIDE = [
   ...crate(-4, -49, FH), ...crate(-2.8, -49.3, FH), ...crate(20, -60, FH), ...crate(21.2, -59.8, FH), ...crate(20.6, -60, FH + 1.2),
   // the garage (raised floor) and the cliff road
   slab(18, 24, -46, -42, 0, FH, { c: ROCK }), slab(18, 32, -42, -38, 0, FH, { c: ROCK }),
-  slab(26, 70, -54, -46, 0, FH, { c: ROCK }),
+  // the cliff road east, up a ramp to the C terrace
+  slab(26, 50, -54, -46, 0, FH, { c: ROCK }), slab(50, 58, -54, -46, 0, FH, { c: ROCK }),
+  { ...slab(50, 58, -54, -46, FH, HC), ramp: '+x', c: STONE },
+  slab(58, 70, -54, -46, 0, HC, { c: STONE }),
+  put('sw_compass_ring', 9, -52, 0, FH, 0x8f8070, { plain: true }), put('sw_compass_star', 9, -52, Math.PI / 8, FH, 0xc9a46e, { plain: true }),
 ];
 
 // ---- B: the tank hall
@@ -466,30 +496,88 @@ const MID = [
   ...[-8, 0, 8, 16].map((z) => ({ x: 12, y: -0.7, z, w: 0.3, h: 0.3, d: 0.3, c: 0xffe2a0, deco: true, noEdge: true })), // lamps
 ];
 
-// ---- C: the lighthouse plaza
+// ---- C: the lighthouse plaza (after the concept's eye-level view)
+// A paved plaza with a compass rose; across its north side the terrace wall,
+// a full storey (HC) high: an arched underpass in the middle (C hell, red
+// banners and lamps either side), a stair up into the terrace on each side,
+// a stone balustrade along the top (C heaven). On the terrace a house with a
+// three-arch loggia, the lighthouse beside it, a small annex behind. On the
+// west, an upper loggia under a tiled roof looks down on the plaza.
+const STONE2 = 0xcbbca8, RED = 0xb8392f, BANNER = 0xf1e6cc, LEAF = 0x5c7f3e;
+const SHADE = 0x9a938b, SHADE2 = 0x76706a;
+const shrubPlanter = (x, z, ry = 0) => [{ ...prop('planter', x, z, ry), c: STONE, noEdge: true }, put('sw_shrub', x, z, ry, 0.95, LEAF, { plain: true })];
+const ammo = (x, z, y0 = 0, ry = 0) => ({ x, y: y0 + 0.45, z, w: ry ? 0.8 : 1.6, h: 0.9, d: ry ? 1.6 : 0.8, c: 0x5d6a48, noEdge: true });
 const C_SITE = [
-  slab(60, 104, -46, -22, 0, FH, { c: STONE }),
-  // the balcony (C heaven) on posts, hell under it; a stair at each end
-  slab(64, 96, -22, -16, FH - 0.4, FH, { c: STONE }),
-  ...[68, 76, 84, 92].map((x) => slab(x - 0.4, x + 0.4, -16.8, -16, 0, FH - 0.4, { c: STONE })),
-  ...railing(64, -16, 96, -16, FH),
-  ...stair([60, 64, -22, -16.4], '-z', 0, FH),
-  ...stair([96, 100, -22, -16.4], '-z', 0, FH),
-  // the lighthouse
-  // the lighthouse on its rock (FH), its door toward the yard
-  slab(LIGHTHOUSE.x - LIGHTHOUSE.r, LIGHTHOUSE.x + LIGHTHOUSE.r, LIGHTHOUSE.z - LIGHTHOUSE.r, LIGHTHOUSE.z + LIGHTHOUSE.r, 0, FH, { c: ROCK, noEdge: true }),
-  slab(LIGHTHOUSE.x - 3.2, LIGHTHOUSE.x + 3.2, LIGHTHOUSE.z - 3.2, LIGHTHOUSE.z + 3.2, FH, FH + 24, { hidden: true }),
-  put('sw_lhbase', LIGHTHOUSE.x, LIGHTHOUSE.z, -Math.PI / 2, FH, STONE),
-  put('sw_lighthouse', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, FH, 0xf6f3ec, { plain: true }),
-  put('sw_lhred', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, FH, 0xc8413a, { plain: true }),
-  put('sw_lhglass', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, FH, 0x9fd6e8, { plain: true }),
-  // cover on the plaza: planters, crates; backsite by the sea railing
-  ...planter(64, 12), ...planter(96, 2, Math.PI / 2),
-  slab(70, 74, 4, 6, 0, 1.2, { c: STONE }), slab(86, 90, -6, -4, 0, 1.2, { c: STONE }),
-  ...crate(80, 10), ...crate(81.2, 10.3), ...crate(80.6, 10.1, 1.2), ...crate(94, -8), ...crate(95.2, -8.2),
-  ...crate(66, -8), ...crate(66.2, -9.2), barrel(98, 12), barrel(97.2, 12.6),
-  // the yard: crates by the lighthouse
-  ...crate(90, -40, FH), ...crate(91.2, -40.3, FH), ...crate(66, -30, FH), ...sacks(80, -42, FH), ...sacks(81.3, -42.1, FH),
+  // the terrace: solid stone, cut by the underpass
+  ...[[54, 76, -46, -14], [76, 84, -46, -22], [84, 107, -46, -14]].map((r) => slab(...r, 0, HC, { c: STONE, noEdge: true })),
+  slab(54, 58, -14, -4, 0, HC, { c: STONE, noEdge: true }), // under the west loggia
+  // the gate block: stands out from the terrace between the stairs, the underpass through it, a balcony on top
+  slab(71, 76, -14, -8, 0, HC, { c: STONE, noEdge: true }), slab(84, 89, -14, -8, 0, HC, { c: STONE, noEdge: true }),
+  slab(76, 84, -22, -8, 4.2, HC, { c: STONE, noEdge: true }),
+  // the underpass inside, in shade
+  slab(76, 76.06, -22, -8.05, 0, 4.2, { c: SHADE, deco: true, noEdge: true }), slab(83.94, 84, -22, -8.05, 0, 4.2, { c: SHADE, deco: true, noEdge: true }),
+  slab(76, 84, -22, -8.05, 4.14, 4.2, { c: SHADE2, deco: true, noEdge: true }),
+  // the twin stairs either side of the gate, rising back to the terrace; a sloped stone parapet on the outer side
+  ...stair([64, 71, -14, -4], '-z', 0, HC, STONE2), ...stair([89, 96, -14, -4], '-z', 0, HC, STONE2),
+  { ...slab(63.55, 64, -14, -4, 0, HC + 1), ramp: '-z', c: STONE, noEdge: true, deco: true }, { ...slab(96, 96.45, -14, -4, 0, HC + 1), ramp: '-z', c: STONE, noEdge: true, deco: true },
+  ...[0, 1, 2, 3].flatMap((i) => [63.55, 96].map((x0) => slab(x0, x0 + 0.45, -4 - (i + 1) * 2.5, -4 - i * 2.5, 0, 1 + HC * (i + 1) / 4, { hidden: true, sidewall: true }))),
+  slab(63.4, 64.15, -4.3, -3.55, 0, 1.3, { c: STONE2, noEdge: true }), slab(95.85, 96.6, -4.3, -3.55, 0, 1.3, { c: STONE2, noEdge: true }),
+  // the underpass front: the arch panel (colliders: jambs and the head) and its trim
+  put('sw_c_arch', 80, -8, 0, 0, STONE), put('sw_c_archtrim', 80, -8, 0, 0, STONE2),
+  slab(74, 76, -8, -7.5, 0, 4.2, { hidden: true }), slab(84, 86, -8, -7.5, 0, 4.2, { hidden: true }), slab(76, 84, -8, -7.5, 3.6, 4.2, { hidden: true }),
+  slab(54, 64, -14.15, -13.85, HC - 0.3, HC, { c: STONE2, deco: true, noEdge: true }), slab(96, 107, -14.15, -13.85, HC - 0.3, HC, { c: STONE2, deco: true, noEdge: true }),
+  slab(71, 89, -8.15, -7.85, HC - 0.3, HC, { c: STONE2, deco: true, noEdge: true }),
+  // banners and lamps either side of the arch
+  put('sw_banner', 72.6, -7.96, 0, 4.15, RED, { plain: true }), put('sw_banneremb', 72.6, -7.96, 0, 4.15, BANNER, { plain: true }),
+  put('sw_banner', 87.4, -7.96, 0, 4.15, RED, { plain: true }), put('sw_banneremb', 87.4, -7.96, 0, 4.15, BANNER, { plain: true }),
+  { ...prop('lantern', 73.7, -8, 0, 2.5, { deco: true }), c: 0x3a3430 }, { ...prop('lantern', 86.3, -8, 0, 2.5, { deco: true }), c: 0x3a3430 },
+  // inside the underpass: a door at the back, lamps, crates (hell)
+  put('pz_doorframe', 80, -22, 0, 0, STONE2), put('pz_door', 80, -22, 0, 0, 0x6e4a2c),
+  { ...prop('lantern', 76.6, -22, 0, 2.6, { deco: true }), c: 0x3a3430 }, { ...prop('lantern', 83.4, -22, 0, 2.6, { deco: true }), c: 0x3a3430 },
+  ...crate(77.2, -20.6), ...crate(77.3, -19.3), ammo(82.6, -20.8, 0, 1),
+  // the balustrades (C heaven): the terrace front, round the gate balcony
+  ...balustrade(54, -14, 64, -14, HC), ...balustrade(71, -8, 89, -8, HC), ...balustrade(71, -14, 71, -8, HC), ...balustrade(89, -14, 89, -8, HC),
+  ...balustrade(96, -14, 100, -14, HC),
+  // the house on the terrace: a three-arch loggia in front, a tiled roof
+  slab(70, 90, -27, -17, HC, HC + 4.6, { c: PLASTER[2], noEdge: true }),
+  put('sw_c_loggia', 80, -15, 0, HC, PLASTER[0]),
+  ...[[70, 71.6], [75.2, 78.2], [81.8, 84.8], [88.4, 90]].map(([a, b]) => slab(a, b, -15.65, -15, HC, HC + 4.6, { hidden: true })),
+  slab(70, 90, -15.65, -15, HC + 3.7, HC + 4.6, { hidden: true }),
+  slab(70, 90, -17, -15.65, HC + 4.25, HC + 4.6, { c: PLASTER[0], noEdge: true }), // the loggia ceiling
+  { x: 80, y: HC + 4.6 + 1.2, z: -21, w: 21, h: 2.4, d: 13, roof: true, deco: true, c: TERRA },
+  put('pz_doorframe', 80, -17, 0, HC, STONE2), put('pz_door', 80, -17, 0, HC, 0x6e4a2c),
+  put('pz_winframe', 73.5, -17, 0, HC + 1, STONE2), put('pz_winglass', 73.5, -17, 0, HC + 1, GLASS, { plain: true }),
+  put('pz_winframe', 86.5, -17, 0, HC + 1, STONE2), put('pz_winglass', 86.5, -17, 0, HC + 1, GLASS, { plain: true }),
+  // the lighthouse on the terrace, east of the house; a small annex behind it
+  slab(LIGHTHOUSE.x - 3.2, LIGHTHOUSE.x + 3.2, LIGHTHOUSE.z - 3.2, LIGHTHOUSE.z + 3.2, HC, HC + 24, { hidden: true }),
+  put('sw_lhbase', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, HC, STONE),
+  put('sw_lighthouse', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, HC, 0xf6f3ec, { plain: true }),
+  put('sw_lhred', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, HC, 0xc8413a, { plain: true }),
+  put('sw_lhglass', LIGHTHOUSE.x, LIGHTHOUSE.z, 0, HC, 0x9fd6e8, { plain: true }),
+  slab(101, 107, -34, -22, HC, HC + 4.0, { c: PLASTER[1], noEdge: true }),
+  { x: 104, y: HC + 4.0 + 1.0, z: -28, w: 6.6, h: 2.0, d: 12.6, roof: true, deco: true, c: TERRA },
+  ...[[103, -24], [103, -28], [103, -32]].map(([x, z]) => [put('pz_winframe', 101, z, -Math.PI / 2, HC + 1, STONE2), put('pz_winglass', 101, z, -Math.PI / 2, HC + 1, GLASS, { plain: true })]).flat(),
+  // the rock behind the terrace: a cliff 9-16 m high with pines along its top
+  slab(...HILL, 0, 14, { hidden: true }),
+  ...Array.from({ length: 14 }, (_, i) => {
+    const h = (i * 2654435761) >>> 0, x = 71.5 + (i % 7) * 5.3, z = -51 + (i < 7 ? 2.2 : -2.6), top = 9 + (h % 7);
+    return { x, y: top / 2, z, w: 6 + (h % 3), h: top, d: 6.5 + ((h >>> 3) % 3), ry: ((h >>> 6) % 60) / 100 - 0.3, c: ROCKS[h % 3], deco: true, noEdge: true, plain: true };
+  }),
+  ...[[72, -50, 15], [77, -48, 13], [83, -52, 15.5], [90, -49, 14], [95, -53, 15], [101, -48.5, 14], [105, -52, 15.5], [86, -54, 16]]
+    .flatMap(([x, z, y]) => [put('sw_pine', x, z, x * 0.3, y - 1.2, 0x4c7a3a, { plain: true }), put('sw_pinetrunk', x, z, 0, y - 1.2, 0x6b4a30, { plain: true })]),
+  // the west loggia: stone piers, a beamed tiled roof, a balustrade over the plaza
+  ...[-13.6, -10.2, -6.8, -4.4].map((z) => slab(57.4, 57.9, z - 0.25, z + 0.25, HC, HC + 3, { c: STONE2, noEdge: true })),
+  slab(54, 58.2, -14, -4, HC + 3, HC + 3.3, { c: WOOD, noEdge: true }),
+  { x: 56.1, y: HC + 3.3 + 0.6, z: -9, w: 5, h: 1.2, d: 10.8, roof: true, deco: true, c: TERRA },
+  ...balustrade(58, -14, 58, -4, HC), ...balustrade(54, -4, 58, -4, HC),
+  // the plaza: the compass rose, long planters, crate stacks
+  put('sw_compass_ring', 80, 3, 0, 0, 0x9a8170, { plain: true }), put('sw_compass_star', 80, 3, Math.PI / 8, 0, 0xc9a46e, { plain: true }),
+  ...shrubPlanter(73.8, -6.6), ...shrubPlanter(86.2, -6.6), ...shrubPlanter(61, 6, Math.PI / 2), ...shrubPlanter(97.5, 10, Math.PI / 2),
+  ...crate(61.5, -10.5), ...crate(62.8, -10.6), ...crate(62.1, -10.5, 1.2), ammo(60.6, -8.4), ammo(60.6, -8.4, 0.9),
+  ...crate(97.4, -13.3), ...crate(98.7, -13.2), ...crate(98, -13.3, 1.2), ...crate(97.3, -12),
+  ...crate(66.5, 13), ...crate(67.8, 13.2), ammo(88, 13.5), ...crate(89.6, 13.4),
+  // the terrace: crates by the house, sacks by the lighthouse
+  ...crate(66, -26, HC), ...crate(67.3, -26.2, HC), ...sacks(92, -30, HC), ...sacks(93.3, -30.1, HC),
 ];
 
 const SHELL = [
