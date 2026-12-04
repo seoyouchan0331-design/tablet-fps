@@ -97,7 +97,7 @@ export const KNIFE_SKINS = {
     label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
     // forward grip on handle a; the motions swing the blade round pin a
     set: BUTTERFLY_SET,
-    pivot: BUTTERFLY_MODEL.pins.a,
+    pivot: BUTTERFLY_MODEL.pins.a, size: 1.5, hold: [0, 0, 0.03], // big and held low on the handles, as the reference
     tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
     mats: {
       'blade.body': [0xc4c8cc, 0.26, 0.95], // satin steel
@@ -169,6 +169,11 @@ export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
   g.userData.mid = new THREE.Vector3().fromArray(sk.mid).applyEuler(turn);
   g.userData.muzzle = g.userData.tip;
   g.userData.pivot = new THREE.Vector3().fromArray(sk.pivot ?? [0, 0, 0]).applyEuler(turn);
+  // size: the whole knife scaled up (the pivot is an offset in the knife's turned frame, so it scales with it)
+  if (sk.size) {
+    g.scale.setScalar(sk.size);
+    g.userData.pivot.multiplyScalar(sk.size);
+  }
   return g;
 }
 
@@ -241,6 +246,8 @@ function quats4(clip, ids, outQ, outH, gripQ) {
     const key = clip[ids[j]];
     outQ[j].setFromEuler(_e.set(key.r[1], key.r[0], key.r[2], 'YXZ'));
     if (key.h) outH[j].setFromEuler(_e.set(key.h[1], key.h[0], key.h[2], 'YXZ'));
+    // hr: the hand holds as if the knife were turned so (it stays put while the knife twirls on its finger)
+    else if (key.hr) outH[j].setFromEuler(_e.set(key.hr[1], key.hr[0], key.hr[2], 'YXZ')).multiply(gripQ ?? _ha.identity());
     else outH[j].copy(outQ[j]).multiply(gripQ ?? _ha.identity());
   }
   for (const Q of [outQ, outH]) {
@@ -435,7 +442,12 @@ export class MeleeSystem {
       handBasis(this._gripQ, 0, -0.7, -0.7, 1, 0, 0);
       this._gripAt.set(0, -0.03, -0.088);
       // a pivot off the grip's middle (a balisong's pin): where it sits in the hand
-      if (sk.pivot) this._gripAt.add(_v.fromArray(sk.pivot).applyQuaternion(_qa.copy(this._gripQ).invert()));
+      // hold: where along the knife the fist closes, if not the grip's middle
+      if (sk.pivot || sk.hold) {
+        _v.fromArray(sk.pivot ?? [0, 0, 0]);
+        if (sk.hold) _v.sub(_v2.fromArray(sk.hold));
+        this._gripAt.add(_v.multiplyScalar(sk.size ?? 1).applyQuaternion(_qa.copy(this._gripQ).invert()));
+      }
     }
   }
 
