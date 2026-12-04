@@ -95,7 +95,7 @@ export class MatchSystem {
       bots: () => this.ctx.peek('party')?.createOffline(),
       bomb: () => this._startBomb(),
       stats: () => this.ctx.peek('stats')?.summary(),
-      settings: () => this._openSettings(),
+      openSettings: () => this._openSettings(),
       friends: () => this.ctx.peek('friends')?.toggle(true),
       invited: () => this.ctx.peek('friends')?.invited ?? [],
       robot: () => {

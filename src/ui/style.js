@@ -681,6 +681,7 @@ const CSS = `
 .ow-btn:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.4); }
 .ow-btn.primary { background: var(--amber); border-color: var(--amber); color:#100b02; }
 .ow-btn.primary:hover { background:#ffc251; }
+.ow-btn.danger { border-color: rgba(255,90,80,.6); color: #ff8a7a; }
 .ow-menu .hint {
   margin-top: calc(var(--u) * 4); font-size: calc(9.5px * var(--k));
   letter-spacing:.2em; color: var(--ink-3);

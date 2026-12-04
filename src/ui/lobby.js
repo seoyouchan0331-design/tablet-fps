@@ -214,7 +214,7 @@ export class Lobby {
     tab('play', 'PLAY', () => { this._page = 'play'; this.showMenu(); });
     tab('loadout', 'LOADOUT', () => { this._page = 'loadout'; this.showMenu(); });
     tab('stats', 'STATS', () => { this._page = 'stats'; this.showMenu(); });
-    tab('settings', 'SETTINGS', () => this.on.settings?.());
+    tab('settings', 'SETTINGS', () => this.on.openSettings?.());
     const lv = el('div', 'mm-lv', top);
     lv.dataset.act = 'stats';
     el('b', null, lv, `LV ${st?.level ?? 1}`);

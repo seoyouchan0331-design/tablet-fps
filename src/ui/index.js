@@ -136,6 +136,22 @@ export class UiSystem {
       this.menu.close();
       this.loadout.show();
     });
+    // leave whatever is running (practice, a duel, a party) for the main menu
+    const mb = el('button', 'ow-btn danger', this.menu.resumeBtn.parentNode, 'Main menu');
+    mb.type = 'button';
+    mb.dataset.act = 'main-menu';
+    mb.addEventListener('click', () => {
+      this.menu.close();
+      document.exitPointerLock?.();
+      this._hadPointerLock = false;
+      const party = ctx.peek('party');
+      if (party && party.phase !== 'off') party.leave();
+      else ctx.peek('match')?.leave();
+    });
+    // not when the menu was opened from the main menu itself (SETTINGS)
+    ctx.events.on('ui:pause', (e) => {
+      if (e?.paused) mb.style.display = ctx.peek('match')?.phase === 'menu' ? 'none' : '';
+    });
 
     this.health.onBeat = (i) => this.sfx('heartbeat', 0.35 + i * 0.5);
 
