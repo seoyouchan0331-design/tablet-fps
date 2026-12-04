@@ -75,3 +75,5 @@ Balisong clacks (public/sfx/bf; one snap each, sliced from the Freesound preview
 | bf/clack4.mp3 | "SW604 Knife Flick" by Rolly-SFX — https://freesound.org/people/Rolly-SFX/sounds/528710/ |
 
 The fast spin's whir reuses knife_light.mp3, pitched up.
+
+| bf/equip.mp3 | the balisong's draw, from a screen recording supplied by the project owner (0.92-1.62 s, high-passed, faded, +13.6 dB); licence is the owner's to confirm |

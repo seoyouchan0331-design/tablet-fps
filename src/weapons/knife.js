@@ -615,6 +615,7 @@ export class MeleeSystem {
     if (typeof document !== 'undefined') document.body.classList.toggle('ow-knife', on);
     if (on) {
       this._play('draw');
+      this.ctx.events.emit('melee:equip', { skin: this.knife?.userData.skin });
       this._combo = 0;
       this._justEquipped = true;
       if (this.ctx.input?._adsToggled) this.ctx.input.toggleAds(false);
@@ -800,6 +801,12 @@ export class MeleeSystem {
    * faster it came; the whole knife spun fast on the fingers whirs.
    */
   _flipSounds(P, dt) {
+    if (this._clipName === 'draw') {
+      // the draw has its own recording (melee:equip); keep the state current only
+      const st = this._snd;
+      if (st) { st.a = P.a; st.b = P.b; st.s = P.s; st.va = st.vb = 0; st.armA = st.armB = false; }
+      return;
+    }
     const st = (this._snd ??= { a: P.a, b: P.b, s: P.s, va: 0, vb: 0, armA: false, armB: false, whir: 0 });
     const hitStop = (v, prev, vPrev, lo, hi, armed) => {
       const d = Math.min(Math.abs(v - lo), Math.abs(v - hi));
