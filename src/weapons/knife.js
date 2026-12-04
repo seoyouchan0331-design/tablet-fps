@@ -31,6 +31,7 @@ import BUTTERFLY_MODEL from './models/butterfly.json';
 import { Arm } from './hands.js';
 import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
 import { KARAMBIT_SET } from './karambit-clips.js';
+import { BUTTERFLY_SET } from './butterfly-clips.js';
 
 export { KNIFE_CLIPS };
 
@@ -94,6 +95,9 @@ export const KNIFE_SKINS = {
   // angle (rad, about the knife's X through its pin) opens it.
   butterfly: {
     label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
+    // forward grip on handle a; the motions swing the blade round pin a
+    set: BUTTERFLY_SET,
+    pivot: BUTTERFLY_MODEL.pins.a,
     tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
     mats: {
       'blade.body': [0xc4c8cc, 0.26, 0.95], // satin steel
@@ -211,6 +215,8 @@ export function sampleClip(clip, t, out, gripQ = null) {
     out.h.slerpQuaternions(_ha, _hb, u);
   }
   out.s = a.s + (b.s - a.s) * u;
+  out.a = (a.a ?? 0) + ((b.a ?? 0) - (a.a ?? 0)) * u;
+  out.b = (a.b ?? 0) + ((b.b ?? 0) - (a.b ?? 0)) * u;
   out.l = (a.l ?? 1) + ((b.l ?? 1) - (a.l ?? 1)) * u;
   out.o = (u < 0.5 ? a.o : b.o) ?? 0;
   return out;
@@ -272,6 +278,8 @@ function sampleSpline(clip, i, t, out, gripQ) {
   fq(_q4, out.q);
   if (out.h) fq(_h4, out.h);
   out.s = f((k) => k.s);
+  out.a = f((k) => k.a ?? 0);
+  out.b = f((k) => k.b ?? 0);
   out.l = 1;
   const u = C.t > B.t ? (t - B.t) / (C.t - B.t) : 1;
   out.o = (u < 0.5 ? B.o : C.o) ?? 0;
@@ -281,7 +289,7 @@ function sampleSpline(clip, i, t, out, gripQ) {
 const BAKE_HZ = 60;
 const BAKE_SIGMA = 0.035; // s: how much the baked motion is smoothed
 const _bq = new THREE.Quaternion();
-const _bo = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, l: 1, o: 0 };
+const _bo = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, a: 0, b: 0, l: 1, o: 0 };
 
 /**
  * A `spline` clip is baked once per hand grip: sampled on its curve at 60 Hz,
@@ -293,7 +301,7 @@ function bakeClip(clip, gripQ) {
   if (clip._bake && clip._bakeGrip === gripQ) return clip._bake;
   const T = clip[clip.length - 1].t;
   const n = Math.ceil(T * BAKE_HZ) + 1;
-  const raw = { p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), o: new Uint8Array(n), seg: new Int32Array(n) };
+  const raw = { p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), a: new Float32Array(n), b: new Float32Array(n), o: new Uint8Array(n), seg: new Int32Array(n) };
   // segments split at stops: smoothing stays inside one
   const stops = clip.map((k, i) => (i === 0 || k.ease === 'out' ? k.t : null)).filter((x) => x != null);
   let prevQ = null, prevH = null;
@@ -308,6 +316,8 @@ function bakeClip(clip, gripQ) {
     _bo.q.toArray(raw.q, j * 4);
     _bo.h.toArray(raw.h, j * 4);
     raw.s[j] = _bo.s;
+    raw.a[j] = _bo.a;
+    raw.b[j] = _bo.b;
     raw.o[j] = _bo.o;
     raw.seg[j] = stops.filter((x) => x <= t + 1e-6).length;
     prevQ = (prevQ ?? new THREE.Quaternion()).copy(_bo.q);
@@ -317,10 +327,10 @@ function bakeClip(clip, gripQ) {
   const R = Math.ceil(BAKE_SIGMA * BAKE_HZ * 2.5);
   const w = [];
   for (let k = -R; k <= R; k++) w.push(Math.exp(-0.5 * (k / (BAKE_SIGMA * BAKE_HZ)) ** 2));
-  const bake = { n, T, p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), o: raw.o };
+  const bake = { n, T, p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), a: new Float32Array(n), b: new Float32Array(n), o: raw.o };
   for (let j = 0; j < n; j++) {
     let W = 0;
-    const acc = new Float64Array(12);
+    const acc = new Float64Array(14);
     for (let k = -R; k <= R; k++) {
       const m = j + k;
       if (m < 0 || m >= n || raw.seg[m] !== raw.seg[j]) continue;
@@ -330,11 +340,15 @@ function bakeClip(clip, gripQ) {
       for (let c = 0; c < 4; c++) acc[3 + c] += raw.q[m * 4 + c] * wk;
       for (let c = 0; c < 4; c++) acc[7 + c] += raw.h[m * 4 + c] * wk;
       acc[11] += raw.s[m] * wk;
+      acc[12] += raw.a[m] * wk;
+      acc[13] += raw.b[m] * wk;
     }
     for (let c = 0; c < 3; c++) bake.p[j * 3 + c] = acc[c] / W;
     _bq.set(acc[3], acc[4], acc[5], acc[6]).normalize().toArray(bake.q, j * 4);
     _bq.set(acc[7], acc[8], acc[9], acc[10]).normalize().toArray(bake.h, j * 4);
     bake.s[j] = acc[11] / W;
+    bake.a[j] = acc[12] / W;
+    bake.b[j] = acc[13] / W;
   }
   clip._bake = bake;
   clip._bakeGrip = gripQ;
@@ -354,6 +368,8 @@ function sampleBaked(B, t, out) {
   out.q.fromArray(B.q, j * 4).slerp(_bq2.fromArray(B.q, j * 4 + 4), u);
   if (out.h) out.h.fromArray(B.h, j * 4).slerp(_bq2.fromArray(B.h, j * 4 + 4), u);
   out.s = B.s[j] + (B.s[j + 1] - B.s[j]) * u;
+  out.a = B.a[j] + (B.a[j + 1] - B.a[j]) * u;
+  out.b = B.b[j] + (B.b[j + 1] - B.b[j]) * u;
   out.l = 1;
   out.o = B.o[u < 0.5 ? j : j + 1];
   return out;
@@ -418,6 +434,8 @@ export class MeleeSystem {
       // where the handle's centre lands 88 mm down the palm, 30 mm below it.
       handBasis(this._gripQ, 0, -0.7, -0.7, 1, 0, 0);
       this._gripAt.set(0, -0.03, -0.088);
+      // a pivot off the grip's middle (a balisong's pin): where it sits in the hand
+      if (sk.pivot) this._gripAt.add(_v.fromArray(sk.pivot).applyQuaternion(_qa.copy(this._gripQ).invert()));
     }
   }
 
@@ -433,9 +451,9 @@ export class MeleeSystem {
     this._struck = false;
     this._combo = 0; // which of the light combo's four comes next
     this._lastSwing = -9;
-    this._pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, l: 1 };
+    this._pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, a: 0, b: 0, l: 1 };
     // a new motion starts from wherever the last one was, blended over BLEND
-    this._from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, l: 1 };
+    this._from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), h: new THREE.Quaternion(), s: 0, a: 0, b: 0, l: 1 };
     this._blendT = BLEND;
     this._wasShown = false;
     this._fireEv = { weapon: { id: 'knife', label: 'KNIFE' }, melee: true, fx: false, kind: 'light', remote: false };
@@ -540,7 +558,7 @@ export class MeleeSystem {
     this._mine = false;
     if (kind === 'heavy') this._play('heavy');
     else {
-      if (this.ctx.time.raw - this._lastSwing > 0.9) this._combo = 0; // a pause starts the combo over
+      if (this.ctx.time.raw - this._lastSwing > (this.set.comboGap ?? 0.9)) this._combo = 0; // a pause starts the combo over
       const combo = this.set.combo;
       this._combo %= combo.length;
       this._play(combo[this._combo]);
@@ -553,6 +571,9 @@ export class MeleeSystem {
   get busy() {
     if (!this._clip || this._clipName === 'inspect') return false;
     if (this.set.combo.includes(this._clipName)) return this._t < this.set.chainAt; // the next light swing may cut its recovery short
+    // a set may free the knife before a long flourish ends (`free`: s into the clip)
+    const free = this.set.free?.[this._clipName];
+    if (free != null) return this._t < free;
     return this._t < this._clip[this._clip.length - 1].t - (this._clipName === 'draw' ? 0.15 : 0.08);
   }
 
@@ -567,6 +588,8 @@ export class MeleeSystem {
       this._from.q.copy(this._pose.q);
       this._from.h.copy(this._pose.h);
       this._from.s = this._pose.s;
+      this._from.a = this._pose.a ?? 0;
+      this._from.b = this._pose.b ?? 0;
       this._from.l = this._pose.l;
       this._blendT = 0;
     } else {
@@ -701,6 +724,11 @@ export class MeleeSystem {
       P.h.copy(_qb.copy(F.h).slerp(P.h, u));
       const fs = F.s - 2 * Math.PI * Math.round((F.s - P.s) / (2 * Math.PI)); // no stray twirl
       P.s = fs + (P.s - fs) * u;
+      // the handles the same way (whole turns are the same pose)
+      const fa = F.a - 2 * Math.PI * Math.round((F.a - P.a) / (2 * Math.PI));
+      const fb = F.b - 2 * Math.PI * Math.round((F.b - P.b) / (2 * Math.PI));
+      P.a = fa + (P.a - fa) * u;
+      P.b = fb + (P.b - fb) * u;
       P.l = F.l + (P.l - F.l) * u;
     }
     // sway: the knife lags a little behind the look, and bobs with the walk
@@ -726,6 +754,12 @@ export class MeleeSystem {
     // middle of the grip, or the karambit's ring); the hand does not spin
     this.knife.quaternion.copy(P.q).multiply(_qa.setFromAxisAngle(X, P.s));
     this.knife.position.copy(this.knife.userData.pivot).applyQuaternion(this.knife.quaternion).negate().add(P.p);
+    // a balisong's handles swing on their own pins (angles relative to the blade)
+    const hd = this.knife.userData.handles;
+    if (hd) {
+      hd.a.rotation.x = P.a;
+      hd.b.rotation.x = P.b;
+    }
     if (this.armR) {
       // the hand holds the pivot (the karambit's ring on its index)
       this._handQ.copy(P.h);
