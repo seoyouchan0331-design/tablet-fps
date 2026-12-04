@@ -211,7 +211,6 @@ export const KARAMBIT_SET = {
   clips: KARAMBIT_CLIPS,
   combo: ['slash1', 'slash2', 'slash3'],
   strike: { slash1: 0.16, slash2: 0.13, slash3: 0.16, heavy: 0.21 },
-  chainAt: 0.4,
   trail: {
     slash1: [[0.09, 0.27]],
     slash2: [[0.06, 0.23]],

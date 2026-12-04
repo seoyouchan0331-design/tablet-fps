@@ -153,11 +153,9 @@ export const KNIFE_CLIPS = {
 /** The light combo, in order (4 then back to 1). */
 export const COMBO = ['slash1', 'slash2', 'slash3', 'slash4'];
 
-/** When each swing connects (s into the clip). */
+/** When each swing connects in its own motion (s into the clip; play is retimed to KNIFE.hitLight / hitHeavy). */
 export const STRIKE = { slash1: 0.18, slash2: 0.18, slash3: 0.185, slash4: 0.18, heavy: 0.28 };
 
-/** A light swing may chain into the next this far in (the reference's ~0.5 s rhythm). */
-export const CHAIN_AT = 0.45;
 
 /** When the blade leaves a trail ([from, to] windows, s into the clip). */
 export const TRAIL = {

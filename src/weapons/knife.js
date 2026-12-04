@@ -29,14 +29,14 @@ import KNIFE_MODEL from './models/knife.json';
 import KARAMBIT_MODEL from './models/karambit.json';
 import BUTTERFLY_MODEL from './models/butterfly.json';
 import { Arm } from './hands.js';
-import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
+import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO } from './knife-clips.js';
 import { KARAMBIT_SET } from './karambit-clips.js';
 import { BUTTERFLY_SET } from './butterfly-clips.js';
 
 export { KNIFE_CLIPS };
 
 /** The combat knife's motions (a forward grip, spun about the middle of the grip). */
-const KNIFE_SET = { clips: KNIFE_CLIPS, strike: STRIKE, trail: TRAIL, combo: COMBO, chainAt: CHAIN_AT };
+const KNIFE_SET = { clips: KNIFE_CLIPS, strike: STRIKE, trail: TRAIL, combo: COMBO };
 
 export const KNIFE = {
   id: 'knife',
@@ -44,7 +44,12 @@ export const KNIFE = {
   light: 50, // two light hits kill
   heavy: 100, // one heavy hit kills
   damage: 100, // the host's cap per hit
-  cycleTime: 0.42, // the light combo chains every 0.45 s
+  cycleTime: 0.42, // the light swings chain every 0.42 s (the host's fire-rate check)
+  // every look swings to the same clock: its motion is sped up or slowed down
+  // until the blade lands at these moments (s after the click)
+  hitLight: 0.15,
+  hitHeavy: 0.26,
+  heavyFree: 0.62, // the next swing may start this long after a heavy
   reach: 2.1, // m from the eye
   maxClaim: 3.2, // the host refuses farther claims (lag slack included)
 };
@@ -648,10 +653,10 @@ export class MeleeSystem {
 
   get busy() {
     if (!this._clip || this._clipName === 'inspect') return false;
-    if (this.set.combo.includes(this._clipName)) return this._t < this.set.chainAt; // the next light swing may cut its recovery short
-    // a set may free the knife before a long flourish ends (`free`: s into the clip)
-    const free = this.set.free?.[this._clipName];
-    if (free != null) return this._t < free;
+    // the same for every look: the next light swing may cut a recovery short
+    // after cycleTime, anything may cut a heavy's after heavyFree
+    if (this.set.combo.includes(this._clipName)) return this._gt < KNIFE.cycleTime;
+    if (this._clipName === 'heavy') return this._gt < KNIFE.heavyFree;
     return this._t < this._clip[this._clip.length - 1].t - (this._clipName === 'draw' ? 0.15 : 0.08);
   }
 
@@ -676,7 +681,15 @@ export class MeleeSystem {
     this._clip = this.set.clips[name];
     this._clipName = name;
     this._t = 0;
+    this._gt = 0;
     this._struck = false;
+  }
+
+  /** When the blade lands in this look's own motion, and when every look lands it. */
+  _hitTimes(name) {
+    const own = this.set.strike[name];
+    const shared = name === 'heavy' ? KNIFE.hitHeavy : this.set.combo.includes(name) ? KNIFE.hitLight : null;
+    return own != null && shared != null ? [own, shared] : null;
   }
 
   update(dt, ctx) {
@@ -726,9 +739,12 @@ export class MeleeSystem {
     // ---- advance the clip; the strike lands at its moment ----
     const step = this.hold ? 0 : Math.min(0.1, Math.max(0, dt)); // hold: tests freeze a frame
     if (this._clip) {
-      this._t += step;
-      const strikeAt = this.set.strike[this._clipName];
-      if (strikeAt != null && !this._struck && this._t >= strikeAt) {
+      this._gt += step;
+      // the motion runs to its own hit as fast as the shared clock needs, then at speed
+      const ht = this._hitTimes(this._clipName);
+      this._t = !ht ? this._gt : this._gt < ht[1] ? (this._gt * ht[0]) / ht[1] : ht[0] + this._gt - ht[1];
+      const strikeAt = ht ? ht[1] : this.set.strike[this._clipName];
+      if (strikeAt != null && !this._struck && this._gt >= strikeAt) {
         this._struck = true;
         if (this._mine) this._strike(this._clipName === 'heavy' ? 'heavy' : 'light');
       }
@@ -993,7 +1009,7 @@ export class MeleeSystem {
       this._t = k / 60;
       this._applyPose(this._t, clip, 1 / 60);
     }
-    this._t = t;
+    this._t = this._gt = t;
     this.hold = true;
   }
 

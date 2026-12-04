@@ -46,9 +46,7 @@ export const BUTTERFLY_SET = {
   clips: BUTTERFLY_CLIPS,
   combo: ['stab1', 'stab2', 'stab3'],
   strike: { stab1: 0.15, stab2: 0.17, stab3: 0.13, heavy: 0.29 },
-  chainAt: 0.24, // the next click may cut the recovery short
   comboGap: 0.8, // later than this, the next click starts over at one
-  free: { heavy: 0.64 }, // the flourish after a heavy does not hold the knife up
   trail: {
     stab1: [[0.1, 0.24]],
     stab2: [[0.11, 0.26]],
