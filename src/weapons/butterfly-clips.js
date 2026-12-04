@@ -1,18 +1,13 @@
 /**
- * The butterfly knife's (balisong's) first-person motions. Only the hand is
- * keyed here (`p`: where pin a is, `r`: how handle a, the one in the fist, is
- * turned); the blade and the free handle swing on their own (knife.js,
- * MeleeSystem._flip): each turns only half a turn against the part it hangs
- * on, as on a real balisong, and is thrown round by the wrist.
- *
- * Per key:
- *   lock   'open' | 'shut': the fist closes on both handles; null lets go
- *   kick   a flick that sends the blade round (rad/s; - opens, + shuts)
- *   kickB  the same for handle b (- opens, + shuts)
+ * The butterfly knife's (balisong's) first-person motions. Handle a stays in
+ * the fist; the blade swings on pin a and handle b on pin b, each only half a
+ * turn (0 open, PI shut), as on a real balisong. A basic close: blade and
+ * handle b swing over together, then handle b goes on round onto handle a.
+ * A basic open is the same backwards. So handle b makes a whole turn each
+ * time, in two halves, while the wrist rolls to throw it.
  *
  * Every stab is made with the knife held open; after it, unless another stab
- * follows, the wrist lets go and flicks it shut and open again (a basic
- * close and open) and comes back to the rest.
+ * follows, the wrist flicks it shut and open again and comes back to the rest.
  */
 import { scr as scrAt, aim } from './knife-clips.js';
 
@@ -36,32 +31,63 @@ const POSE = {
   look: [scr(0.68, 0.55, 0.27), aim([-0.2, 0.95, 0.2], [-0.95, -0.2, -0.1])], // shut, held up and turned to look at
   look2: [scr(0.66, 0.55, 0.27), aim([0.25, 0.95, 0.1], [0.3, -0.1, 0.95])], // the same, turned over
 };
-const at = (t, name, x = {}) => ({ t, p: POSE[name][0], r: POSE[name][1], s: 0, a: 0, b: 0, l: 1, o: 0, ease: 'smooth', ...x });
+// s: the blade against handle a (0 open, PI shut); b: handle b against the blade (the same).
+// Handle a stays in the fist (a = -s), so only the blade and handle b swing.
+const PI = Math.PI;
+const at = (t, name, x = {}) => {
+  const k = { t, p: POSE[name][0], r: POSE[name][1], s: 0, b: 0, l: 1, o: 0, ease: 'smooth', ...x };
+  k.a = -k.s;
+  return k;
+};
 const spline = (keys) => {
   keys.spline = true; // joined by a smooth curve, not straight lines
   return keys;
 };
 
-/** After a stab (the pose at t0 already keyed): let go, flick it shut, flick it open, back to the rest. */
+/**
+ * A basic close from open, as on a real balisong: the wrist turns, blade and
+ * handle b swing up together (half a turn), then handle b swings on round and
+ * slaps shut on handle a (the other half). Each swing ends in a small knock back.
+ */
+function close(t0, pose = 'palm') {
+  return [
+    at(t0, pose, { ease: 'in' }),
+    at(t0 + 0.11, pose, { s: PI, ease: 'out' }), // blade over, handle b hanging out past it
+    at(t0 + 0.15, pose, { s: PI - 0.18 }), // knock
+    at(t0 + 0.27, 'shut', { s: PI, b: PI, ease: 'out' }), // handle b round onto handle a: shut
+    at(t0 + 0.31, 'shut', { s: PI, b: PI - 0.15 }),
+    at(t0 + 0.35, 'shut', { s: PI, b: PI }),
+  ];
+}
+/** A basic open from shut: handle b swings out, then the wrist rolls and the blade swings open with it. */
+function open(t0, from = 'shut') {
+  return [
+    at(t0, from, { s: PI, b: PI, ease: 'in' }),
+    at(t0 + 0.11, 'palmL', { s: PI, b: 0, ease: 'out' }), // handle b swung out
+    at(t0 + 0.15, 'palmL', { s: PI, b: 0.18 }),
+    at(t0 + 0.27, 'show', { s: 0, b: 0, ease: 'out' }), // blade round and handle b back in the fist: open
+    at(t0 + 0.31, 'show', { s: 0.14, b: 0 }),
+    at(t0 + 0.35, 'show', { s: 0, b: 0 }),
+  ];
+}
+
+/** After a stab (the pose at t0 already keyed): flick it shut, flick it open, back to the rest. */
 function flourish(t0) {
   return [
-    at(t0 + 0.1, 'palm', { lock: null, kick: 34 }), // the wrist turns up and lets go: the blade swings round shut
-    at(t0 + 0.36, 'palmL', { kick: -34, kickB: -6 }), // rolled back the other way, a flick: open again
-    at(t0 + 0.62, 'show', { lock: 'open' }), // caught open, stood up on show
-    at(t0 + 0.85, 'show', { lock: 'open' }),
-    at(t0 + 1.1, 'idle', { lock: 'open', ease: 'out' }),
+    ...close(t0 + 0.08),
+    ...open(t0 + 0.5),
+    at(t0 + 1.05, 'show'),
+    at(t0 + 1.3, 'idle', { ease: 'out' }),
   ];
 }
 
 export const BUTTERFLY_CLIPS = {
   // up from below shut, a flick open, on show, into the rest
   draw: spline([
-    { ...at(0, 'shut', { lock: 'shut', ease: 'out' }), p: scr(0.86, 1.25, 0.27) },
-    at(0.16, 'shut', { lock: 'shut' }),
-    at(0.22, 'palmL', { lock: null, kick: -34, kickB: -4 }),
-    at(0.5, 'show', { lock: 'open' }),
-    at(0.7, 'show', { lock: 'open' }),
-    at(1.0, 'idle', { lock: 'open', ease: 'out' }),
+    { ...at(0, 'shut', { s: PI, b: PI, ease: 'out' }), p: scr(0.86, 1.25, 0.27) },
+    ...open(0.18),
+    at(0.75, 'show'),
+    at(1.0, 'idle', { ease: 'out' }),
   ]),
 
   // one: straight in from the rest, drawn back a little, then the flourish
@@ -98,27 +124,25 @@ export const BUTTERFLY_CLIPS = {
     ...flourish(1.12),
   ]),
 
-  // inspect: a few plain flips (shut, open, shut), a look at it shut, both
-  // sides, a flick open, a look at the blade, the rest
+  // inspect: shut, open, shut; a look at it shut, both sides; open, a look at the blade, the rest
   inspect: spline([
     at(0, 'idle', { ease: 'out' }),
-    at(0.22, 'palm', { lock: null, kick: 34 }),
-    at(0.5, 'palmL', { kick: -34, kickB: -6 }),
-    at(0.78, 'palm', { kick: 34 }),
-    at(1.05, 'look', { lock: 'shut' }),
-    at(1.6, 'look', { lock: 'shut' }),
-    at(1.95, 'look2', { lock: 'shut' }),
-    at(2.4, 'look2', { lock: 'shut' }),
-    at(2.6, 'palmL', { lock: null, kick: -34, kickB: -6 }),
-    at(2.9, 'show', { lock: 'open' }),
-    at(3.3, 'show', { lock: 'open' }),
-    at(3.7, 'idle', { lock: 'open', ease: 'out' }),
+    at(0.15, 'palm'),
+    ...close(0.18),
+    ...open(0.56),
+    ...close(0.94),
+    at(1.45, 'look', { s: PI, b: PI }),
+    at(1.85, 'look', { s: PI, b: PI }),
+    at(2.15, 'look2', { s: PI, b: PI }),
+    at(2.5, 'look2', { s: PI, b: PI }),
+    ...open(2.6, 'look2'),
+    at(3.3, 'show'),
+    at(3.7, 'idle', { ease: 'out' }),
   ]),
 };
 
 export const BUTTERFLY_SET = {
   clips: BUTTERFLY_CLIPS,
-  flip: true, // the blade and the free handle swing on their own
   combo: ['stab1', 'stab2', 'stab3'],
   strike: { stab1: 0.08, stab2: 0.1, stab3: 0.11, heavy: 0.32 },
   chainAt: 0.22, // the next click may cut the hold short
