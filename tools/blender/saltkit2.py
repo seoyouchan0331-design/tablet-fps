@@ -223,3 +223,34 @@ reset()
 cyl(0.22, 2.0, z=1.0, verts=6)
 export('sw_pinetrunk')
 print('pines exported')
+
+# ---------------------------------------------------------------- rocks ----
+# Cliff chunks for the rock behind C (stylised: lumpy, with ledges). Each is
+# a subdivided box pushed by noise and partly stepped in height, scaled to its
+# size (w across, h tall, d deep), its base flat on z = 0.
+from mathutils import noise, Vector
+ROCKS = [('sw_cliff1', 9, 20, 8, 1), ('sw_cliff2', 7, 15, 7, 2), ('sw_cliff3', 10, 24, 9, 3), ('sw_boulder', 4, 2.6, 3.4, 4)]
+for name, w, h, d, seed in ROCKS:
+    reset()
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    o = bpy.context.object
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=4, use_grid_fill=True)
+    off = Vector((seed * 7.1, seed * 3.3, seed * 1.7))
+    for v in bm.verts:
+        p = v.co.copy()
+        if p.z < -0.99:  # (local coords: the box is -1..1) the base stays flat
+            v.co.x *= 1.05; v.co.y *= 1.05
+            continue
+        r = p.normalized()
+        n = noise.noise(p * 1.3 + off) * 0.28 + noise.noise(p * 3.1 + off) * 0.1
+        v.co = p + r * n
+        v.co.x *= 1 - 0.18 * max(0, p.z); v.co.y *= 1 - 0.18 * max(0, p.z)  # narrower toward the top
+        z = v.co.z
+        v.co.z = z * 0.5 + (round(z * 3) / 3) * 0.5  # ledges
+    bm.to_mesh(o.data); bm.free()
+    o.scale = (w / 2, d / 2, h / 2)
+    o.location = (0, 0, h / 2)  # the base on z = 0
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    export(name)
+print('rocks exported')
