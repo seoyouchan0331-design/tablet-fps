@@ -97,8 +97,15 @@ export const KNIFE_SKINS = {
     label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
     // forward grip on handle a; the motions swing the blade round pin a
     set: BUTTERFLY_SET,
-    poses: ['fist', 'bfFlick', 'bfSafe', 'bfTwirl'], // as butterfly_anim.py keys them
-    pivot: BUTTERFLY_MODEL.pins.a, size: 1.5, hold: [0, 0, 0.03], // big and held low on the handles, as the reference
+    poses: ['bfGrip', 'bfFlick', 'bfSafe', 'bfTwirl'], // as butterfly_anim.py keys them (its 'fist' is bfGrip here)
+    // a real balisong's proportions: the handles about one and a half palms
+    // long, the open grip thin enough for the fingers to close round it
+    pivot: BUTTERFLY_MODEL.pins.a, size: 1.15,
+    // the fist round both handles (knife space, unscaled): the palm on the
+    // handles' flat, the fingers wrapping the edge side, the handle across them
+    // (pommel a little toward the wrist); where the grip's middle sits (low on
+    // the handles), and the hand-space point the closed fingers wrap round
+    fist: { finger: [0, -0.94, -0.34], back: [1, 0, 0], hold: [0, -0.001, 0.012], palm: [0.02, -0.035, -0.078] },
     tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
     mats: {
       'blade.body': [0xc4c8cc, 0.26, 0.95], // satin steel
@@ -159,6 +166,7 @@ export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
       for (const [mat, d] of Object.entries(sk.model[part])) {
         const mesh = partMesh(sk, `${part}.${mat}`, d, shadows);
         if (host !== body) mesh.position.set(-host.position.x, -host.position.y, -host.position.z);
+        mesh.userData.part = part;
         host.add(mesh);
       }
     }
@@ -191,6 +199,8 @@ const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
+const TWIRL_AXIS = new THREE.Vector3(-0.5, 0.22, -0.84).normalize(); // a balisong twirl's pin: forward, left, a little up (the wrist stays straight)
+const TWIRL_SHIFT = new THREE.Vector3(0.02, -0.05, 0.12); // a twirl's hand: nearer the eye and lower (it rises as it turns)
 const GHOST_AT = [0.25, 0.5, 0.75]; // motion blur copies: how far back toward last frame's pose
 const _m = new THREE.Matrix4();
 const X = new THREE.Vector3(1, 0, 0);
@@ -434,13 +444,38 @@ export class MeleeSystem {
     this.anchor.add(k);
     this._buildGhosts(skin);
     const sk = KNIFE_SKINS[skin];
+    // what the fingers close on (and get out of the way of): each moving part's box
+    this._cols = null;
+    if (sk.parts) {
+      const body = k.children[0];
+      this._cols = sk.parts.map((part) => {
+        const obj = part === 'blade' ? body : k.userData.handles[part];
+        const box = new THREE.Box3();
+        obj.children.forEach((m) => {
+          if (!m.isMesh || m.userData.part !== part) return;
+          m.geometry.computeBoundingBox();
+          box.union(m.geometry.boundingBox.clone().translate(m.position));
+        });
+        return { obj, box, inv: new THREE.Matrix4(), scale: 1, on: true, part, last: null };
+      });
+    }
     this.set = sk.set ?? KNIFE_SET;
     this._poses = sk.poses ?? ['fist', 'open'];
     if (this._clip && !this.set.clips[this._clipName]) this._clip = null;
     if (this._clip) this._clip = this.set.clips[this._clipName];
     // the hand round the grip (knife space)
     const g = sk.grip;
-    if (g) {
+    if (sk.fist) {
+      // a real fist: the handle runs across the four fingers and the grip's
+      // middle sits on the axis the closed fingers wrap round (measured off
+      // the fist pose in hands.js), not off to one side of the hand
+      const F = sk.fist;
+      handBasis(this._gripQ, ...F.finger, ...F.back);
+      const sz = sk.size ?? 1;
+      _v.fromArray(F.hold).multiplyScalar(sz).sub(_v2.fromArray(sk.pivot).multiplyScalar(sz)); // pivot -> where the fist closes
+      _v.applyQuaternion(_qa.copy(this._gripQ).invert());
+      this._gripAt.fromArray(F.palm).sub(_v);
+    } else if (g) {
       handBasis(this._gripQ, ...g.finger, ...g.back);
       this._gripAt.fromArray(g.at);
     } else {
@@ -489,6 +524,7 @@ export class MeleeSystem {
     this._handQ = new THREE.Quaternion();
     this._handP = new THREE.Vector3();
     this._gripQ = new THREE.Quaternion();
+    this._tw = 0; // how far the hand has gone over to a balisong twirl's index grip
     this._gripAt = new THREE.Vector3(); // the pivot's place in the hand (hand space)
     this.setSkin(ctx.settings?.knifeSkin);
     const wp = ctx.peek('weapons');
@@ -944,6 +980,23 @@ export class MeleeSystem {
     // a balisong: the blade and the free handle swing on their own (see _flip)
     if (this.set.flip) this._flip(P, t, clip, dt);
 
+    // a balisong twirl spins on the index (see below): the knife's plane is
+    // turned so its pin points forward, left and a little up, where an index finger
+    // reaching from the right hand can lie along it (pointed straight into the
+    // screen, the forearm would come at the eye and hide the hand)
+    if (this._cols) {
+      // (the inspect only: the draw's twirl is liked as it is, on the fist)
+      const tw = this._clipName === 'inspect' && (this._poses[+P.o] ?? this._poses[0]) === 'bfTwirl' ? 1 : 0;
+      this._tw += (tw - this._tw) * (dt > 0 ? 1 - Math.exp(-dt / 0.05) : 1);
+      if (this._tw > 1e-3) {
+        _v.set(1, 0, 0).applyQuaternion(P.q);
+        if (_v.dot(TWIRL_AXIS) < 0) _v.negate();
+        _qb.setFromUnitVectors(_v, TWIRL_AXIS);
+        P.q.premultiply(_qa.identity().slerp(_qb, this._tw));
+        P.h.premultiply(_qa);
+      }
+    } else this._tw = 0;
+
     // knife = pose + spin about its flat's normal through the pivot (the
     // middle of the grip, or the karambit's ring); the hand does not spin
     this.knife.quaternion.copy(P.q).multiply(_qa.setFromAxisAngle(X, P.s));
@@ -957,13 +1010,49 @@ export class MeleeSystem {
     if (this._ghosts) this._blur(P, this.hold ? 0 : dt);
     if (this.armR) {
       // the hand holds the pivot (the karambit's ring on its index)
+      let grip = this._poses[+P.o] ?? this._poses[0]; // o: which of the skin's hand poses (0 the fist; 1 open, twirls ride on it)
+      if (grip === 'bfTwirl' && this._tw > 0.5) grip = 'bfFan'; // the inspect's fans spin on a straight index
+      // A balisong twirl spins on the index finger: the knife turns about its pin,
+      // so the hand lets go of the handle and lays its index ALONG the pin's axis
+      // (into the screen), the pin on the middle of the finger, the other fingers
+      // curled away below it. Blended in and out over ~0.05 s.
       this._handQ.copy(P.h);
+      if (this._tw > 1e-3) {
+        _v.set(1, 0, 0).applyQuaternion(P.q);
+        if (_v.dot(TWIRL_AXIS) < 0) _v.negate();
+        handBasis(_qb, _v.x, _v.y, _v.z, 0, 1, 0); // the index along the pin, back of the hand up
+        this._handQ.slerp(_qb, this._tw);
+      }
+      // placed as the fist would be (turning to a twirl, the hand turns where it is)
       this._handP.copy(this._gripAt).applyQuaternion(P.h).negate().add(P.p);
+      if (this._tw > 1e-3) this._handP.addScaledVector(TWIRL_SHIFT, this._tw); // and a little nearer the eye
       this.armR.solve(this._handP, this._handQ);
-      const grip = this._poses[+P.o] ?? this._poses[0]; // o: which of the skin's hand poses (0 the fist; 1 open, twirls ride on it)
       // the fingers open and close over ~0.06 s (no snap); held still (tests), straight there
       if (dt > 0) this.armR.easePose(grip, 1 - Math.exp(-dt / 0.03));
       else if (this.armR.pose !== grip) this.armR.setPose(grip);
+      if (this._tw > 1e-3) {
+        // the hand stays about where the fist was; the knife comes to it, its
+        // pin onto the middle of the index
+        this.anchor.updateMatrixWorld(true);
+        const j = this.armR.fingers[0].joints[1];
+        j.localToWorld(_v2.set(0, 0, -this.armR._segLength[0][1] * 0.6));
+        this.anchor.worldToLocal(_v2);
+        this.knife.position.addScaledVector(_v2.sub(P.p), this._tw);
+      }
+      if (this._cols) {
+        // the fingers close on the handles, and let a swinging part past
+        this.anchor.updateMatrixWorld(true);
+        for (const c of this._cols) {
+          c.inv.copy(c.obj.matrixWorld).invert();
+          c.scale = _v.setFromMatrixScale(c.obj.matrixWorld).x;
+        }
+        // the handle in the fist only pushes while it turns in the hand (a fan
+        // spins it round the pin); held still, the fist is wrapped round it
+        const ca = this._cols[1];
+        ca.on = Math.abs(P.s + P.a - (this._heldA ?? P.s + P.a)) > 0.02;
+        this._heldA = P.s + P.a;
+        this.armR.yieldTo(this._cols);
+      }
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----

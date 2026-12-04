@@ -829,6 +829,7 @@ export class Arm {
       f.root.position.set(sp.x * this.scale, -0.006 * this.scale, -0.096 * this.scale);
       // fingers fan out very slightly
       f.root.rotation.y = -sp.x * 2.2;
+      f.root.userData.splay = f.root.rotation.y; // poses add their `spread` to it
       this.glove.add(f.root);
       this.fingers.push(f);
     }
@@ -1186,6 +1187,10 @@ export class Arm {
         r.x = to(r.x, -curl[j]);
       }
     }
+    for (let i = 0; i < 4; i++) {
+      const r = this.fingers[i].root;
+      r.rotation.y = to(r.rotation.y, r.userData.splay + (P.spread?.[i] ?? 0));
+    }
     this.thumb.joints[0].rotation.x = to(this.thumb.joints[0].rotation.x, -P.thumb[0]);
     this.thumb.joints[1].rotation.x = to(this.thumb.joints[1].rotation.x, -P.thumb[1]);
     if (P.thumbBase) {
@@ -1202,11 +1207,69 @@ export class Arm {
       const curl = P.fingers[i];
       for (let j = 0; j < 3; j++) this.fingers[i].joints[j].rotation.x = -curl[j];
     }
+    for (let i = 0; i < 4; i++) {
+      const r = this.fingers[i].root;
+      r.rotation.y = r.userData.splay + (P.spread?.[i] ?? 0);
+    }
     this.thumb.joints[0].rotation.x = -P.thumb[0];
     this.thumb.joints[1].rotation.x = -P.thumb[1];
     if (P.thumbBase) this.thumb.root.rotation.fromArray(P.thumbBase);
     this.pose = name;
     return this;
+  }
+
+  /**
+   * Let a moving part push the fingers and the thumb out of its way: a digit
+   * that something in `cols` passes through opens (all its joints together,
+   * toward nearly straight) just far enough to clear it, and closes again
+   * behind it as the pose eases back. Parts with `on` false are skipped (the
+   * handle the fist is already wrapped round). cols: [{ obj, box: THREE.Box3
+   * in obj's space, inv: Matrix4 (obj's inverse world), scale, on }]. World
+   * matrices of the hand must be current.
+   */
+  yieldTo(cols) {
+    const s = this.scale;
+    const thumbL = [THUMB.l0 * s, THUMB.l1 * s], thumbR = [THUMB.r1 * s, THUMB.r2 * s];
+    for (let i = 0; i < 5; i++) {
+      const J = i < 4 ? this.fingers[i].joints : this.thumb.joints;
+      const L = i < 4 ? this._segLength[i] : thumbL;
+      const R = i < 4 ? this._segRadius[i] : thumbR;
+      const n = J.length;
+      const tgt = _gT;
+      for (let j = 0; j < n; j++) tgt[j] = J[j].rotation.x;
+      const hits = () => {
+        J[0].updateMatrixWorld(true);
+        for (let j = 0; j < n; j++) if (this._segHits(J[j], L[j], R[j + 1] ?? R[j], cols)) return true;
+        return false;
+      };
+      if (!hits()) continue;
+      const set = (u) => {
+        for (let j = 0; j < n; j++) J[j].rotation.x = tgt[j] + (Math.max(tgt[j], -0.1) - tgt[j]) * u;
+      };
+      let lo = 0, hi = 1;
+      set(1);
+      if (hits()) continue; // in the way even straight: it is going through the knuckles; stay open
+      for (let k = 0; k < 5; k++) {
+        const m = (lo + hi) / 2;
+        set(m);
+        if (hits()) lo = m;
+        else hi = m;
+      }
+      set(hi);
+      J[0].updateMatrixWorld(true);
+    }
+  }
+
+  _segHits(joint, len, r, cols) {
+    for (const t of SEG_SAMPLES) {
+      _gp.set(0, 0, -len * t).applyMatrix4(joint.matrixWorld);
+      for (const c of cols) {
+        if (!c.on) continue;
+        _gq.copy(_gp).applyMatrix4(c.inv);
+        if (c.box.distanceToPoint(_gq) * c.scale < r * 0.8) return true;
+      }
+    }
+    return false;
   }
 
   /** Trigger-finger curl, 0 = off the trigger, 1 = fully pressed. */
@@ -1280,6 +1343,10 @@ export class Arm {
  * These are read straight off reference photos of a firing grip: the little
  * finger curls hardest, the index rides the trigger, the thumb wraps high.
  */
+const SEG_SAMPLES = [0.4, 0.75, 1.05]; // along a segment (1.05: just past the tip)
+const _gT = [0, 0, 0];
+const _gp = new THREE.Vector3(), _gq = new THREE.Vector3();
+
 export const HAND_POSES = {
   /** Firing grip on a pistol grip. */
   grip: {
@@ -1399,16 +1466,35 @@ export const HAND_POSES = {
     thumbBase: [0.15, -0.6, -0.25],
   },
   /**
-   * Balisong, the safe handle only: thumb and index pinch it by the pivot, the
-   * middle finger backs them, ring and little stand off so handle b can swing
-   * past the palm.
+   * Balisong, the fist round both handles. SOLVED against the handles (1.15x,
+   * a 17 x 43 mm grip): each joint curled, palm to tip, until its own segment
+   * lies on the handles' surface, with the fist placed (knife.js `fist.palm`)
+   * where that leaves every segment within ~1 mm of contact. The index and
+   * middle carry the wrap at the middle joint; the little finger, on the
+   * thinner end of the grip, closes hardest at the knuckle.
+   */
+  bfGrip: {
+    fingers: [
+      [0.524, 1.545, 1.2],
+      [0.534, 1.8, 0.966],
+      [0.775, 1.8, 0.769],
+      [1.087, 1.406, 0.91],
+    ],
+    thumb: [0.7, 0.5],
+    thumbBase: [0.9, -1.0, -1.0],
+  },
+  /**
+   * Balisong, the safe handle only (the other swinging round): index and middle
+   * SOLVED round handle a alone as bfGrip is round both, the thumb on its flat;
+   * ring and little looser, so the handle coming round can push past them
+   * (MeleeSystem lets the fingers yield to a moving part).
    */
   bfSafe: {
     fingers: [
-      [1.15, 1.35, 0.75],
-      [0.95, 1.1, 0.6],
-      [0.3, 0.3, 0.15],
-      [0.18, 0.24, 0.1],
+      [0.997, 1.8, 0.762],
+      [1.357, 1.8, 0.779],
+      [0.9, 1.0, 0.5],
+      [0.7, 0.8, 0.4],
     ],
     thumb: [0.55, 0.45],
     thumbBase: [0.65, -0.95, -0.85],
@@ -1421,10 +1507,11 @@ export const HAND_POSES = {
       [-0.08, 0.06, 0.03],
       [-0.12, 0.06, 0.03],
     ],
+    spread: [-0.1, -0.02, 0.1, 0.22], // fanned out (the base splay turns index-side fingers by minus)
     thumb: [0.2, 0.15],
     thumbBase: [0.3, -0.75, -0.45],
   },
-  /** Balisong, a twirl: the knife spins on the index; the others fanned out of its way, the thumb off. */
+  /** Balisong, a twirl (the draw): the knife spins on the index; the others fanned out of its way, the thumb off. */
   bfTwirl: {
     fingers: [
       [0.7, 1.0, 0.55],
@@ -1434,6 +1521,22 @@ export const HAND_POSES = {
     ],
     thumb: [0.1, 0.08],
     thumbBase: [0.15, -0.6, -0.25],
+  },
+  /**
+   * Balisong, a fan (the inspect): the index lies straight along the pin and the
+   * knife spins round its middle; the other three curled tight into the palm out
+   * of the knife's way, the thumb tucked along the index's side.
+   */
+  bfFan: {
+    fingers: [
+      [0.08, 0.12, 0.08],
+      [1.45, 1.55, 0.9],
+      [1.45, 1.55, 0.9],
+      [1.45, 1.5, 0.85],
+    ],
+    spread: [-0.06, 0, 0.02, 0.05],
+    thumb: [0.35, 0.25],
+    thumbBase: [0.45, -0.8, -0.7],
   },
   /** Pinch: holding the charging handle or a magazine by its spine. */
   pinch: {
