@@ -200,6 +200,8 @@ const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const TWIRL_AXIS = new THREE.Vector3(-0.5, 0.22, -0.84).normalize(); // a balisong twirl's pin: forward, left, a little up (the wrist stays straight)
+const TWIRL_CLIPS = new Set(['inspect', 'heavy']);
+const TWIRL_IN = 0.18; // s into or out of a twirl's index grip
 const TWIRL_SHIFT = new THREE.Vector3(0.02, -0.05, 0.12); // a twirl's hand: nearer the eye and lower (it rises as it turns)
 const GHOST_AT = [0.25, 0.5, 0.75]; // motion blur copies: how far back toward last frame's pose
 const _m = new THREE.Matrix4();
@@ -525,6 +527,11 @@ export class MeleeSystem {
     this._handP = new THREE.Vector3();
     this._gripQ = new THREE.Quaternion();
     this._tw = 0; // how far the hand has gone over to a balisong twirl's index grip
+    this._twLin = 0;
+    this._twDir = new THREE.Vector3(); // which way along the pin the twirl's index lies (kept while it lasts)
+    this._twR = new THREE.Quaternion(); // the turn applied to the knife through a twirl (fixed as it starts)
+    this._twBack = new THREE.Vector3(); // the twirl hand's back, kept from frame to frame
+    this._h0 = new THREE.Quaternion();
     this._gripAt = new THREE.Vector3(); // the pivot's place in the hand (hand space)
     this.setSkin(ctx.settings?.knifeSkin);
     const wp = ctx.peek('weapons');
@@ -985,17 +992,39 @@ export class MeleeSystem {
     // reaching from the right hand can lie along it (pointed straight into the
     // screen, the forearm would come at the eye and hide the hand)
     if (this._cols) {
-      // (the inspect only: the draw's twirl is liked as it is, on the fist)
-      const tw = this._clipName === 'inspect' && (this._poses[+P.o] ?? this._poses[0]) === 'bfTwirl' ? 1 : 0;
-      this._tw += (tw - this._tw) * (dt > 0 ? 1 - Math.exp(-dt / 0.05) : 1);
+      // (the inspect and the heavy's flourish: the draw's twirl is liked as it is, on the fist)
+      const on = TWIRL_CLIPS.has(this._clipName) && (this._poses[+P.o] ?? this._poses[0]) === 'bfTwirl';
+      // eased in and out on an S curve over TWIRL_IN s: no first-frame lurch
+      this._twLin = Math.max(0, Math.min(1, (this._twLin ?? 0) + (on ? 1 : -1) * (dt > 0 ? dt / TWIRL_IN : 1)));
+      const u = this._twLin;
+      this._tw = u * u * (3 - 2 * u);
       if (this._tw > 1e-3) {
+        // The turn that brings the pin onto TWIRL_AXIS is worked out once, as
+        // the twirl starts, and the whole twirl is turned by that same amount;
+        // which way along the pin the index lies is kept from frame to frame.
+        // (Re-aiming the moving pin at a fixed axis every frame has to jump
+        // somewhere: the hand flipped over whenever the pin swung past it.)
         _v.set(1, 0, 0).applyQuaternion(P.q);
-        if (_v.dot(TWIRL_AXIS) < 0) _v.negate();
-        _qb.setFromUnitVectors(_v, TWIRL_AXIS);
-        P.q.premultiply(_qa.identity().slerp(_qb, this._tw));
+        if (this._twDir.lengthSq() === 0) {
+          if (_v.dot(TWIRL_AXIS) < 0) _v.negate();
+          this._twR.setFromUnitVectors(_v, TWIRL_AXIS);
+        }
+        this._h0.copy(P.h); // the hand as the bake has it (placement stays on it)
+        P.q.premultiply(_qa.identity().slerp(this._twR, this._tw));
         P.h.premultiply(_qa);
+        _v.set(1, 0, 0).applyQuaternion(P.q);
+        if (this._twDir.lengthSq() === 0) {
+          // start with the index the way the fingers already point, the back
+          // of the hand the way it already faces: the hand turns the short way
+          if (_v.dot(_v2.set(0, 0, -1).applyQuaternion(P.h)) < 0) _v.negate();
+          this._twBack.set(0, 1, 0).applyQuaternion(P.h);
+        } else if (_v.dot(this._twDir) < 0) _v.negate();
+        this._twDir.copy(_v);
+      } else {
+        this._twDir.set(0, 0, 0);
+        this._twBack.set(0, 0, 0);
       }
-    } else this._tw = 0;
+    } else this._tw = this._twLin = 0;
 
     // knife = pose + spin about its flat's normal through the pivot (the
     // middle of the grip, or the karambit's ring); the hand does not spin
@@ -1018,13 +1047,19 @@ export class MeleeSystem {
       // curled away below it. Blended in and out over ~0.05 s.
       this._handQ.copy(P.h);
       if (this._tw > 1e-3) {
-        _v.set(1, 0, 0).applyQuaternion(P.q);
-        if (_v.dot(TWIRL_AXIS) < 0) _v.negate();
-        handBasis(_qb, _v.x, _v.y, _v.z, 0, 1, 0); // the index along the pin, back of the hand up
+        // the index along the pin; the back of the hand up, or as near up as it
+        // was last frame (straight "up" turns the hand over when the pin does)
+        _v.copy(this._twDir);
+        const bk = this._twBack;
+        if (bk.lengthSq() === 0) bk.set(0, 1, 0);
+        bk.addScaledVector(_v, -bk.dot(_v));
+        if (bk.lengthSq() < 1e-6) bk.set(0, 1, 0).addScaledVector(_v, -_v.y);
+        bk.normalize().lerp(_v2.set(0, 1, 0).addScaledVector(_v, -_v.y).normalize(), 0.08).normalize(); // drifts back toward up
+        handBasis(_qb, _v.x, _v.y, _v.z, bk.x, bk.y, bk.z);
         this._handQ.slerp(_qb, this._tw);
       }
       // placed as the fist would be (turning to a twirl, the hand turns where it is)
-      this._handP.copy(this._gripAt).applyQuaternion(P.h).negate().add(P.p);
+      this._handP.copy(this._gripAt).applyQuaternion(this._tw > 1e-3 ? this._h0 : P.h).negate().add(P.p);
       if (this._tw > 1e-3) this._handP.addScaledVector(TWIRL_SHIFT, this._tw); // and a little nearer the eye
       this.armR.solve(this._handP, this._handQ);
       // the fingers open and close over ~0.06 s (no snap); held still (tests), straight there
