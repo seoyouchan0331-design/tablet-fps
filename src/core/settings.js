@@ -54,7 +54,7 @@ const clone = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, [.
 export const KILL_SOUNDS = ['neon', 'chime', 'arcade', 'impact'];
 
 /** Knife looks (src/weapons/knife.js KNIFE_SKINS): cosmetic only. */
-export const KNIFE_SKIN_IDS = ['combat', 'karambit'];
+export const KNIFE_SKIN_IDS = ['combat', 'karambit', 'butterfly'];
 
 /** How lean buttons work: 'hold' leans while held, 'toggle' flips on/off per press. */
 export const LEAN_MODES = ['hold', 'toggle'];

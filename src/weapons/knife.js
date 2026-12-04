@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import KNIFE_MODEL from './models/knife.json';
 import KARAMBIT_MODEL from './models/karambit.json';
+import BUTTERFLY_MODEL from './models/butterfly.json';
 import { Arm } from './hands.js';
 import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO, CHAIN_AT } from './knife-clips.js';
 import { KARAMBIT_SET } from './karambit-clips.js';
@@ -87,7 +88,46 @@ export const KNIFE_SKINS = {
       dark: [0x1d1e21, 0.88, 0.0], // leather and its cords
     },
   },
+  // tools/blender/butterfly.py (the user's design): a balisong in three parts
+  // that move on their own: the blade (with its guard and tang) and two
+  // handles, each hinged on its own pin. `parts` names the moving parts; a
+  // handle's angle (rad, about the knife's X through its pin) opens it.
+  butterfly: {
+    label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], smooth: ['a.wrap'], tilt: 0,
+    tip: [0, -0.0086, -0.1976], mid: [0, -0.02, -0.13],
+    mats: {
+      'blade.body': [0xb4bac1, 0.28, 0.95],
+      'blade.etch': [0x3a3d44, 0.5, 0.8],
+      'a.body': [0xc3c8cf, 0.25, 0.95],
+      'b.body': [0xc3c8cf, 0.25, 0.95],
+      'a.wrap': [0x141417, 0.85, 0.0], // leather
+      'b.wrap': [0x2a2c31, 0.4, 0.85], // dark metal
+      'a.inlay': [0x5b2d8f, 0.45, 0.3],
+      'b.inlay': [0x5b2d8f, 0.45, 0.3],
+      'a.pin': [0xdfe3e8, 0.2, 1.0],
+      'b.pin': [0xdfe3e8, 0.2, 1.0],
+    },
+  },
 };
+
+function partMesh(sk, name, d, shadows) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
+  geo.setIndex(d.indices);
+  geo.computeVertexNormals();
+  const [color, roughness, metalness, emissive] = sk.mats?.[name] ?? PART_MATS[name] ?? PART_MATS.dark;
+  // metal reads crisp flat-shaded; soft parts (leather) are listed in `smooth`
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !sk.smooth?.includes(name) });
+  if (emissive) {
+    m.emissive.setHex(emissive);
+    m.emissiveIntensity = 1.6;
+  }
+  m.name = `knife_${name}`;
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.name = `knife-${name}`;
+  mesh.castShadow = shadows;
+  return mesh;
+}
 
 /** The knife as a THREE.Group: origin in the palm, tip toward -Z, spine +Y. */
 export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
@@ -98,23 +138,29 @@ export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
   const body = new THREE.Group();
   body.rotation.x = sk.tilt;
   g.add(body);
-  for (const [part, d] of Object.entries(sk.model)) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
-    geo.setIndex(d.indices);
-    geo.computeVertexNormals();
-    const [color, roughness, metalness, emissive] = sk.mats?.[part] ?? PART_MATS[part] ?? PART_MATS.dark;
-    // metal reads crisp flat-shaded; soft parts (leather) are listed in `smooth`
-    const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: !sk.smooth?.includes(part) });
-    if (emissive) {
-      m.emissive.setHex(emissive);
-      m.emissiveIntensity = 1.6;
+  g.userData.handles = null;
+  if (sk.parts) {
+    // moving parts: a handle hangs off its pin (its group's origin), so
+    // turning the group about X swings it open or shut
+    g.userData.handles = {};
+    for (const part of sk.parts) {
+      let host = body;
+      if (part !== 'blade') {
+        const pin = sk.model.pins[part];
+        host = new THREE.Group();
+        host.name = `knife-handle-${part}`;
+        host.position.fromArray(pin);
+        body.add(host);
+        g.userData.handles[part] = host;
+      }
+      for (const [mat, d] of Object.entries(sk.model[part])) {
+        const mesh = partMesh(sk, `${part}.${mat}`, d, shadows);
+        if (host !== body) mesh.position.set(-host.position.x, -host.position.y, -host.position.z);
+        host.add(mesh);
+      }
     }
-    m.name = `knife_${part}`;
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.name = `knife-${part}`;
-    mesh.castShadow = shadows;
-    body.add(mesh);
+  } else {
+    for (const [part, d] of Object.entries(sk.model)) body.add(partMesh(sk, part, d, shadows));
   }
   const turn = new THREE.Euler(sk.tilt, 0, 0);
   g.userData.tip = new THREE.Vector3().fromArray(sk.tip).applyEuler(turn);

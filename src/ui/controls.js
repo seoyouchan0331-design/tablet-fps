@@ -145,7 +145,7 @@ export class ControlsPanel {
       const btn = el('button', 'pack', knives, id.toUpperCase());
       btn.type = 'button';
       btn.dataset.act = `knife-skin-${id}`;
-      btn.style.setProperty('--pc', id === 'karambit' ? '#3df2ff' : '#c9d1d9');
+      btn.style.setProperty('--pc', id === 'karambit' ? '#3df2ff' : id === 'butterfly' ? '#9b6bff' : '#c9d1d9');
       btn.classList.toggle('on', (s.knifeSkin ?? 'combat') === id);
       btn.addEventListener('click', () => {
         s.knifeSkin = id;
