@@ -99,24 +99,45 @@ inner = lambda mask, k: cv2.erode(mask.astype(np.uint8), np.ones((k, k), np.uint
 bs, gs, rs = [cv2.GaussianBlur(c.astype(np.float32), (0, 0), 2.5) for c in (b, g, r)]
 purple = (bs - gs > 9) & (rs - gs > 2) & (bs > 45)
 dark = (cv2.GaussianBlur(v.astype(np.float32), (0, 0), 3) < 58) & ~purple
-etch = clean(inner(blade, 4 * K) & (cv2.GaussianBlur(v.astype(np.float32), (0, 0), 2) < 96), 9)
-# a's leather: the cushion above its lower rail, up to the purple cap
-wrapA = clean(inner(A, 3 * K) & (yy < seam_y - 7) & (xx > 282) & (xx < 436) & ~purple, 9)
+
+cleanb = lambda m, k=5: clean(m, k).astype(bool)
+# colour regions, read off the art (clean shapes, not per-pixel thresholds)
+dtb = cv2.distanceTransform(blade.astype(np.uint8), cv2.DIST_L2, 5) / K  # art px to the outline
+gy_ = cv2.Sobel(dtb, cv2.CV_32F, 0, 1, ksize=5)
+# the blade: a dark ground edge along the cutting side (its outline faces down)
+edge = cleanb(blade & (dtb < 3.2) & (gy_ < -0.2) & (xx < 300), 5)
+# the engraving: the darker motif down the middle of the blade, smoothed
+vs = cv2.GaussianBlur(v.astype(np.float32), (0, 0), 3.5)
+etch = cleanb(blade & (dtb > 5) & (vs < 94) & (xx < 215), 17)
+seam_d = yy - seam_y  # + below the seam (b's side)
+# a: charcoal metal, the leather cushion on top, a silver rail along its lower
+# edge, a purple cap toward the butt
+railA = cleanb(A & (seam_d > -5.5) & (seam_d < -1.5) & (xx > 290) & (xx < 468), 5)
+wrapA = cleanb(inner(A, 3 * K) & (seam_d < -7) & (xx > 284) & (xx < 428), 9)
+capA = np.zeros((H, W), np.uint8)
+cv2.fillPoly(capA, [(np.array([(424, 41), (437, 24), (446, 17), (455, 24), (458, 41)]) * K).astype(np.int32)], 1)
+capA = capA.astype(bool) & inner(A, 2 * K)
+# b: a silver rail along its upper edge, a deep purple panel under it, a
+# charcoal rim and butt
+railB = cleanb(B & (seam_d > 1.0) & (seam_d < 4.5) & (xx > 286) & (xx < 466), 5)
+panelB = cleanb(inner(B, 3 * K) & (seam_d > 6) & (xx > 300) & (xx < 442), 9)
+# the heads round the pins: bright silver plates, as the art draws them
+headA = cleanb(A & (along(PA) < 36), 5)
+headB = cleanb(B & (along(PB) < 44), 5)
 data = {
     'scale': S, 'origin': O.tolist(),
     'pins': {'a': m(PA), 'b': m(PB)},
     'pin_r': 4.2 * S, 'head_r': R_HEAD * S,
-    'blade': {'body': loops(blade), 'etch': loops(etch & blade, 0.6, 14)},
-    'a': {'body': loops(A), 'wrap': loops(wrapA, 0.8, 20), 'inlay': loops(clean(inner(A, 2 * K) & purple, 11), 0.6, 20)},
-    'b': {'body': loops(B), 'wrap': loops(clean(inner(B, 2 * K) & dark, 17), 0.8, 45), 'inlay': loops(clean(inner(B, 2 * K) & purple, 11), 0.6, 20)},
+    'blade': {'body': loops(blade), 'edge': loops(edge, 0.6, 10), 'etch': loops(etch, 1.0, 25)},
+    'a': {'body': loops(A), 'rail': loops(railA, 0.8, 15), 'wrap': loops(wrapA, 0.8, 20), 'inlay': loops(capA, 0.6, 20), 'head': loops(headA, 0.6, 20)},
+    'b': {'body': loops(B), 'rail': loops(railB, 0.8, 15), 'inlay': loops(panelB, 0.8, 20), 'head': loops(headB, 0.6, 20)},
 }
 json.dump(data, open(out, 'w'))
 print('mm/px', round(S * 1000, 3), 'pins', data['pins'],
       {k: {kk: len(vv) for kk, vv in data[k].items()} for k in ('blade', 'a', 'b')})
 vis = np.full((H, W, 3), 255, np.uint8)
-vis[blade] = (170, 170, 170); vis[A] = (80, 160, 80); vis[B] = (160, 90, 60)
-vis[(etch > 0) & blade] = (90, 90, 90)
-vis[inner(B, 2 * K) & dark] = (30, 30, 30); vis[wrapA > 0] = (10, 10, 10)
-vis[inner(A | B, 2 * K) & purple] = (200, 60, 150)
+vis[blade] = (185, 180, 175); vis[A | B] = (45, 40, 38)
+vis[edge] = (60, 60, 60); vis[etch] = (120, 115, 110)
+vis[railA | railB] = (225, 225, 225); vis[wrapA] = (15, 15, 15); vis[capA | panelB] = (110, 50, 75); vis[headA | headB] = (200, 200, 200)
 for p in (PA, PB): cv2.circle(vis, tuple(int(c * K) for c in p), int(4.2 * K), (0, 0, 255), -1)
 cv2.imwrite(out.replace('.json', '.png'), cv2.resize(vis, (W // 2, H // 2)))

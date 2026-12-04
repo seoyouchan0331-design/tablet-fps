@@ -96,14 +96,18 @@ export const KNIFE_SKINS = {
     label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], smooth: ['a.wrap'], tilt: 0,
     tip: [0, -0.0086, -0.1976], mid: [0, -0.02, -0.13],
     mats: {
-      'blade.body': [0xb4bac1, 0.28, 0.95],
-      'blade.etch': [0x3a3d44, 0.5, 0.8],
-      'a.body': [0xc3c8cf, 0.25, 0.95],
-      'b.body': [0xc3c8cf, 0.25, 0.95],
+      'blade.body': [0xb9bec4, 0.28, 0.95],
+      'blade.edge': [0x2b2d31, 0.3, 0.9], // the dark ground edge
+      'blade.etch': [0x7d828a, 0.45, 0.9], // the engraving, a shade darker
+      'a.body': [0x2a2b30, 0.45, 0.8], // charcoal frames
+      'b.body': [0x2a2b30, 0.45, 0.8],
+      'a.head': [0xc3c8cf, 0.25, 0.95], // silver plates round the pins
+      'b.head': [0xc3c8cf, 0.25, 0.95],
+      'a.rail': [0xd9dde2, 0.2, 1.0],
+      'b.rail': [0xd9dde2, 0.2, 1.0],
       'a.wrap': [0x141417, 0.85, 0.0], // leather
-      'b.wrap': [0x2a2c31, 0.4, 0.85], // dark metal
-      'a.inlay': [0x5b2d8f, 0.45, 0.3],
-      'b.inlay': [0x5b2d8f, 0.45, 0.3],
+      'a.inlay': [0x4a2f78, 0.45, 0.3], // deep purple
+      'b.inlay': [0x4a2f78, 0.45, 0.3],
       'a.pin': [0xdfe3e8, 0.2, 1.0],
       'b.pin': [0xdfe3e8, 0.2, 1.0],
     },
