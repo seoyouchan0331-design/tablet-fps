@@ -115,6 +115,7 @@ if not from_blend:
             self.A = 0.0  # where the fist holds handle a
             self.cur = PI if shut else 0.0  # the blade, against A
             self.S(0, self.A + self.cur); self.a.append((0, -self.cur, False)); self.B(0, PI if shut else 0)
+            self.smooth = False  # hand keys on smooth (unclamped) curves: the wrist never stops at a key
         def G(self, t, pose):
             self.g.append((t, pose))
         def H(self, t, pose, p=None, hit=False):
@@ -142,10 +143,10 @@ if not from_blend:
             self.B(t0 + d + 0.035, to + (-knock if to > frm else knock))
             self.B(t0 + d + 0.07, to)
         # a rollover shut: blade and handle b go over together, handle b on round onto handle a
-        def close(self, t0, d=0.085, pose='palm'):
-            self.swing(t0, PI, d)
+        def close(self, t0, d=0.085, pose='palm', knock=0.14):
+            self.swing(t0, PI, d, knock)
             self.B(t0, 0); self.B(t0 + d * 0.9, 0)
-            self.swingB(t0 + d * 0.9, 0, PI, d)
+            self.swingB(t0 + d * 0.9, 0, PI, d, knock)
             self.G(t0, 'bfSafe'); self.G(t0 + 1.3 * d, 'bfFlick'); self.G(t0 + 1.85 * d, 'fist')  # pinch, open for handle b, caught
             self.H(t0 + d, pose)
         # a rollover open: handle b out, the wrist rolls, the blade over with it and home
@@ -173,6 +174,29 @@ if not from_blend:
             self.a += [(t0, -self.cur, False), (u(0.3), -0.85, False), (u(0.7), -0.4, False), (t1, -self.cur, False)]
             self.B(t0, 0); self.B(u(0.3), 1.2); self.B(u(0.7), 0.5); self.B(t1, 0)
             self.G(t0, 'bfTwirl'); self.G(t1 - 0.03, 'fist')
+        # a fan from where it is (shut or open) to `shut`: the knife spins round the
+        # fingers at a steady rate, flaring into an X (blade across the handles,
+        # the handles near opposite) on the way and closing up as it is caught
+        def fanX(self, t0, t1, turns, shut, flare=1.0):
+            r0, b0 = self.cur, (PI if self.cur > 1 else 0.0)
+            r1 = PI if shut else 0.0
+            A0 = self.A
+            self.A = A0 - 2 * PI * turns
+            for u, f, rel, bb in ((0, 0, r0, b0), (0.12, 0.06, None, None), (0.5, 0.5, 1.45, 1.6), (0.88, 0.94, None, None)):
+                if rel is None:  # on the way into / out of the X
+                    w = 0.45 * flare
+                    rel = (r0 if u < 0.5 else r1) * (1 - w) + 1.45 * w
+                    bb = (b0 if u < 0.5 else r1) * (1 - w) + 1.6 * w
+                elif u == 0.5:
+                    rel = r0 + (1.45 - r0) * flare if flare < 1 else 1.45
+                    bb = 1.6 * flare + (b0 + r1) / 2 * (1 - flare)
+                t = t0 + (t1 - t0) * u
+                self.S(t, A0 - 2 * PI * turns * f + rel)
+                self.a.append((t, -rel, False))
+                self.B(t, bb)
+            self.S(t1, self.A + r1, True); self.a.append((t1, -r1, True)); self.B(t1, r1, True)
+            self.cur = r1
+            self.G(t0, 'bfTwirl'); self.G(t1 - 0.025, 'fist')
         def flourish(self, t0):
             self.close(t0, 0.102)
             self.open(t0 + 0.29, 0.102)
@@ -218,37 +242,54 @@ if not from_blend:
     c.H(0, 'idle'); c.H(0.12, 'hraise'); c.H(0.24, 'hwindUp'); c.H(0.33, 'hcut', hit=True); c.H(0.41, 'hend'); c.H(0.55, 'hend'); c.H(0.72, 'guard'); c.H(0.76, 'guard')
     c.flourish(0.76)
 
-    # inspect, after a reference clip of a real combo (its slow motion read off
-    # frame by frame, timed back to full speed): shut lying left as the wrist
-    # turns down, open stood up, a big fan on the open hand (the handles
-    # flaring in an X), laid left again and a second fan, shut with the wrist
-    # rolled down, open lying left, a short fan, rollovers on the diagonal,
-    # rollovers stood up, a last fan, caught, the rest
+    # inspect, after a reference clip of a real combo, read off its slow motion
+    # every 1/60 s of real time (the times below are the reference's):
+    # shut lying left, swung up, a flash open and shut, stood up side on; a V
+    # open into a long fan on the fingers (the X), shut hanging down, laid
+    # left; a second fan into a Y, shut and hidden as the wrist drops; out
+    # again lying left, a third fan; rollovers down-left and back; a fan on
+    # the diagonal; shut down-left, flicked up open; rollovers stood up; a last
+    # spin, everything lined up and snapped shut upright in the fist, held a
+    # beat; flicked open; the rest
     c = C['inspect'] = Clip()
+    c.smooth = True
+    K = 0.07  # small knocks: the reference barely bounces
     c.H(0, 'idle')
-    c.close(0.1, 0.11, 'insLeft'); c.H(0.38, 'insLeft')
-    c.open(0.4, 0.11, 'insUp'); c.H(0.66, 'insUp')
-    c.H(0.74, 'fanPalm'); c.fan(0.74, 1.5, 3); c.H(1.12, 'fanPalm2'); c.H(1.5, 'fanPalm')
-    c.H(1.62, 'insLeft')
-    c.H(1.72, 'fanPalm2'); c.fan(1.72, 2.28, 2); c.H(2.28, 'fanPalm')
-    c.close(2.34, 0.1, 'insDown'); c.H(2.6, 'insDown')
-    c.open(2.64, 0.1, 'insLeft'); c.H(2.86, 'insLeft')
-    c.H(2.9, 'fanPalm'); c.fan(2.9, 3.26, 1); c.H(3.26, 'fanPalm2')
-    c.close(3.32, 0.1, 'insB'); c.H(3.58, 'insB')
-    c.open(3.6, 0.1, 'insC'); c.H(3.84, 'insC')
-    c.close(3.88, 0.1, 'insUp'); c.H(4.12, 'insUp')
-    c.open(4.14, 0.1, 'insUp'); c.H(4.38, 'insUp')
-    c.H(4.44, 'fanPalm'); c.fan(4.44, 4.84, 1); c.H(4.84, 'fanPalm2')
-    c.H(5.0, 'show'); c.H(5.35, 'idle')
+    c.close(0.02, 0.08, 'insLeft', K); c.H(0.2, 'insLeft')
+    c.H(0.3, 'pUL'); c.H(0.44, 'insUpSide')
+    c.open(0.52, 0.09, 'pUL', K)
+    c.H(0.8, 'fanPalm'); c.fanX(0.74, 1.42, 2, True); c.H(1.1, 'fanPalm2'); c.H(1.4, 'insDownV')
+    c.H(1.55, 'insLeft')
+    c.H(1.75, 'fanPalm'); c.fanX(1.58, 2.3, 2, True); c.H(2.05, 'fanY'); c.H(2.28, 'insDown')
+    c.H(2.42, 'fistDown')
+    c.H(2.53, 'pUL'); c.H(2.64, 'insLeft')
+    c.H(2.8, 'fanPalm'); c.fanX(2.66, 2.98, 1, False, 0.7); c.H(3.02, 'insLeftEdge')
+    c.close(3.06, 0.07, 'insDown', K)
+    c.H(3.26, 'pFlat')
+    c.open(3.27, 0.08, 'insLeft', K)
+    c.H(3.64, 'diag'); c.fanX(3.48, 3.84, 1, False, 0.8)
+    c.close(3.84, 0.08, 'insDown', K); c.H(4.06, 'insDownV')
+    c.open(4.12, 0.08, 'insUp', K)
+    c.close(4.33, 0.07, 'insUp', K); c.H(4.5, 'insUpSide')
+    c.open(4.55, 0.07, 'insUp', K)
+    c.close(4.75, 0.06, 'insUp', K)
+    c.H(5.02, 'fanPalm'); c.fanX(4.94, 5.18, 1, True, 0.9)
+    c.H(5.22, 'alignV'); c.G(5.18, 'bfFlick')  # lined up, fingers off it
+    c.H(5.32, 'finale', hit=True); c.G(5.3, 'fist')  # snapped into the fist
+    c.H(5.44, 'finale2')
+    c.H(5.62, 'finale2')  # held a beat, lined up
+    c.open(5.66, 0.1, 'show', K)  # flicked open
+    c.H(5.95, 'show')
+    c.H(6.3, 'idle')
 
     def fc(act, path, idx=0):
         return act.fcurves.find(path, index=idx) or act.fcurves.new(path, index=idx, action_group='Hand')
 
-    def put(curve, t, v, hit=False):
+    def put(curve, t, v, hit=False, smooth=False):
         k = curve.keyframe_points.insert(t * FPS, v, options={'FAST'})
         k.interpolation = 'BEZIER'
-        k.handle_left_type = 'VECTOR' if hit else 'AUTO_CLAMPED'
-        k.handle_right_type = 'AUTO_CLAMPED'
+        k.handle_left_type = 'VECTOR' if hit else ('AUTO' if smooth else 'AUTO_CLAMPED')
+        k.handle_right_type = 'AUTO' if smooth else 'AUTO_CLAMPED'
         if hit: HITS.setdefault(curve, set()).add(round(t * FPS, 3))
 
     HITS = {}
@@ -257,6 +298,7 @@ if not from_blend:
         act.use_fake_user = True
         prev = None
         for t, pose, p, hit in sorted(c.h, key=lambda k: k[0]):
+            smooth = c.smooth and not hit
             P = POSES[pose]
             loc = p or P['p']
             x, y, z, w = P['q']
@@ -264,9 +306,9 @@ if not from_blend:
                 x, y, z, w = -x, -y, -z, -w
             prev = (w, x, y, z)
             for i in range(3):
-                put(fc(act, 'location', i), t, loc[i], hit)
+                put(fc(act, 'location', i), t, loc[i], hit, smooth)
             for i, v in enumerate((w, x, y, z)):
-                put(fc(act, 'rotation_quaternion', i), t, v, hit)
+                put(fc(act, 'rotation_quaternion', i), t, v, hit, smooth)
         for t, v, hit in sorted(c.s, key=lambda k: k[0]):
             put(fc(act, '["s"]'), t, v, hit)
         for t, v, hit in sorted(c.b, key=lambda k: k[0]):
@@ -286,7 +328,7 @@ if not from_blend:
     bpy.data.texts.new('finger_steps').write(json.dumps(GSTEPS))
     hand.animation_data_create()
     hand.animation_data.action = bpy.data.actions['inspect']
-    sc.frame_start, sc.frame_end = 0, int(5.35 * FPS)
+    sc.frame_start, sc.frame_end = 0, int(6.3 * FPS)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 # ---------- bake every action at 60 Hz ----------

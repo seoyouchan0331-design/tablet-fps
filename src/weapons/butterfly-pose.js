@@ -47,9 +47,20 @@ export const POSE = {
   // inspect, after the reference combo
   insLeft: [scr(0.66, 0.6, 0.3), aim([-1, 0.1, -0.2], [0, -1, 0.1])], // lying left, palm down, flat to us
   insUp: [scr(0.7, 0.55, 0.3), aim([0, 1, -0.15], [-1, 0, -0.2])], // stood straight up, flat to us
-  insDown: [scr(0.68, 0.66, 0.3), aim([-0.6, -0.7, -0.3], [0.7, -0.6, 0.3])], // the wrist rolled down, pointing down left
+  insDown: [scr(0.66, 0.64, 0.3), aim([-0.95, -0.25, -0.2], [-0.25, 0.95, 0.1])], // the wrist rolled down, pointing down left
   fanPalm: [scr(0.64, 0.5, 0.3), aim([-1, 0, -0.1], [0, -1, 0])], // the fan: open hand up, the knife spinning flat to us
   fanPalm2: [scr(0.58, 0.44, 0.31), aim([-0.9, 0.2, -0.3], [0.1, -0.9, 0.4])], // the fan carried up and left, tilted
+  insUpSide: [scr(0.7, 0.52, 0.3), aim([0.05, 1, -0.1], [0.15, 0, 0.99])], // stood up side on (we see its back)
+  pUL: [scr(0.66, 0.5, 0.3), aim([-0.5, 0.85, -0.1], [-0.85, -0.5, 0])], // up and left, flat to us
+  insDownV: [scr(0.65, 0.62, 0.3), aim([-0.85, -0.4, -0.3], [-0.4, 0.9, 0.1])], // hanging straight down
+  fanY: [scr(0.6, 0.42, 0.31), aim([-0.35, 0.9, -0.25], [-0.9, -0.35, 0.1])], // the fan opened out to a Y, up and a little left
+  fistDown: [scr(0.68, 0.64, 0.28), aim([-0.45, -0.15, -0.88], [0.15, -1, 0])], // the wrist dropped, the knife hidden behind it
+  insLeftEdge: [scr(0.64, 0.58, 0.3), aim([-1, 0.05, -0.15], [0, 0.1, 1])], // lying left, edge on to us
+  pFlat: [scr(0.65, 0.55, 0.3), aim([-0.35, 0.9, -0.25], [-0.9, -0.35, -0.2])], // turned over, pointing right
+  diag: [scr(0.62, 0.5, 0.31), aim([-0.75, 0.5, -0.45], [0.5, 0.85, 0.1])], // the fan on the diagonal, tilted
+  alignV: [scr(0.66, 0.46, 0.29), aim([0, 1, -0.05], [-1, 0, 0])], // lined up dead straight, upright
+  finale: [scr(0.68, 0.6, 0.27), aim([0.04, 1, -0.08], [-1, 0.04, -0.05])], // snapped shut upright in the fist, lined up dead straight
+  finale2: [scr(0.68, 0.59, 0.27), aim([0.12, 0.99, -0.06], [-0.99, 0.12, -0.05])], // settled a hair over
 };
 // s: the blade against handle a (0 open, PI shut); b: handle b against the blade (the same).
 // Handle a stays in the fist (a = -s), so only the blade and handle b swing.
