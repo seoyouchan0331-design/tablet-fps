@@ -88,28 +88,22 @@ export const KNIFE_SKINS = {
       dark: [0x1d1e21, 0.88, 0.0], // leather and its cords
     },
   },
-  // tools/blender/butterfly.py (the user's design): a balisong in three parts
-  // that move on their own: the blade (with its guard and tang) and two
-  // handles, each hinged on its own pin. `parts` names the moving parts; a
-  // handle's angle (rad, about the knife's X through its pin) opens it.
+  // tools/blender/butterfly.py: a balisong in three parts that move on their
+  // own: the blade (with its tang and kicker) and two skeletonised handles,
+  // each hinged on its own pin. `parts` names the moving parts; a handle's
+  // angle (rad, about the knife's X through its pin) opens it.
   butterfly: {
-    label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], smooth: ['a.wrap'], tilt: 0,
-    tip: [0, -0.0086, -0.1976], mid: [0, -0.02, -0.13],
+    label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
+    tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
     mats: {
-      'blade.body': [0xb9bec4, 0.28, 0.95],
-      'blade.edge': [0x2b2d31, 0.3, 0.9], // the dark ground edge
-      'blade.etch': [0x7d828a, 0.45, 0.9], // the engraving, a shade darker
-      'a.body': [0x2a2b30, 0.45, 0.8], // charcoal frames
-      'b.body': [0x2a2b30, 0.45, 0.8],
-      'a.head': [0xc3c8cf, 0.25, 0.95], // silver plates round the pins
-      'b.head': [0xc3c8cf, 0.25, 0.95],
-      'a.rail': [0xd9dde2, 0.2, 1.0],
-      'b.rail': [0xd9dde2, 0.2, 1.0],
-      'a.wrap': [0x141417, 0.85, 0.0], // leather
-      'a.inlay': [0x4a2f78, 0.45, 0.3], // deep purple
-      'b.inlay': [0x4a2f78, 0.45, 0.3],
-      'a.pin': [0xdfe3e8, 0.2, 1.0],
-      'b.pin': [0xdfe3e8, 0.2, 1.0],
+      'blade.body': [0xc4c8cc, 0.26, 0.95], // satin steel
+      'blade.edge': [0x6b7076, 0.3, 0.95], // the darker grind
+      'a.body': [0x34373b, 0.5, 0.8], // gunmetal handles
+      'b.body': [0x34373b, 0.5, 0.8],
+      'a.slot': [0x151618, 0.6, 0.6],
+      'b.slot': [0x151618, 0.6, 0.6],
+      'a.pin': [0x1d1f22, 0.4, 0.85],
+      'b.pin': [0x1d1f22, 0.4, 0.85],
     },
   },
 };

@@ -1,10 +1,10 @@
 """
 The butterfly knife (balisong), modelled in Blender from what
-butterfly_trace.py reads off the side view (tools/blender/ref/butterfly_side.png,
-the user's own design): three parts that move on their own.
-  blade  the blade, cross guard and tang (x = 0, thin, hard chamfers), its etching
-  a      the upper handle on the +X side of the tang, hinged on pin a: frame, wrap, inlay, pin
-  b      the lower handle on the -X side, hinged on pin b: frame, wrap (dark metal), inlay, pin
+butterfly_trace.py reads off the side view (tools/blender/ref/butterfly_side.png):
+three parts that move on their own.
+  blade  the blade, its tang and kicker (x = 0, thin, hard chamfers), the dark grind
+  a      the upper handle on the +X side of the tang, hinged on pin a: frame, slot, pin
+  b      the lower handle on the -X side, hinged on pin b: frame, slot, pin
   python3 -I tools/blender/butterfly_trace.py tools/blender/ref/butterfly_side.png <out_dir>/trace.json
   blender -b -P tools/blender/butterfly.py -- <out_dir>/trace.json <out_dir>
   python3 tools/blender/butterfly2json.py <out_dir>/butterfly.glb <out_dir>/trace.json src/weapons/models/butterfly.json
@@ -72,10 +72,10 @@ def pin(name, c, r, x0, x1):
     return o
 
 objs = {}
-# the blade: 3.4 mm thick, crisp chamfers all round; the etching a hair proud of each face
+# the blade: 3.4 mm thick, crisp chamfers all round; the dark grind a hair proud of each face
 BH = 0.0017
 objs['blade.body'] = o = slab('blade.body', T['blade']['body'], -BH, BH); bevel(o, 0.0011)
-for mat in ('edge', 'etch'):
+for mat in ('edge',):
     if T['blade'].get(mat):
         objs[f'blade.{mat}'] = slab(f'blade.{mat}', T['blade'][mat], -BH - 0.00012, BH + 0.00012)
 
@@ -84,12 +84,9 @@ HW = 0.0055  # handle thickness
 for part, side in (('a', 1), ('b', -1)):
     x0, x1 = sorted((side * 0.0019, side * (0.0019 + HW)))
     objs[f'{part}.body'] = o = slab(f'{part}.body', T[part]['body'], x0, x1); bevel(o, 0.0008)
-    if T[part].get('wrap'):  # a's leather cushion stands proud
-        objs[f'{part}.wrap'] = o = slab(f'{part}.wrap', T[part]['wrap'], x0 - 0.0007, x1 + 0.0007); bevel(o, 0.0005, 2)
-    for mat, lift in (('head', 0.0003), ('rail', 0.0003), ('inlay', 0.00015)):
+    for mat, lift in (('slot', 0.00012),):
         if T[part].get(mat):
             objs[f'{part}.{mat}'] = o = slab(f'{part}.{mat}', T[part][mat], x0 - lift, x1 + lift)
-            if mat != 'inlay': bevel(o, 0.0002)
     # the pivot pin runs through both handles and the tang
     objs[f'{part}.pin'] = pin(f'{part}.pin', T['pins'][part], T['pin_r'], -0.0019 - HW - 0.0005, 0.0019 + HW + 0.0005)
 
