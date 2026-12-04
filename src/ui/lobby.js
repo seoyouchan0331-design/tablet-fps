@@ -239,7 +239,7 @@ export class Lobby {
     this._mode = MODES[this._mode] ? this._mode : 'duel';
     const seg = el('div', 'mm-modes', R);
     for (const [id, m] of Object.entries(MODES)) {
-      const b = this._btn(seg, m.label, `mode-${id}`, () => { this._mode = id; this.showMenu(); });
+      const b = this._btn(seg, m.label, `mm-mode-${id}`, () => { this._mode = id; this.showMenu(); });
       b.classList.toggle('on', this._mode === id);
     }
     const stage = el('div', 'mm-stage', R);

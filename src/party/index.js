@@ -307,7 +307,7 @@ export class PartySystem {
         wins: bp?.wins, round: bp?.round, attack: bp?.attack,
         state: this.phase === 'results' ? 'end' : this.live ? 'live' : 'countdown',
         timeLeft: this.live && this._roundEndsAt ? Math.max(1, this._roundEndsAt - wall) : this.live ? this.settings.timeLimit : 1,
-        players: [...this.players.values()].map((p) => ({ id: p.id, team: p.team, kills: this._scores?.[p.id]?.[0] ?? 0, deaths: this._scores?.[p.id]?.[1] ?? 0, alive: this.alive[p.id] !== false })),
+        players: [...this.players.values()].map((p) => ({ id: p.id, team: p.team, kills: this._scores?.[p.id]?.[0] ?? 0, deaths: this._scores?.[p.id]?.[1] ?? 0, assists: this._scores?.[p.id]?.[2] ?? 0, alive: this.alive[p.id] !== false })),
         zone: this.settings.mode === 'koth' ? this._teams : undefined,
       });
       for (const [id, st] of this._seen) if (this.players.has(id)) this._latest.set(id, st);
@@ -681,7 +681,16 @@ export class PartySystem {
     const m = { type: 'p.hp', victim: target, attacker: shooter, amount: r.amount, hp: r.hp, headshot: part === 'head', killed: r.killed, from, weapon };
     this.link.broadcast(m);
     this._applyHp(m);
-    if (r.killed) this._hostEvents(this.rules.kill(shooter, target, this._where(target)).map((e) => (e.type === 'kill' ? { ...e, weapon, headshot: part === 'head' } : e)));
+    // assists: who else hurt this player in the last 15 s
+    const now = performance.now() / 1000;
+    this._hurtBy ??= new Map();
+    let by = this._hurtBy.get(target);
+    if (!by) this._hurtBy.set(target, (by = new Map()));
+    if (r.amount > 0 && shooter !== target) by.set(shooter, now);
+    if (!r.killed) return;
+    const assists = [...by].filter(([id, t]) => id !== shooter && now - t <= 15).map(([id]) => id);
+    this._hurtBy.delete(target);
+    if (r.killed) this._hostEvents(this.rules.kill(shooter, target, this._where(target), assists).map((e) => (e.type === 'kill' ? { ...e, weapon, headshot: part === 'head' } : e)));
   }
 
   // ------------------------------------------------------------ host: bots --
@@ -1188,7 +1197,7 @@ export class PartySystem {
 
   _standings() {
     return [...this.players.values()]
-      .map((p) => ({ id: p.id, team: p.team, kills: this._scores?.[p.id]?.[0] ?? 0, deaths: this._scores?.[p.id]?.[1] ?? 0 }))
+      .map((p) => ({ id: p.id, team: p.team, kills: this._scores?.[p.id]?.[0] ?? 0, deaths: this._scores?.[p.id]?.[1] ?? 0, assists: this._scores?.[p.id]?.[2] ?? 0 }))
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
   }
 

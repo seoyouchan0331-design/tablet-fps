@@ -23,7 +23,7 @@ export const ACTIONS = {
   grenade: ['KeyG', 'TouchNade'],
   fire: ['KeyF'],
   ads: ['KeyX'],
-  swapWeapon: ['Tab', 'TouchSwap'],
+  swapWeapon: ['KeyZ', 'TouchSwap'],
   knife: ['Digit3', 'TouchKnife'],
   use: ['Digit4', 'TouchUse'], // bomb mode: hold to plant / defuse
   pause: ['Escape'],

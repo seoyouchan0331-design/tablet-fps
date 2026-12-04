@@ -14,8 +14,8 @@ test('ffa: countdown, then live; kills score; first to the limit wins', () => {
   assert.equal(dm.canHit(0, 1), true);
   const k = dm.kill(0, 1);
   assert.equal(k[0].type, 'kill');
-  assert.deepEqual(k[0].scores[0], [1, 0]);
-  assert.deepEqual(k[0].scores[1], [0, 1]);
+  assert.deepEqual(k[0].scores[0], [1, 0, 0]);
+  assert.deepEqual(k[0].scores[1], [0, 1, 0]);
   assert.equal(dm.canHit(0, 1), false, 'the dead cannot be hit');
   assert.deepEqual(dm.kill(0, 1), [], 'no double kill');
   const end = dm.kill(0, 2);
@@ -61,7 +61,7 @@ test('a late joiner respawns within a moment and can play', () => {
   assert.equal(dm.canHit(0, 2), false, 'still protected (3 s after spawning)');
   dm.tick(0.2);
   assert.equal(dm.canHit(0, 2), true);
-  assert.deepEqual(dm.scores()[2], [0, 0]);
+  assert.deepEqual(dm.scores()[2], [0, 0, 0]);
 });
 
 test('a match ends when players leave', () => {
@@ -149,4 +149,14 @@ test('a bot shotgun falls off with range like the real one (was 80 everywhere)',
   // bots.js fires from [x, y, z]: that must hurt too (it read NaN and bots did nothing)
   assert.ok(botShotDamage(rifle, [0, 1.6, 0], { x: 10, y: 1.6, z: 0 }) > 29, 'a bot shot from an array point');
   assert.ok(botShotDamage(sg, [0, 0, 0], { x: 3, y: 0, z: 0 }) > 70, 'a bot shotgun from an array point');
+});
+
+test('assists: other enemies who hurt the victim get one, never the killer or a teammate', () => {
+  const dm = new Deathmatch({ mode: 'tdm', scoreLimit: 10 });
+  dm.start([{ id: 0, team: 0 }, { id: 1, team: 0 }, { id: 2, team: 1 }, { id: 3, team: 1 }]);
+  live(dm);
+  dm.kill(0, 2, null, [1, 0, 3]);
+  assert.deepEqual(dm.scores()[0], [1, 0, 0]);
+  assert.deepEqual(dm.scores()[1], [0, 0, 1]);
+  assert.deepEqual(dm.scores()[3], [0, 0, 0], 'a teammate of the victim gets nothing');
 });

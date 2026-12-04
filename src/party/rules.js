@@ -58,7 +58,7 @@ export class Deathmatch {
   /** @param {{id:number, team?:number}[]} roster */
   start(roster) {
     this.players.clear();
-    for (const p of roster) this.players.set(p.id, { id: p.id, team: this.team ? (p.team ?? 0) : p.id, kills: 0, deaths: 0, alive: true, respawnAt: 0, safeUntil: 0 });
+    for (const p of roster) this.players.set(p.id, { id: p.id, team: this.team ? (p.team ?? 0) : p.id, kills: 0, deaths: 0, assists: 0, alive: true, respawnAt: 0, safeUntil: 0 });
     this.zone = [0, 0];
     this.holder = null;
     this._zoneAcc = 0;
@@ -76,7 +76,7 @@ export class Deathmatch {
    */
   restore(s) {
     this.players.clear();
-    for (const p of s.players) this.players.set(p.id, { id: p.id, team: this.team ? p.team : p.id, kills: p.kills, deaths: p.deaths, alive: p.alive, respawnAt: 1, safeUntil: 0 });
+    for (const p of s.players) this.players.set(p.id, { id: p.id, team: this.team ? p.team : p.id, kills: p.kills, deaths: p.deaths, assists: p.assists ?? 0, alive: p.alive, respawnAt: 1, safeUntil: 0 });
     this.clock = 0;
     this.state = s.state;
     this.timeLeft = s.timeLeft;
@@ -88,7 +88,7 @@ export class Deathmatch {
 
   scores() {
     const out = {};
-    for (const p of this.players.values()) out[p.id] = [p.kills, p.deaths];
+    for (const p of this.players.values()) out[p.id] = [p.kills, p.deaths, p.assists ?? 0];
     return out;
   }
 
@@ -108,7 +108,8 @@ export class Deathmatch {
     return this.clock >= b.safeUntil;
   }
 
-  kill(killer, victim) {
+  /** assists: other players who hurt the victim lately (the host keeps that list). */
+  kill(killer, victim, at, assists = []) {
     const v = this.players.get(victim);
     if (this.state !== 'live' || !v?.alive) return [];
     v.alive = false;
@@ -116,6 +117,10 @@ export class Deathmatch {
     v.respawnAt = this.clock + this.respawnDelay;
     const k = this.players.get(killer);
     if (k && killer !== victim) k.kills++;
+    for (const id of assists) {
+      const a = this.players.get(id);
+      if (a && id !== killer && id !== victim && (!this.team || a.team !== v.team)) a.assists = (a.assists ?? 0) + 1;
+    }
     const out = [{ type: 'kill', killer, victim, scores: this.scores(), teams: this.teamScores() }];
     if (this.mode === 'koth') return out; // the hill scores, not kills
     const lead = this.team ? Math.max(...this.teamScores()) : (k?.kills ?? 0);
@@ -126,7 +131,7 @@ export class Deathmatch {
   /** A player joined mid-match: they come in dead and respawn within a moment. */
   add(id, team = 0) {
     if (this.players.has(id) || this.state === 'idle' || this.state === 'end') return;
-    this.players.set(id, { id, team: this.team ? team : id, kills: 0, deaths: 0, alive: false, respawnAt: this.clock + 0.5, safeUntil: 0 });
+    this.players.set(id, { id, team: this.team ? team : id, kills: 0, deaths: 0, assists: 0, alive: false, respawnAt: this.clock + 0.5, safeUntil: 0 });
   }
 
   /** A player left: drop them; the match ends if fewer than 2 remain (or one team is empty). */
@@ -189,7 +194,7 @@ export class Deathmatch {
   standings() {
     return [...this.players.values()]
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id)
-      .map((p) => ({ id: p.id, team: p.team, kills: p.kills, deaths: p.deaths }));
+      .map((p) => ({ id: p.id, team: p.team, kills: p.kills, deaths: p.deaths, assists: p.assists ?? 0 }));
   }
 
   _end() {

@@ -39,6 +39,9 @@ import { cleanName } from '../ui/party.js';
 import { PowerHost } from '../weapons/orbital-host.js';
 import { RobotCard } from '../ui/robotcard.js';
 import { saveSettings } from '../core/settings.js';
+import { Scoreboard, scoreRows } from '../ui/scoreboard.js';
+import { PARTY_MODES, isTeamMode } from '../party/rules.js';
+import { playerName, levels } from '../ui/party.js';
 
 const STATE_HZ = 30;
 /** Both sides ping every second; silence this long means the other device is gone. */
@@ -128,6 +131,9 @@ export class MatchSystem {
       rematch: () => this.requestRematch(),
       leave: () => this.leave(),
     });
+
+    // Tab (or the touch SCORES button): kills / deaths / assists for everyone
+    this.scoreboard = typeof document === 'undefined' ? null : new Scoreboard(document.getElementById('ui') ?? document.body, { touch: !!ctx.config.touch });
 
     this._offHit = ctx.events.prepend('damage:dealt', (e) => this._onLocalHit(e));
     this._offFire = ctx.events.on('weapon:fire', (e) => this._onLocalFire(e));
@@ -334,6 +340,47 @@ export class MatchSystem {
     this._pending = null;
     t?.close();
     this.showMenu();
+  }
+
+  // ------------------------------------------------------------ scoreboard --
+  _stepScoreboard(ctx) {
+    if (!this.scoreboard) return;
+    const P = ctx.peek('party');
+    const party = P?.phase === 'match';
+    const duel = this.phase === 'match';
+    const paused = !!ctx.peek('ui')?.menu?.open;
+    this.scoreboard.step((party || duel) && !paused, !!ctx.input?.held?.('Tab'), () => (party ? this._partyBoard(P) : this._duelBoard()));
+  }
+
+  _partyBoard(P) {
+    const mode = P.settings.mode;
+    const team = isTeamMode(mode);
+    const def = PARTY_MODES[mode];
+    const rows = [...P.players.values()].map((p) => {
+      const s = P._scores?.[p.id] ?? [];
+      return { id: p.id, name: playerName(p.id), team: p.team, k: s[0] ?? 0, d: s[1] ?? 0, a: s[2] ?? 0, lv: p.lv ?? levels.get(p.id), bot: !!p.bot, dead: P.alive?.[p.id] === false, me: p.id === P.me };
+    });
+    const myTeam = P.players.get(P.me)?.team;
+    return {
+      title: def?.label ?? mode.toUpperCase(),
+      teams: team ? [...(P._teams ?? [0, 0])] : null,
+      sub: `TO ${P.settings.scoreLimit ?? def?.def} ${def?.unit ?? 'KILLS'}`,
+      rows: scoreRows(rows, team, myTeam),
+    };
+  }
+
+  _duelBoard() {
+    const me = this.score?.[this.role] ?? 0, them = this.score?.[this.other] ?? 0;
+    const myName = (() => { try { return localStorage.getItem('tfps.name') || 'You'; } catch { return 'You'; } })();
+    return {
+      title: 'DUEL',
+      teams: [me, them],
+      sub: 'ROUNDS',
+      rows: [
+        { id: 0, name: myName, team: 0, k: me, d: them, a: 0, me: true },
+        { id: 1, name: 'Opponent', team: 1, k: them, d: me, a: 0 },
+      ],
+    };
   }
 
   // ----------------------------------------------------------------- match --
@@ -872,6 +919,7 @@ export class MatchSystem {
 
   update(dt, ctx) {
     this._heartbeat(ctx);
+    this._stepScoreboard(ctx);
     if (this.phase === 'boot') {
       // first frame: other systems are up; the deterministic capture path skips menus
       if (ctx.config.deterministic) this.phase = 'practice';

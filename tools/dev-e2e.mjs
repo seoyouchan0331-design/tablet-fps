@@ -393,8 +393,8 @@ await click('party-end');
 await p.waitForSelector('[data-act="result"]', { timeout: 30000 }).catch(() => fail('END MATCH did not end it'));
 await click('party-leave');
 // the menu's VS BOTS: an offline room with 3 bots, no network
-await p.waitForSelector('[data-act="mode-bots"]', { timeout: 15000 });
-await p.evaluate(() => document.querySelector('[data-act="mode-bots"]').click());
+await p.waitForSelector('[data-act="mm-mode-bots"]', { timeout: 15000 });
+await p.evaluate(() => document.querySelector('[data-act="mm-mode-bots"]').click());
 await p.evaluate(() => document.querySelector('[data-act="start"]').click());
 await p.waitForFunction(() => { const P = window.__ENGINE__.ctx.peek('party'); return P.phase === 'lobby' && P.offline && [...P.players.values()].filter((x) => x.bot).length === 3; }, null, { timeout: 15000, polling: 250 })
   .catch(() => fail('VS BOTS did not open an offline room with 3 bots'));

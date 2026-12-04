@@ -36,14 +36,14 @@ export const DEFAULT_BINDINGS = Object.freeze({
   fire: ['KeyF'],
   ads: ['KeyX'], // the right mouse button always aims too
   reload: ['KeyR'],
-  swapWeapon: ['Tab'],
+  swapWeapon: ['KeyZ'], // Tab holds the scoreboard
   grenade: ['KeyG'],
   knife: ['Digit3'],
   use: ['Digit4'],
 });
 
 /** Keys that can't be bound (they open the menu or belong to the browser). */
-const RESERVED = new Set(['Escape', 'MetaLeft', 'MetaRight']);
+const RESERVED = new Set(['Escape', 'MetaLeft', 'MetaRight', 'Tab']); // Tab: the scoreboard
 
 export const TOUCH_SCALE = { min: 0.7, max: 1.6 };
 export const LOOK_SENS = { min: 0.4, max: 2.5 };
@@ -91,7 +91,10 @@ function sanitize(raw) {
   if (b && typeof b === 'object') {
     for (const a of BINDABLE) {
       const v = b[a];
-      if (Array.isArray(v) && v.every((c) => typeof c === 'string' && !RESERVED.has(c))) s.bindings[a] = v.slice(0, 2);
+      if (!Array.isArray(v)) continue;
+      // saved before Tab became the scoreboard: drop it (swap falls back to its default)
+      const keep = v.filter((c) => typeof c === 'string' && c !== 'Tab');
+      if (keep.length && keep.every((c) => !RESERVED.has(c))) s.bindings[a] = keep.slice(0, 2);
     }
     // Saved before lean existed: Q/E belonged to dash/aim. Hand them to lean.
     if (!('leanLeft' in b)) {

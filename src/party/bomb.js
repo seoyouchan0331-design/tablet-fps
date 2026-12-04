@@ -76,7 +76,7 @@ export class Demolition {
   /** @param {{id:number, team?:number}[]} roster */
   start(roster) {
     this.players.clear();
-    for (const p of roster) this.players.set(p.id, { id: p.id, team: p.team === 1 ? 1 : 0, kills: 0, deaths: 0, alive: true });
+    for (const p of roster) this.players.set(p.id, { id: p.id, team: p.team === 1 ? 1 : 0, kills: 0, deaths: 0, assists: 0, alive: true });
     this.wins = [0, 0];
     this.round = 0;
     this.attack = 0;
@@ -93,7 +93,7 @@ export class Demolition {
    */
   restore(s) {
     this.players.clear();
-    for (const p of s.players) this.players.set(p.id, { id: p.id, team: p.team === 1 ? 1 : 0, kills: p.kills, deaths: p.deaths, alive: false });
+    for (const p of s.players) this.players.set(p.id, { id: p.id, team: p.team === 1 ? 1 : 0, kills: p.kills, deaths: p.deaths, assists: p.assists ?? 0, alive: false });
     this.wins = [...(s.wins ?? [0, 0])];
     this.round = Math.max(0, (s.round ?? 1) - 1);
     this.attack = s.attack ?? 0;
@@ -110,7 +110,7 @@ export class Demolition {
 
   scores() {
     const out = {};
-    for (const p of this.players.values()) out[p.id] = [p.kills, p.deaths];
+    for (const p of this.players.values()) out[p.id] = [p.kills, p.deaths, p.assists ?? 0];
     return out;
   }
 
@@ -135,13 +135,17 @@ export class Demolition {
    * @param {number} victim
    * @param {{x:number,y:number,z:number}} [at] where the victim fell (the bomb drops there)
    */
-  kill(killer, victim, at) {
+  kill(killer, victim, at, assists = []) {
     const v = this.players.get(victim);
     if (this.state !== 'live' || !v?.alive) return [];
     v.alive = false;
     v.deaths++;
     const k = this.players.get(killer);
     if (k && killer !== victim && k.team !== v.team) k.kills++;
+    for (const id of assists) {
+      const a = this.players.get(id);
+      if (a && id !== killer && id !== victim && a.team !== v.team) a.assists = (a.assists ?? 0) + 1;
+    }
     const out = [{ type: 'kill', killer, victim, scores: this.scores(), teams: this.teamScores() }];
     if (this.act?.id === victim) {
       this.act = null;
@@ -159,7 +163,7 @@ export class Demolition {
   /** A player joined mid-match: they sit out the round and play the next. */
   add(id, team = 0) {
     if (this.players.has(id) || this.state === 'idle' || this.state === 'end') return;
-    this.players.set(id, { id, team: team === 1 ? 1 : 0, kills: 0, deaths: 0, alive: false });
+    this.players.set(id, { id, team: team === 1 ? 1 : 0, kills: 0, deaths: 0, assists: 0, alive: false });
   }
 
   remove(id) {
@@ -296,7 +300,7 @@ export class Demolition {
   standings() {
     return [...this.players.values()]
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id)
-      .map((p) => ({ id: p.id, team: p.team, kills: p.kills, deaths: p.deaths }));
+      .map((p) => ({ id: p.id, team: p.team, kills: p.kills, deaths: p.deaths, assists: p.assists ?? 0 }));
   }
 
   // ---------------------------------------------------------------------------

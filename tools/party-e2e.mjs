@@ -46,7 +46,7 @@ const say = async (p, text, team = false) => {
 const heard = (p, text, timeout = 15000) => waitP(p, (t) => window.__ENGINE__.ctx.peek('chat').lines.some((l) => l.text === t), timeout, text);
 
 // ---- open / join ------------------------------------------------------------
-await waitAct(A, 'party'); await click(A, 'party');
+await waitAct(A, 'mm-mode-party'); await click(A, 'mm-mode-party'); await click(A, 'start');
 await waitAct(A, 'room-code');
 const code = await A.evaluate(() => document.querySelector('[data-act="room-code"]').textContent.trim());
 step(`party ${code}`);
@@ -172,7 +172,7 @@ await waitP(D, () => { const e = window.__ENGINE__.ctx; const P = e.peek('party'
 const dv = await D.evaluate(() => { const e = window.__ENGINE__.ctx; return { me: e.peek('party').me, map: e.peek('world').mapId, others: e.peek('opponent').party.size, score: JSON.stringify(e.peek('party')._scores[0]) }; });
 step(`D joined late: ${JSON.stringify(dv)}`);
 if (dv.map !== 'lanes' || dv.others !== 2) fail('D should be on LANES seeing A and B');
-if (dv.score !== '[1,0]') fail("D did not get the match's scores");
+if (dv.score !== '[1,0,0]') fail("D did not get the match's scores");
 await waitP(A, (id) => window.__ENGINE__.ctx.peek('opponent').get(id)?.avatar.alive === true, 20000, dv.me).catch(() => fail('A does not see D'));
 
 // ---- the end, back to the room -------------------------------------------------
