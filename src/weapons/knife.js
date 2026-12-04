@@ -97,6 +97,7 @@ export const KNIFE_SKINS = {
     label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
     // forward grip on handle a; the motions swing the blade round pin a
     set: BUTTERFLY_SET,
+    poses: ['fist', 'bfFlick', 'bfSafe', 'bfTwirl'], // as butterfly_anim.py keys them
     pivot: BUTTERFLY_MODEL.pins.a, size: 1.5, hold: [0, 0, 0.03], // big and held low on the handles, as the reference
     tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
     mats: {
@@ -892,7 +893,7 @@ export class MeleeSystem {
       this._handQ.copy(P.h);
       this._handP.copy(this._gripAt).applyQuaternion(P.h).negate().add(P.p);
       this.armR.solve(this._handP, this._handQ);
-      const grip = this._poses[P.o ? 1 : 0]; // twirls ride on open fingers
+      const grip = this._poses[+P.o] ?? this._poses[0]; // o: which of the skin's hand poses (0 the fist; 1 open, twirls ride on it)
       // the fingers open and close over ~0.06 s (no snap); held still (tests), straight there
       if (dt > 0) this.armR.easePose(grip, 1 - Math.exp(-dt / 0.03));
       else if (this.armR.pose !== grip) this.armR.setPose(grip);

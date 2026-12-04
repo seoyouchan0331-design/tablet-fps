@@ -1398,6 +1398,43 @@ export const HAND_POSES = {
     thumb: [0.05, 0.04],
     thumbBase: [0.15, -0.6, -0.25],
   },
+  /**
+   * Balisong, the safe handle only: thumb and index pinch it by the pivot, the
+   * middle finger backs them, ring and little stand off so handle b can swing
+   * past the palm.
+   */
+  bfSafe: {
+    fingers: [
+      [1.15, 1.35, 0.75],
+      [0.95, 1.1, 0.6],
+      [0.3, 0.3, 0.15],
+      [0.18, 0.24, 0.1],
+    ],
+    thumb: [0.55, 0.45],
+    thumbBase: [0.65, -0.95, -0.85],
+  },
+  /** Balisong, the flick: every finger thrown open as a handle is let go or comes round to be caught. */
+  bfFlick: {
+    fingers: [
+      [0.55, 0.5, 0.25],
+      [0.05, 0.1, 0.05],
+      [-0.08, 0.06, 0.03],
+      [-0.12, 0.06, 0.03],
+    ],
+    thumb: [0.2, 0.15],
+    thumbBase: [0.3, -0.75, -0.45],
+  },
+  /** Balisong, a twirl: the knife spins on the index; the others fanned out of its way, the thumb off. */
+  bfTwirl: {
+    fingers: [
+      [0.7, 1.0, 0.55],
+      [0.12, 0.2, 0.1],
+      [0.0, 0.12, 0.06],
+      [-0.05, 0.12, 0.06],
+    ],
+    thumb: [0.1, 0.08],
+    thumbBase: [0.15, -0.6, -0.25],
+  },
   /** Pinch: holding the charging handle or a magazine by its spine. */
   pinch: {
     fingers: [

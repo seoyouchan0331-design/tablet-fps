@@ -30,6 +30,8 @@ OUT_BLEND = os.path.join(ROOT, 'tools/blender/butterfly_anim.blend')
 FPS = 60
 PI = math.pi
 from_blend = '--from-blend' in args
+if from_blend:
+    GSTEPS = json.loads(bpy.data.texts['finger_steps'].as_string())
 
 if not from_blend:
     POSES = json.load(open(args[0]))
@@ -109,9 +111,12 @@ if not from_blend:
     class Clip:
         def __init__(self, shut=False):
             self.h, self.s, self.a, self.b = [], [], [], []
+            self.g = [(0, 'fist')]  # the hand's fingers (a step at each key)
             self.A = 0.0  # where the fist holds handle a
             self.cur = PI if shut else 0.0  # the blade, against A
             self.S(0, self.A + self.cur); self.a.append((0, -self.cur, False)); self.B(0, PI if shut else 0)
+        def G(self, t, pose):
+            self.g.append((t, pose))
         def H(self, t, pose, p=None):
             self.h.append((t, pose, p))
         def S(self, t, v, hit=False):
@@ -141,17 +146,20 @@ if not from_blend:
             self.swing(t0, PI, d)
             self.B(t0, 0); self.B(t0 + d * 0.9, 0)
             self.swingB(t0 + d * 0.9, 0, PI, d)
+            self.G(t0, 'bfSafe'); self.G(t0 + 1.3 * d, 'bfFlick'); self.G(t0 + 1.85 * d, 'fist')  # pinch, open for handle b, caught
             self.H(t0 + d, pose)
         # a rollover open: handle b out, the wrist rolls, the blade over with it and home
         def open(self, t0, d=0.085, pose='palmL', knock=0.14):
             self.swingB(t0, PI, 0, d, knock)
             self.swing(t0 + d * 0.6, 0, d, knock)
+            self.G(t0, 'bfSafe'); self.G(t0 + 0.45 * d, 'bfFlick'); self.G(t0 + 1.55 * d, 'fist')  # let go, open, caught
             self.H(t0 + d, pose)
         # the whole knife spun round the finger: every part keeps its place on the others
         def twirl(self, t0, t1, turns):
             self.S(t0, self.A + self.cur)
             self.a.append((t0, -self.cur, False))
             self.A -= 2 * PI * turns
+            self.G(t0, 'bfTwirl'); self.G(t1, 'fist')
             self.S(t1, self.A + self.cur, True)
             self.a.append((t1, -self.cur, False))
         def flourish(self, t0):
@@ -176,6 +184,7 @@ if not from_blend:
     c.swing(0.34, 0, 0.08, 0.55)  # the blade round: a big bounce off the stop
     c.H(0.34, 'palmL')
     c.held(0.56, 0); c.held(0.6, 0.0)  # snapped home
+    c.G(0.29, 'bfFlick'); c.G(0.5, 'bfSafe'); c.G(0.57, 'fist')  # flung open, fingers off it; caught as it settles
     c.H(0.55, 'show'); c.H(0.85, 'idle')
 
     c = C['stab1'] = Clip()
@@ -247,12 +256,17 @@ if not from_blend:
                     k.handle_left_type = 'VECTOR'
             cu.update()
 
+    GSTEPS = {name: sorted(c.g, key=lambda k: k[0]) for name, c in C.items()}
+    # the finger steps go in the file too (a text block), so --from-blend keeps them
+    bpy.data.texts.new('finger_steps').write(json.dumps(GSTEPS))
     hand.animation_data_create()
     hand.animation_data.action = bpy.data.actions['inspect']
     sc.frame_start, sc.frame_end = 0, int(2.9 * FPS)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
 
 # ---------- bake every action at 60 Hz ----------
+POSE_IX = {'fist': 0, 'bfFlick': 1, 'bfSafe': 2, 'bfTwirl': 3}  # the skin's `poses` in knife.js
+
 out = {'fps': FPS, 'clips': {}}
 for act in bpy.data.actions:
     end = max(k.co[0] for cu in act.fcurves for k in cu.keyframe_points)
@@ -278,7 +292,9 @@ for act in bpy.data.actions:
         S.append(round(fs(f), 4))
         Bv.append(round(fb(f), 4))
         Av.append(round(fa(f), 4))
-    out['clips'][act.name] = {'T': round(end / FPS, 4), 'p': P, 'q': Q, 's': S, 'a': Av, 'b': Bv}
+    G = GSTEPS.get(act.name, [(0, 'fist')])
+    Gv = [POSE_IX[max((k for k in G if k[0] * FPS <= j + 1e-6), key=lambda k: k[0])[1]] for j in range(n)]
+    out['clips'][act.name] = {'T': round(end / FPS, 4), 'p': P, 'q': Q, 's': S, 'a': Av, 'b': Bv, 'g': Gv}
     bad = [j for j in range(n) if not (-PI - 0.02 <= Av[j] <= 0.02 and -0.02 <= Bv[j] <= PI + 0.02)]
     if bad: print('OUT OF RANGE', act.name, [(j, Av[j], Bv[j]) for j in bad[:5]])
 json.dump(out, open(OUT_JSON, 'w'), separators=(',', ':'))

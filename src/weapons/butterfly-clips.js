@@ -19,7 +19,7 @@ function baked(name) {
     n, T: A.T,
     p: Float32Array.from(A.p), q: Float32Array.from(A.q), h: null,
     s: Float32Array.from(A.s), a: Float32Array.from(A.a), b: Float32Array.from(A.b),
-    o: new Uint8Array(n),
+    o: Uint8Array.from(A.g), // the hand pose (the skin's `poses`), keyed in Blender too
   };
   return clip;
 }
