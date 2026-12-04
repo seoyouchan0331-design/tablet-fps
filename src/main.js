@@ -20,6 +20,7 @@ import { PickupSystem } from './world/healthpacks.js';
 import { GadgetSystem } from './world/gadgets.js';
 import { OrbitalSystem } from './weapons/orbital.js';
 import { KillcamSystem } from './match/replay.js';
+import { FriendsSystem } from './net/friends.js';
 import { MeleeSystem } from './weapons/knife.js';
 import { PhysicsSystem } from './physics/index.js';
 import { PlayerSystem } from './player/index.js';
@@ -148,7 +149,8 @@ engine
   .add(KillcamSystem)
   .add(MeleeSystem)
   .add(MatchSystem)
-  .add(PartySystem);
+  .add(PartySystem)
+  .add(FriendsSystem);
 if (!lite) engine.add(SkySystem);
 
 try {
