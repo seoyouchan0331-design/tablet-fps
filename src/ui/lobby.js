@@ -54,6 +54,65 @@ const CSS = `
 .ow-lobby .stats { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; align-items: baseline; max-width: 640px;
   padding: 10px 16px; border-radius: 14px; background: rgba(20,28,34,.85); font: 600 14px "Inter","Helvetica Neue",Arial,sans-serif; color: #a9bcc4; }
 .ow-lobby .stats b { font: 800 20px ui-monospace,monospace; color: #3df2ff; }
+/* ---- the main menu (showMenu) ---------------------------------------- */
+.ow-lobby.mm { justify-content: flex-start; gap: 14px; padding: 0 0 18px; background: linear-gradient(180deg, rgba(8,14,22,.35), rgba(8,14,22,.15) 40%, rgba(8,14,22,.6)); }
+.mm-top { position: sticky; top: 0; z-index: 2; width: 100%; display: flex; align-items: center; gap: 18px; padding: 10px max(3vw,16px);
+  background: rgba(16,24,34,.92); border-bottom: 2px solid rgba(61,242,255,.25); }
+.mm-logo { font: italic 900 26px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .02em; color: #fff; white-space: nowrap;
+  padding-left: 14px; border-left: 6px solid #3df2ff; }
+.mm-tabs { display: flex; gap: 4px; flex: 1; justify-content: center; }
+.ow-lobby .mm-tabs button { min-width: 0; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: transparent; font-size: 17px; letter-spacing: .08em; color: #b9c8d4; }
+.ow-lobby .mm-tabs button.on { color: #fff; background: rgba(61,242,255,.12); box-shadow: inset 0 -3px 0 #3df2ff; }
+.mm-lv { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.mm-lv b { font: 800 18px ui-monospace,monospace; color: #3df2ff; }
+.mm-lv span { font-size: 11px; color: #a9bcc4; }
+.mm-modes { display: flex; padding: 4px; border-radius: 26px; background: rgba(16,24,34,.88); margin-top: 6px; }
+.ow-lobby .mm-modes button { min-width: 0; min-height: 44px; padding: 0 26px; border: 0; border-radius: 22px; background: transparent; color: #c8d6e0; font-size: 16px; }
+.ow-lobby .mm-modes button.on { background: rgba(61,242,255,.18); color: #fff; box-shadow: inset 0 -3px 0 #3df2ff; }
+.mm-stage { display: flex; align-items: center; justify-content: center; gap: clamp(14px, 4vw, 60px); flex: 1; min-height: 0; width: 100%; }
+.ow-lobby .mm-slot { width: clamp(110px, 16vw, 220px); height: clamp(150px, 34vh, 330px); min-width: 0; padding: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px; border-radius: 16px; border: 2px solid rgba(255,255,255,.22); background: rgba(40,52,64,.45); }
+.mm-slot .plus { font: 300 64px/1 "Inter",Arial,sans-serif; color: rgba(255,255,255,.7); }
+.mm-slot .lbl { font-size: 12px; letter-spacing: .16em; color: rgba(255,255,255,.6); }
+.mm-card { position: relative; width: clamp(170px, 22vw, 300px); height: clamp(210px, 46vh, 440px); border-radius: 18px; overflow: hidden;
+  border: 3px solid #3df2ff; background: radial-gradient(circle at 50% 35%, #5fd6ff, #1784c9 70%); box-shadow: 0 0 30px rgba(61,242,255,.45); }
+.mm-robot { position: absolute; inset: 0 0 22% 0; width: 100%; height: 78%; }
+.mm-plate { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 6px 10px; background: rgba(16,24,34,.92); display: flex; flex-direction: column; align-items: center; }
+.mm-plate b { font: 900 22px "Inter",Arial,sans-serif; letter-spacing: .04em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-plate span { font: 800 15px ui-monospace,monospace; color: #3df2ff; }
+.mm-note { font-size: 16px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); text-align: center; padding: 0 16px; }
+.mm-bar { display: flex; gap: clamp(10px, 2vw, 24px); align-items: center; justify-content: center; flex-wrap: wrap; padding: 0 16px; }
+.ow-lobby .mm-bar button { min-height: 60px; min-width: 180px; border-radius: 12px; font-size: 18px; border: 0; background: rgba(40,52,64,.92); }
+.ow-lobby .mm-bar .mm-start { min-width: clamp(220px, 30vw, 420px); min-height: 72px; background: #ff4f57; color: #fff; font: italic 900 34px "Inter",Arial,sans-serif;
+  letter-spacing: .04em; box-shadow: 0 6px 0 #b8323a; }
+.mm-panel { margin-top: 20px; width: min(560px, 92vw); padding: 18px; border-radius: 16px; background: rgba(16,24,34,.92); border: 1px solid rgba(61,242,255,.3);
+  display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.mm-panel h3 { letter-spacing: .16em; }
+.mm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+.mm-grid div { padding: 10px; border-radius: 10px; background: rgba(255,255,255,.05); display: flex; flex-direction: column; }
+.mm-grid span { font-size: 11px; letter-spacing: .14em; color: #8fa0b0; }
+.mm-grid b { font: 800 24px ui-monospace,monospace; color: #3df2ff; }
+@media (max-height: 560px) {
+  .ow-lobby.mm { gap: 6px; padding-bottom: 8px; }
+  .mm-top { padding: 4px 12px; gap: 8px; }
+  .mm-logo { font-size: 17px; padding-left: 8px; border-left-width: 4px; }
+  .ow-lobby .mm-tabs button { min-height: 34px; padding: 0 10px; font-size: 13px; }
+  .mm-lv span { display: none; }
+  .ow-lobby .mm-modes button { min-height: 32px; padding: 0 14px; font-size: 13px; }
+  .mm-slot .plus { font-size: 36px; }
+  .ow-lobby .mm-slot { height: 34vh; width: 22vh; }
+  .mm-card { height: 42vh; width: 32vh; border-width: 2px; flex: none; }
+  .mm-stage { flex: none; }
+  .mm-plate { padding: 3px 4px 5px; }
+  .mm-plate b { font-size: 15px; }
+  .mm-plate span { font-size: 12px; }
+  .mm-note { font-size: 12px; }
+  .ow-lobby .mm-bar { flex-wrap: nowrap; }
+  .ow-lobby .mm-bar button { min-height: 40px; min-width: 0; font-size: 13px; padding: 0 14px; }
+  .ow-lobby .mm-bar .mm-start { min-height: 46px; font-size: 22px; min-width: 160px; box-shadow: 0 4px 0 #b8323a; }
+}
+@media (max-width: 700px) { .mm-tabs { display: none; } }
+.ow-mm-on .ow-hud, .ow-mm-on .ow-touch, .ow-mm-on .ow-minimap, .ow-mm-on .ow-compass, .ow-mm-on .ow-killfeed, .ow-mm-on .ow-feed { visibility: hidden !important; }
 .ow-toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 31; padding: 10px 18px; border-radius: 10px;
   background: rgba(10,14,18,.85); color: #fff; font: 600 16px "Inter","Helvetica Neue",Arial,sans-serif; pointer-events: none; }
 .ow-toast[hidden] { display: none; }
@@ -80,7 +139,9 @@ export class Lobby {
   }
 
   _clear() {
-    this.root.classList.remove('in-room');
+    if (this.main) this.on.menuShown?.(false);
+    this.main = false;
+    this.root.classList.remove('in-room', 'mm');
     this.root.replaceChildren();
     this.root.hidden = false;
     this.open = true;
@@ -116,33 +177,106 @@ export class Lobby {
   }
 
   hide() {
+    if (this.main) this.on.menuShown?.(false);
+    this.main = false;
     this.root.hidden = true;
     this.open = false;
   }
 
   showMenu(error = '') {
     this._clear();
-    el('h2', null, this.root, 'Tablet FPS');
-    el('div', 'sub', this.root, '1v1 with a friend, a party of up to 8 — same Wi-Fi or anywhere online — or practice on your own.');
-    const row = el('div', 'row', this.root);
-    this._btn(row, '1v1 ROOM', 'create', () => this.on.create(), true);
-    this._btn(row, 'PARTY ROOM', 'party', () => this.on.party?.(), true);
-    this._btn(row, 'JOIN', 'join', () => this.showJoin());
-    this._btn(row, 'VS BOTS', 'bots', () => this.on.bots?.());
-    this._btn(row, 'PRACTICE', 'practice', () => this.on.practice());
-    this._installButton(row);
-    el('div', 'err', this.root, error);
+    this.main = true;
+    this.root.classList.add('mm');
+    const R = this.root;
     const st = this.on.stats?.();
-    if (st) {
-      const f = (n) => n.toLocaleString('en-US');
-      const line = el('div', 'stats', this.root);
-      line.dataset.act = 'stats';
-      el('b', null, line, `LV ${st.level}`);
-      el('span', null, line, `${f(st.toNext)} XP to LV ${st.level + 1}`);
-      el('span', null, line, `${f(st.kills)} kills · K/D ${st.kd.toFixed(2)}`);
-      el('span', null, line, `headshots ${Math.round(st.hs)}%`);
-      el('span', null, line, `wins ${Math.round(st.winRate)}% (${st.wins}/${st.matches})`);
+    // ---- top bar: logo, PLAY / LOADOUT / STATS / SETTINGS, level ----------
+    const top = el('div', 'mm-top', R);
+    el('div', 'mm-logo', top, 'TABLET FPS');
+    const tabs = el('div', 'mm-tabs', top);
+    const page = this._page ?? 'play';
+    const tab = (id, label, fn) => {
+      const b = this._btn(tabs, label, `tab-${id}`, fn);
+      b.classList.toggle('on', page === id);
+    };
+    tab('play', 'PLAY', () => { this._page = 'play'; this.showMenu(); });
+    tab('loadout', 'LOADOUT', () => { this._page = 'loadout'; this.showMenu(); });
+    tab('stats', 'STATS', () => { this._page = 'stats'; this.showMenu(); });
+    tab('settings', 'SETTINGS', () => this.on.settings?.());
+    const lv = el('div', 'mm-lv', top);
+    lv.dataset.act = 'stats';
+    el('b', null, lv, `LV ${st?.level ?? 1}`);
+    if (st) el('span', null, lv, `${st.toNext.toLocaleString('en-US')} XP to LV ${st.level + 1}`);
+    this._installButton(top);
+
+    if (page === 'loadout') this._mmLoadout(R);
+    else if (page === 'stats') this._mmStats(R, st);
+    else this._mmPlay(R, st);
+    el('div', 'err', R, error);
+    this.on.menuShown?.(true);
+  }
+
+  /** PLAY: mode tabs, the player card with friend slots, PRACTICE / START / PARTY CODE. */
+  _mmPlay(R, st) {
+    const MODES = {
+      duel: { label: 'DUEL', note: '1v1 with a friend: share a 4-letter room code.', go: () => this.on.create() },
+      party: { label: 'PARTY', note: 'Up to 8 players: free-for-all, teams, King of the Hill or Gun Game.', go: () => this.on.party?.() },
+      bomb: { label: 'BOMB', note: 'Teams, rounds, no respawns: plant the bomb at A or B, or defend.', go: () => this.on.bomb?.() },
+      bots: { label: 'VS BOTS', note: 'A party room against bots: no network needed.', go: () => this.on.bots?.() },
+    };
+    this._mode = MODES[this._mode] ? this._mode : 'duel';
+    const seg = el('div', 'mm-modes', R);
+    for (const [id, m] of Object.entries(MODES)) {
+      const b = this._btn(seg, m.label, `mode-${id}`, () => { this._mode = id; this.showMenu(); });
+      b.classList.toggle('on', this._mode === id);
     }
+    const stage = el('div', 'mm-stage', R);
+    const slot = (side) => {
+      const s = this._btn(stage, '', `invite-${side}`, () => this.on.friends?.());
+      s.className = 'mm-slot';
+      el('span', 'plus', s, '+');
+      el('span', 'lbl', s, 'INVITE');
+    };
+    slot('left');
+    const card = el('div', 'mm-card', stage);
+    if (this.on.robot) card.appendChild(this.on.robot());
+    const plate = el('div', 'mm-plate', card);
+    el('b', null, plate, (this.on.name?.() || 'PLAYER').toUpperCase());
+    el('span', null, plate, `LV ${st?.level ?? 1}`);
+    slot('right');
+    el('div', 'mm-note', R, MODES[this._mode].note);
+    const bar = el('div', 'mm-bar', R);
+    this._btn(bar, '◎  PRACTICE', 'practice', () => this.on.practice());
+    const start = this._btn(bar, 'START', 'start', () => MODES[this._mode].go(), true);
+    start.classList.add('mm-start');
+    this._btn(bar, 'PARTY CODE', 'join', () => this.showJoin());
+  }
+
+  _mmStats(R, st) {
+    const box = el('div', 'mm-panel', R);
+    el('h3', null, box, 'STATS');
+    if (!st) return el('div', 'sub', box, 'No games yet.');
+    const f = (n) => n.toLocaleString('en-US');
+    const grid = el('div', 'mm-grid', box);
+    for (const [k, v] of [['LEVEL', st.level], ['KILLS', f(st.kills)], ['K/D', st.kd.toFixed(2)], ['HEADSHOTS', `${Math.round(st.hs)}%`],
+      ['WINS', `${st.wins}/${st.matches}`], ['WIN RATE', `${Math.round(st.winRate)}%`]]) {
+      const c = el('div', null, grid);
+      el('span', null, c, k);
+      el('b', null, c, String(v));
+    }
+    el('div', 'sub', box, `${f(st.toNext)} XP to LV ${st.level + 1}`);
+  }
+
+  _mmLoadout(R) {
+    const box = el('div', 'mm-panel', R);
+    el('h3', null, box, 'KNIFE');
+    el('div', 'sub', box, 'Looks only: every knife hits the same.');
+    const row = el('div', 'row', box);
+    const cur = this.on.knife?.() ?? 'combat';
+    for (const id of ['combat', 'karambit', 'butterfly']) {
+      const b = this._btn(row, id.toUpperCase(), `mm-knife-${id}`, () => { this.on.knife?.(id); this.showMenu(); });
+      b.classList.toggle('on', cur === id);
+    }
+    el('div', 'sub', box, 'Guns are picked in each room before a match.');
   }
 
   showJoin(error = '') {

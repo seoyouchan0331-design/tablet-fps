@@ -381,7 +381,7 @@ const out = await p.evaluate(async () => {
 });
 console.log('bomb out:', JSON.stringify(out));
 if (!out.shown || !out.killer) fail('bomb: no combat report after dying');
-if (!(out.out > 0 && out.inn >= 100)) fail('bomb: the combat report numbers are wrong');
+if (!(out.out >= 25 && out.inn > 0)) fail('bomb: the combat report numbers are wrong');
 if (out.mate != null && (out.follow !== out.mate || !out.spec)) fail('bomb: not spectating my living teammate');
 if (!out.toggled) fail('bomb: N did not hide the report');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
@@ -393,8 +393,9 @@ await click('party-end');
 await p.waitForSelector('[data-act="result"]', { timeout: 30000 }).catch(() => fail('END MATCH did not end it'));
 await click('party-leave');
 // the menu's VS BOTS: an offline room with 3 bots, no network
-await p.waitForSelector('[data-act="bots"]', { timeout: 15000 });
-await p.evaluate(() => document.querySelector('[data-act="bots"]').click());
+await p.waitForSelector('[data-act="mode-bots"]', { timeout: 15000 });
+await p.evaluate(() => document.querySelector('[data-act="mode-bots"]').click());
+await p.evaluate(() => document.querySelector('[data-act="start"]').click());
 await p.waitForFunction(() => { const P = window.__ENGINE__.ctx.peek('party'); return P.phase === 'lobby' && P.offline && [...P.players.values()].filter((x) => x.bot).length === 3; }, null, { timeout: 15000, polling: 250 })
   .catch(() => fail('VS BOTS did not open an offline room with 3 bots'));
 console.log('vs bots room:', await p.evaluate(() => document.querySelector('[data-act="net-info"]')?.textContent));

@@ -37,6 +37,8 @@ import { cleanChat } from '../ui/chat.js';
 import { PACK } from '../world/healthpacks.js';
 import { cleanName } from '../ui/party.js';
 import { PowerHost } from '../weapons/orbital-host.js';
+import { RobotCard } from '../ui/robotcard.js';
+import { saveSettings } from '../core/settings.js';
 
 const STATE_HZ = 30;
 /** Both sides ping every second; silence this long means the other device is gone. */
@@ -91,7 +93,33 @@ export class MatchSystem {
       create: () => this.createRoom(),
       party: () => this.ctx.peek('party')?.create(),
       bots: () => this.ctx.peek('party')?.createOffline(),
+      bomb: () => this._startBomb(),
       stats: () => this.ctx.peek('stats')?.summary(),
+      settings: () => this._openSettings(),
+      friends: () => this.ctx.peek('friends')?.toggle(true),
+      robot: () => {
+        if (typeof document === 'undefined') return null;
+        this._robot ??= new RobotCard();
+        return this._robot.canvas;
+      },
+      name: () => { try { return cleanName(localStorage.getItem('tfps.name')); } catch { return ''; } },
+      knife: (id) => {
+        const s = this.ctx.settings;
+        if (id && s) {
+          s.knifeSkin = id;
+          saveSettings(s);
+          this.ctx.peek('melee')?.setSkin?.(id);
+        }
+        return s?.knifeSkin ?? 'combat';
+      },
+      menuShown: (on) => {
+        this._menuOn = on;
+        // the arena shows through: no HUD and no gun in hand behind the menu
+        if (typeof document !== 'undefined') document.body.classList.toggle('ow-mm-on', on);
+        if (this.ctx.viewScene) this.ctx.viewScene.visible = !on;
+        if (on) this._robot?.start();
+        else this._robot?.stop();
+      },
       secondary: (id) => { const w = this.ctx.peek('weapons'); if (w) w.secondaryPick = id; },
       join: (code) => this.joinRoom(code),
       ready: (primary) => this.setReady(primary),
@@ -131,6 +159,27 @@ export class MatchSystem {
     this.ctx.peek('practice')?.setActive(true);
     this.ctx.peek('player')?.setControlEnabled?.(false);
     this.lobby.showMenu(error);
+  }
+
+  /** BOMB from the menu: a party room set to BOMB (friends join, the host adds bots). */
+  async _startBomb() {
+    const P = this.ctx.peek('party');
+    if (!P) return;
+    await P.create();
+    if (P.phase === 'lobby' && P.host) P._changeSettings({ ...P.settings, mode: 'bomb' });
+  }
+
+  /** SETTINGS from the menu: the pause menu's settings, then back to the menu. */
+  _openSettings() {
+    const ui = this.ctx.peek('ui');
+    if (!ui?.menu) return;
+    this.lobby.hide();
+    const off = this.ctx.events.on('ui:pause', (e) => {
+      if (e?.paused) return;
+      off?.();
+      if (this.phase === 'menu') this.lobby.showMenu();
+    });
+    ui.pause();
   }
 
   startPractice() {
@@ -828,6 +877,15 @@ export class MatchSystem {
       else this.showMenu();
       return;
     }
+    // the menu: the arena turns slowly behind it
+    if (this._menuOn && this.phase === 'menu') {
+      const mv = ctx.peek('player')?.movement;
+      if (mv) {
+        mv.yaw += (ctx.time.raw - (this._menuT ?? ctx.time.raw)) * 0.05;
+        mv.pitch += (-0.04 - mv.pitch) * 0.05;
+      }
+    }
+    this._menuT = ctx.time.raw;
     if (this.phase !== 'match') return;
     this._stepKillcam(ctx.time.dt || dt);
     const raw = ctx.time.raw;

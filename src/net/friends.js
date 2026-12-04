@@ -392,7 +392,7 @@ export class FriendsSystem {
     // the button is up on the menus (main menu, party/duel lobby), not in a fight
     const party = this.ctx.peek('party');
     const match = this.ctx.peek('match');
-    const menus = !!match?.lobby?.open || party?.phase === 'lobby';
+    const menus = (!!match?.lobby?.open && !match.lobby.main) || party?.phase === 'lobby'; // the main menu has its own INVITE slots
     if (this._menus !== menus) {
       this._menus = menus;
       this.btn.classList.toggle('on', menus);

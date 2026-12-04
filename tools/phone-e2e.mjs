@@ -33,7 +33,7 @@ const check = async (name, sel) => {
   if (!r.ok) fail(`${name} not reachable`);
 };
 
-await check('menu CREATE', '[data-act="create"]');
+await check('menu START', '[data-act="start"]');
 await check('menu PRACTICE', '[data-act="practice"]');
 
 // duel lobby as the guest sees it (all settings rows)
