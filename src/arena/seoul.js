@@ -364,9 +364,12 @@ function street() {
   }
   // the electric pole
   out.push(slab(67.6, 68, -7.6, -7.2, 0, 8, HID), look('sl_pole', 67.8, -7.4, 0x8d8f91), look('sl_polearm', 67.8, -7.4, 0x5d5f62));
-  // the subway exit's canopy (drawn only) over the stair
-  out.push(slab(37.8, 44.2, -6, 2, 2.6, 2.8, { ...S, deco: true, c: 0x8fb6c8 }));
-  out.push(slab(44.2, 44.6, -6.4, -6, 0, 3.2, { ...S, c: 0x3d9b5a })); // the sign post
+  // the subway exit: a glass barrel vault over the stair (sculpted, drawn only), its porch
+  // arch out over the street on two columns, a sign post
+  const U = (name, c) => look(name, 41, -2, c);
+  out.push(U('sl_sub_steel', 0x3f5a4c), U('sl_sub_glass', 0xa9c7cf), U('sl_sub_sign', 0x3d8a5a));
+  for (const x of [38.15, 43.85]) out.push(slab(x - 0.2, x + 0.2, -7, -6.6, 0, 2.4, HID));
+  out.push(slab(44.45, 44.75, -6.35, -6.05, 0, 3.0, HID)); // the sign post
   return out;
 }
 
@@ -407,10 +410,13 @@ function market() {
 function terminal() {
   const out = [];
   const S = { noEdge: true };
-  // the terminal canopy over the west of the plaza (drawn), on four posts, kiosks under it
-  out.push(slab(-14, -7, 44, 50, 3.4, 3.7, { ...S, deco: true, c: 0x4f5d6b }));
-  for (const [x, z] of [[-13.6, 44.4], [-7.4, 44.4]]) out.push(slab(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 3.4, { ...S, c: 0x5d6a73 }));
-  for (const x of [-12.5, -10.6]) out.push(slab(x - 0.5, x + 0.5, 48.2, 49.2, 0, 1.8, HID), look('sl_vending', x, 48.7, 0x8b9aa6));
+  // the terminal canopy over the west of the plaza: a sculpted model (tools/blender/seoulcanopy.py),
+  // a flat glass roof on four columns over a ticket booth and a notice board; colliders hidden
+  const T = (name, c) => look(name, -10.5, 46.9, c); // (its coping ends inside the bounds)
+  out.push(T('sl_term_steel', 0x55635c), T('sl_term_glass', 0xa9c7cf), T('sl_term_booth', 0x6f9a7a), T('sl_term_white', 0xe6e6df));
+  for (const [x, z] of [[-13.6, 44.4], [-7.4, 44.4], [-13.6, 49.6], [-7.4, 49.6]]) out.push(slab(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 0, 3.4, HID));
+  out.push(slab(-12.4, -9.2, 47.7, 49.7, 0, 2.5, HID)); // the booth
+  out.push(slab(-13.5, -12.4, 44.2, 44.4, 0, 2.3, HID)); // the notice board
   // a parked city bus along the east edge (a backdrop)
   out.push(slab(11.8, 14, 40.6, 50, 0, 3.0, HID), look('sl_bus', 12.9, 45.3, 0xe9e8e0));
   out.push(slab(11.75, 14.05, 40.6, 50, 1.4, 2.4, { ...S, deco: true, c: 0x3f8f63 }));
@@ -434,13 +440,17 @@ function terminal() {
 function terrace() {
   const out = [];
   const S = { noEdge: true }, y = FH;
-  // the pavilion: a stone base, four posts, a railing on two sides, a tiled roof
-  out.push(slab(31, 37, -49, -43, y, y + 0.4, { ...S, c: 0xbdb29d }));
-  for (const [x, z] of [[31.4, -48.6], [36.6, -48.6], [31.4, -43.4], [36.6, -43.4]]) out.push(slab(x - 0.2, x + 0.2, z - 0.2, z + 0.2, y + 0.4, y + 3.2, { ...S, c: WOOD }));
-  out.push(slab(31.6, 36.4, -48.8, -48.6, y + 0.4, y + 1.2, { ...S, c: WOOD }));
-  out.push(slab(36.4, 36.6, -48.4, -43.6, y + 0.4, y + 1.2, { ...S, c: WOOD }));
-  out.push(slab(30.2, 37.8, -49.8, -42.2, y + 3.2, y + 3.5, { ...S, c: TILE }));
-  out.push(slab(32, 36, -48, -44, y + 3.5, y + 4.4, { ...S, c: TILE }));
+  // the pavilion: one sculpted model (tools/blender/seoulpavilion.py), its colliders hidden:
+  // the stone step, four posts, the railings on the north and east sides, the roof
+  const P = (name, c) => look(name, 34, -46, c, y);
+  out.push(P('sl_pav_base', 0xc4b9a4), P('sl_pav_blocks', 0xb0a48d), P('sl_pav_wood', 0x8c3b2a), P('sl_pav_paint', 0x5e3424),
+    P('sl_pav_roof', 0x46424a), P('sl_pav_soffit', 0x5a3d2a), P('sl_pav_ridge', 0x34302f));
+  out.push(slab(31, 37, -49, -43, y, y + 0.4, HID));
+  for (const [x, z] of [[31.4, -48.6], [36.6, -48.6], [31.4, -43.4], [36.6, -43.4]]) out.push(slab(x - 0.2, x + 0.2, z - 0.2, z + 0.2, y + 0.4, y + 3.2, HID));
+  out.push(slab(31.6, 36.4, -48.7, -48.5, y + 0.4, y + 1.3, HID));
+  out.push(slab(36.5, 36.7, -48.4, -43.6, y + 0.4, y + 1.3, HID));
+  out.push(slab(30.2, 37.8, -49.8, -42.2, y + 3.2, y + 3.5, HID));
+  out.push(slab(32, 36, -48, -44, y + 3.5, y + 4.4, HID));
   // pines (trunk solid, crown drawn)
   for (const [x, z] of [[13, -48], [39, -41.5], [26, -47.5]]) {
     out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, y, y + 4.5, HID));
