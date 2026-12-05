@@ -200,7 +200,13 @@ const OVER = [
 const SUBWAY_ROOF = [slab(22, 38, 2, 8, 0.0, 1.6, { c: WALLC[1], noEdge: true })];
 
 // ---- the ponds in mid: knee-high cover
-const PONDS_BOXES = PONDS.map(([x0, x1, z0, z1]) => slab(x0, x1, z0, z1, 0, 0.8, { c: POND, noEdge: true }));
+// stone rims (knee-high cover) round a lower water box
+const RIM = 0xa9a294;
+const PONDS_BOXES = PONDS.flatMap(([x0, x1, z0, z1]) => [
+  slab(x0, x1, z0, z0 + 0.6, 0, 0.8, { c: RIM, noEdge: true }), slab(x0, x1, z1 - 0.6, z1, 0, 0.8, { c: RIM, noEdge: true }),
+  slab(x0, x0 + 0.6, z0 + 0.6, z1 - 0.6, 0, 0.8, { c: RIM, noEdge: true }), slab(x1 - 0.6, x1, z0 + 0.6, z1 - 0.6, 0, 0.8, { c: RIM, noEdge: true }),
+  slab(x0 + 0.6, x1 - 0.6, z0 + 0.6, z1 - 0.6, 0, 0.5, { c: POND, noEdge: true }),
+]);
 
 // ---- B: the palace gate. A stone base (the hill level) with three arches,
 // the gallery on top behind a stone balustrade, red columns, a two-tier tiled roof.
@@ -321,6 +327,40 @@ function street() {
   return out;
 }
 
+// ---- mid: the market lane (stalls under awnings, lantern strings) opening into
+// the old square (the zelkova on its round bench, a food cart, crates, a bench, jars).
+function market() {
+  const out = [];
+  const S = { noEdge: true };
+  const AW = [0xe9dcc0, 0xd9655a, 0x5b84b8];
+  // stalls along both sides of the lane: a table (cover) and an awning (drawn only)
+  [[-6, -4.8, 18, 22], [-6, -4.8, 25, 29], [2.8, 4, 20, 24], [2.8, 4, 27, 30]].forEach(([x0, x1, z0, z1], i) => {
+    out.push(slab(x0, x1, z0, z1, 0, 0.9, { ...S, c: WOOD }));
+    const ax0 = x0 < 0 ? x0 : x0 - 1.0, ax1 = x0 < 0 ? x1 + 1.0 : x1;
+    out.push(slab(ax0, ax1, z0 - 0.2, z1 + 0.2, 2.5, 2.7, { ...S, deco: true, c: AW[i % 3] }));
+    out.push(slab(x0 < 0 ? x1 + 0.9 : x0 - 1.0, x0 < 0 ? x1 + 1.0 : x0 - 0.9, z0 - 0.1, z0 + 0.1, 0.9, 2.5, { ...S, deco: true, c: WOOD }));
+  });
+  for (const [x, z, h] of [[-5.2, 23.2, 0.7], [3.4, 25.4, 1.0], [-4.9, 16.8, 0.5]]) out.push(slab(x - 0.5, x + 0.5, z - 0.5, z + 0.5, 0, h, { ...S, c: 0x4f9b93 })); // baskets
+  // lantern strings across the lane and over the square (drawn only)
+  for (const z of [19, 24, 29, 13]) {
+    out.push(slab(-6, 4, z - 0.03, z + 0.03, 4.6, 4.66, { ...S, deco: true, c: 0x5a4a3a }));
+    for (let x = -5; x <= 3; x += 2) out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 3.9, 4.5, { ...S, deco: true, c: (x + z) % 4 ? 0xd9493a : 0xf1e2bf }));
+  }
+  // the zelkova on its round stone bench (the bench and trunk block, the crown is drawn)
+  out.push(slab(4, 9, 8, 13, 0, 0.6, { ...S, c: RIM }));
+  out.push(slab(6, 7, 10, 11, 0.6, 4.2, { ...S, c: 0x6b4a30 }));
+  out.push(slab(3, 10, 7, 14, 4.2, 7.6, { ...S, deco: true, c: 0x7fae4f }));
+  // the food cart under a canvas roof
+  out.push(slab(-15, -13.6, -2, 0.2, 0, 1.2, { ...S, c: WOOD }));
+  out.push(slab(-15.3, -13.3, -2.3, 0.5, 2.1, 2.3, { ...S, deco: true, c: 0xe9dcc0 }));
+  // crates, a stone bench, a big jar
+  out.push(slab(-9, -7.8, -3, -1.8, 0, 1.0, { ...S, c: 0x8a8f8c }));
+  out.push(slab(-7.8, -6.8, -2.8, -1.8, 0, 1.6, { ...S, c: 0xe7e3d8 }));
+  out.push(slab(-1.2, 1.2, 2.7, 3.3, 0, 0.5, { ...S, c: 0x5d5f62 }));
+  out.push(slab(2.6, 3.4, 1.4, 2.2, 0, 1.0, { ...S, c: JAR }));
+  return out;
+}
+
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
   { x: 0, y: 12, z: -(HZ - 0.5), w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -353,7 +393,7 @@ export const SEOUL = {
     prepTime: 10,
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
-    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street()],
+    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market()],
     spawns: [
       { x: 0, y: 0, z: 45, yaw: 0 },
       { x: 25, y: FH, z: -45, yaw: Math.PI },
