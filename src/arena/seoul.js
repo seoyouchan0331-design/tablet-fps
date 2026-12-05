@@ -128,8 +128,31 @@ function wallTop(i, k) {
   }
   return +(m + 4.8).toFixed(1);
 }
-const WALLS = rects((i, k) => (at(i, k) ? null : wallTop(i, k))).map((r, j) =>
-  slab(r.x0, r.x1, r.z0, r.z1, BASE, r.v, { c: WALLC[j % 3], noEdge: true }));
+// the facade kit, as colour bands: a stone (or concrete) base to knee height
+// over the lowest ground beside the wall, the wall body, and a tiled (or concrete) cap.
+// Hanok plaster on the hill and in the old town; concrete and tile by the roads and in C.
+function wallLow(i, k) {
+  let m = Infinity;
+  for (let b = k - 3; b <= k + 3; b++) for (let a = i - 3; a <= i + 3; a++) {
+    const v = at(a, b);
+    if (v && v !== 'S') m = Math.min(m, LV[v]);
+  }
+  return m === Infinity ? 0 : m;
+}
+const modern = (x, z) => z > 28 || x > 36 || (x > 22 && z > -8 && z < 14);
+const KIT = {
+  hanok: { base: 0x9a968c, body: [0xe6dcc6, 0xe2d6bd, 0xd9d2c4], cap: 0x4b4e56 },
+  modern: { base: 0x8d8f91, body: [0xb9bbbd, 0xa7adb5, 0xc9c2b4, 0xd4c9a8], cap: 0xd2d0cc },
+};
+const WALLS = rects((i, k) => (at(i, k) ? null : `${wallTop(i, k)}|${wallLow(i, k)}|${modern(i - HX + 0.5, k - HZ + 0.5) ? 'modern' : 'hanok'}`)).flatMap((r, j) => {
+  const [top, lo, kind] = r.v.split('|');
+  const T = +top, L = Math.min(+lo + 1.0, T - 1.4), K = KIT[kind];
+  return [
+    slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
+    slab(r.x0, r.x1, r.z0, r.z1, L, T - 0.4, { c: K.body[j % K.body.length], noEdge: true }),
+    slab(r.x0, r.x1, r.z0, r.z1, T - 0.4, T, { c: K.cap, noEdge: true }),
+  ];
+});
 
 // ---- stairs: drawn steps over a hidden ramp
 function stair([x0, x1, z0, z1, dir, from, to]) {
@@ -230,7 +253,7 @@ function gate() {
   out.push(slab(4, sx1, back, back + 0.3, FH, 7.4, { noEdge: true, c: RED }));
   out.push(slab(-4, 4, back, back + 0.3, 6.2, 7.4, { noEdge: true, c: RED })); // lintel over the door
   // the beam band (green) and the two roofs, eaves wider than the hall
-  out.push(slab(sx0 - 0.2, sx1 + 0.2, back - 0.2, front - 0.8, 7.4, 8.0, { noEdge: true, c: GREEN }));
+  out.push(slab(sx0, sx1, back, front - 0.8, 7.4, 8.0, { noEdge: true, c: GREEN }));
   out.push(slab(sx0 - 2.5, sx1 + 2.5, back - 2.0, front + 1.6, 8.0, 8.5, { noEdge: true, c: TILE }));
   out.push(slab(sx0 + 2, sx1 - 2, back + 0.6, front - 1.6, 8.5, 10.0, { noEdge: true, c: RED }));
   out.push(slab(sx0 + 0.2, sx1 - 0.2, back - 0.8, front + 0.4, 10.0, 10.5, { noEdge: true, c: TILE }));
