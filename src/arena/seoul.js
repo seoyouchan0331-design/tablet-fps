@@ -21,11 +21,11 @@
 const W = 144, D = 100, HX = W / 2, HZ = D / 2;
 const FH = 3.2;
 const BASE = -4.4; // the bottom of every fill (under the subway floor)
-const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH, c: 0 };
+const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH, c: 0, r: 0 };
 // a: ground under a deck (the gate's arches); c: the C street (asphalt); y: the A yard (earth), m: the A hall's maru, b: the gate's stone base
 
 // grey-box palette: one colour per level so heights read at a glance
-const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4, c: 0x74777d };
+const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4, c: 0x74777d, r: 0x74777d };
 const WALLC = [0x8b8f96, 0x979ba2, 0x83878e];
 const STAIRC = 0xe3c25a, POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
 
@@ -33,7 +33,7 @@ const STAIRC = 0xe3c25a, POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
 const WALK = [
   [-14, 14, 40, 50, 'g'], // T spawn
   [10, 40, -50, -40, 'u'], // CT spawn, on the hill
-  [-70, 54, 32, 40, 'g'], // the big road
+  [-70, 54, 32, 40, 'r'], // the big road
   [-6, 4, 16, 32, 'g'], // the market lane, T -> mid
   [-22, 22, -6, 16, 'g'], // mid
   // A
@@ -361,6 +361,57 @@ function market() {
   return out;
 }
 
+// ---- T spawn: the bus terminal plaza on the big road. A canopy with ticket kiosks,
+// a parked bus, hedge planters; a taxi, a box truck, fences and a bus shelter on the road.
+function terminal() {
+  const out = [];
+  const S = { noEdge: true };
+  // the terminal canopy over the west of the plaza (drawn), on four posts, kiosks under it
+  out.push(slab(-14, -7, 44, 50, 3.4, 3.7, { ...S, deco: true, c: 0x4f5d6b }));
+  for (const [x, z] of [[-13.6, 44.4], [-7.4, 44.4]]) out.push(slab(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 3.4, { ...S, c: 0x5d6a73 }));
+  for (const x of [-12.5, -10.6]) out.push(slab(x - 0.5, x + 0.5, 48.2, 49.2, 0, 1.8, { ...S, c: 0x8b9aa6 }));
+  // a parked city bus along the east edge (a backdrop)
+  out.push(slab(11.8, 14, 40.6, 50, 0, 3.0, { ...S, c: 0xe9e8e0 }));
+  out.push(slab(11.75, 14.05, 40.6, 50, 1.4, 2.4, { ...S, deco: true, c: 0x3f8f63 }));
+  // hedge planters on the plaza's north edge, open in the middle
+  for (const [x0, x1] of [[-13, -7], [6, 11]]) {
+    out.push(slab(x0, x1, 40.2, 41.4, 0, 0.5, { ...S, c: 0xb4ada0 }));
+    out.push(slab(x0 + 0.2, x1 - 0.2, 40.4, 41.2, 0.5, 1.1, { ...S, c: HEDGE }));
+  }
+  // the road: a taxi, a box truck, fences, a bus shelter against the north side
+  out.push(slab(-32, -27.6, 34.2, 36, 0, 1.5, { ...S, c: 0x5b8fd0 }));
+  out.push(slab(28, 29.6, 34.6, 37, 0, 2.3, { ...S, c: 0x3f6fb0 }));
+  out.push(slab(29.6, 34.4, 34.4, 37.2, 0, 3.0, { ...S, c: 0xeeeeea }));
+  for (const x of [-20, -16, 14, 18]) out.push(slab(x, x + 2, 37.9, 38.1, 0, 1.0, { ...S, c: 0x9aa0a6 }));
+  out.push(slab(20, 24, 32, 32.2, 0, 2.3, { ...S, c: 0x9fc4cf }));
+  out.push(slab(19.8, 24.2, 32, 33.8, 2.4, 2.6, { ...S, deco: true, c: 0x3a4f7a }));
+  return out;
+}
+
+// ---- CT spawn: the hilltop terrace. A pavilion (jeongja) on a stone step, old pines,
+// a notice board, stone benches.
+function terrace() {
+  const out = [];
+  const S = { noEdge: true }, y = FH;
+  // the pavilion: a stone base, four posts, a railing on two sides, a tiled roof
+  out.push(slab(31, 37, -49, -43, y, y + 0.4, { ...S, c: 0xbdb29d }));
+  for (const [x, z] of [[31.4, -48.6], [36.6, -48.6], [31.4, -43.4], [36.6, -43.4]]) out.push(slab(x - 0.2, x + 0.2, z - 0.2, z + 0.2, y + 0.4, y + 3.2, { ...S, c: WOOD }));
+  out.push(slab(31.6, 36.4, -48.8, -48.6, y + 0.4, y + 1.2, { ...S, c: WOOD }));
+  out.push(slab(36.4, 36.6, -48.4, -43.6, y + 0.4, y + 1.2, { ...S, c: WOOD }));
+  out.push(slab(30.2, 37.8, -49.8, -42.2, y + 3.2, y + 3.5, { ...S, c: TILE }));
+  out.push(slab(32, 36, -48, -44, y + 3.5, y + 4.4, { ...S, c: TILE }));
+  // pines (trunk solid, crown drawn)
+  for (const [x, z] of [[13, -48], [39, -41.5], [26, -47.5]]) {
+    out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, y, y + 4.5, { ...S, c: 0x6b4a30 }));
+    out.push(slab(x - 1.6, x + 1.6, z - 1.6, z + 1.6, y + 4.5, y + 5.6, { ...S, deco: true, c: 0x4f7a3f }));
+  }
+  // the notice board against the north wall, stone benches
+  out.push(slab(17, 19.4, -50, -49.7, y, y + 2.2, { ...S, c: WOOD }));
+  out.push(slab(21, 23.4, -44.6, -44, y, y + 0.5, { ...S, c: 0xb9b2a4 }));
+  out.push(slab(14, 16.4, -43, -42.4, y, y + 0.5, { ...S, c: 0xb9b2a4 }));
+  return out;
+}
+
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
   { x: 0, y: 12, z: -(HZ - 0.5), w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -387,13 +438,13 @@ export const SEOUL = {
       { x: 56, z: -18, r: 9 },
     ],
     bombSpawns: {
-      attack: [[-12, 12, 41, 49]],
-      defend: [[12, 38, -49, -41]],
+      attack: [[-6, 10, 42, 48]], // clear of the kiosks, canopy posts and the bus
+      defend: [[12, 28, -49, -41]], // clear of the pavilion
     },
     prepTime: 10,
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
-    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market()],
+    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market(), ...terminal(), ...terrace()],
     spawns: [
       { x: 0, y: 0, z: 45, yaw: 0 },
       { x: 25, y: FH, z: -45, yaw: Math.PI },
