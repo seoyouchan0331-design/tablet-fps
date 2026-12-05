@@ -119,6 +119,10 @@ export class UnstuckSystem {
     const mv = player?.movement;
     const L = ctx.peek('world')?.layout;
     if (!mv?.character || !L || player.dead) return;
+    if (mv.fly) {
+      this._inside = this._falling = 0; // dev fly goes through walls and off the map on purpose
+      return;
+    }
     if (mv.mantleMotion?.active) {
       this._inside = 0; // a mantle passes through its own lip on purpose
       return;

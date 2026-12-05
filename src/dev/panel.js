@@ -5,7 +5,8 @@
  *
  *   MAP       load any map (practice keeps running on it)
  *   WEAPON    draw any gun
- *   PLAYER    god mode, infinite ammo, spawn A/B, game speed
+ *   PLAYER    god mode, fly (through walls: look to steer, jump up, crouch
+ *             down, sprint fast), infinite ammo, spawn A/B, game speed
  *   DUMMY     freeze, put it 10 m in front, its gun, fire/reload/crouch/aim,
  *             show hitboxes
  *   FEEDBACK  kill banner 1-5, every kill-sound pack, hit/headshot sounds,
@@ -55,7 +56,7 @@ export class DevPanel {
       this.panel.hidden = !this.panel.hidden;
       if (!this.panel.hidden) this.render();
     });
-    this.flags = { god: false, ammo: false, freeze: false, hitboxes: false, nades: false };
+    this.flags = { god: false, fly: false, ammo: false, freeze: false, hitboxes: false, nades: false };
     this.speed = 1;
     this._tick = this._tick.bind(this);
     requestAnimationFrame(this._tick);
@@ -129,6 +130,7 @@ export class DevPanel {
 
     const pr = this._row('PLAYER');
     this._b(pr, 'GOD', () => (f.god = !f.god), f.god, 'god');
+    this._b(pr, 'FLY', () => (f.fly = !f.fly), f.fly, 'fly');
     this._b(pr, 'INF AMMO', () => (f.ammo = !f.ammo), f.ammo, 'ammo');
     this._b(pr, 'SPAWN A', () => this._spawn(0));
     this._b(pr, 'SPAWN B', () => this._spawn(1));
@@ -328,6 +330,7 @@ export class DevPanel {
     const f = this.flags;
     if (c.time) c.time.scale = this.speed;
     const pl = c.peek('player');
+    if (pl?.movement) pl.movement.fly = f.fly;
     if (f.god && pl?.health) {
       pl.health.value = pl.health.max ?? 100;
       pl.health.dead = false;

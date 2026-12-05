@@ -193,7 +193,7 @@ export class Movement {
     if (!this.controlEnabled) {
       cmd.moveX = 0; cmd.moveY = 0;
       cmd.jump = false; cmd.jumpHeld = false;
-      cmd.crouchPressed = false; cmd.pronePressed = false;
+      cmd.crouchPressed = false; cmd.crouchHeld = false; cmd.pronePressed = false;
       cmd.sprintHeld = false; cmd.sprintPressed = false;
       cmd.leanL = false; cmd.leanR = false;
       input.clearLean?.(); // a latched lean doesn't survive death or a menu
@@ -215,6 +215,7 @@ export class Movement {
     cmd.jump = jump && !prev.jump;
     cmd.jumpHeld = jump;
     cmd.crouchPressed = crouch && !prev.crouch;
+    cmd.crouchHeld = crouch;
     cmd.pronePressed = prone && !prev.prone;
     cmd.sprintHeld = sprint;
     cmd.sprintPressed = sprint && !prev.sprint;
@@ -277,6 +278,13 @@ export class Movement {
 
     if (this.mantleMotion.active) {
       this._stepMantle(h);
+      this._publish();
+      return;
+    }
+
+    // dev fly (the dev panel's FLY): along the look, through walls, jump up / crouch down
+    if (this.fly) {
+      this._stepFly(h, cmd);
       this._publish();
       return;
     }
@@ -998,6 +1006,26 @@ export class Movement {
     this.prevState = this.state;
     this.state = next;
     this.stateTime = 0;
+  }
+
+  /** Dev fly: no gravity, no collision; sprint flies faster. */
+  _stepFly(h, cmd) {
+    const c = this.character;
+    const sp = cmd.sprintHeld ? 40 : 14;
+    const cp = Math.cos(this.pitch), spch = Math.sin(this.pitch);
+    const f = this._fwd, r = this._right;
+    const up = (cmd.jumpHeld ? 1 : 0) - (cmd.crouchHeld ? 1 : 0);
+    const v = this.velocity;
+    v.set(
+      (f.x * cp * cmd.moveY + r.x * cmd.moveX) * sp,
+      (spch * cmd.moveY + up) * sp,
+      (f.z * cp * cmd.moveY + r.z * cmd.moveX) * sp,
+    );
+    c.setPosition(c.position.x + v.x * h, c.position.y + v.y * h, c.position.z + v.z * h);
+    c.velocity.x = c.velocity.y = c.velocity.z = 0;
+    this.grounded = this.wasGrounded = false;
+    this.sliding = this.sprinting = this.tacticalSprint = false;
+    this._jumpBuffer = 0;
   }
 
   _publish() {

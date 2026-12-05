@@ -39,6 +39,27 @@ console.log('state', JSON.stringify(st));
 if (!st.hb || !st.frozen) fail('hitboxes / dummy freeze not active');
 await p.screenshot({ path: 'shots/dev-panel.png' });
 
+// ---- FLY: up with jump held, along the look, no gravity; off again, it falls back ----
+await click('fly');
+const fly = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const mv = e.peek('player').movement; const inp = e.input;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const y0 = mv.position.y;
+  const act = inp.action.bind(inp);
+  inp.action = (a) => a === 'jump' || act(a); // hold jump
+  await wait(800);
+  inp.action = act;
+  const y1 = mv.position.y;
+  await wait(600); // released: it hangs there
+  const y2 = mv.position.y, flag = mv.fly;
+  return { y0: +y0.toFixed(2), y1: +y1.toFixed(2), y2: +y2.toFixed(2), flag };
+});
+console.log('fly', JSON.stringify(fly));
+if (!fly.flag || !(fly.y1 - fly.y0 > 3) || Math.abs(fly.y2 - fly.y1) > 0.3) fail('FLY should rise with jump held and hang in the air');
+await click('fly');
+await p.waitForFunction(() => { const mv = window.__ENGINE__.ctx.peek('player').movement; return !mv.fly && mv.grounded; }, null, { timeout: 15000, polling: 200 })
+  .catch(() => fail('FLY off should drop the player back to the ground'));
+
 // ---- never trapped: inside a box, or out of the map, the player is moved back ----
 for (const [what, place] of [
   ['inside a box', () => { const e = window.__ENGINE__.ctx; const b = e.peek('world').layout.boxes.find((x) => !x.wall && !x.floor && !x.deco && !x.hidden && !x.ramp && !x.ry && x.w > 1.5 && x.d > 1.5 && x.h > 2 && x.y - x.h / 2 < 0.05); const mv = e.peek('player').movement; mv.teleport(b.x, b.y - b.h / 2 + 0.1, b.z); const P = mv.position; const inside = !mv.character.checkCapsule(P.x, P.y + 0.02, P.z) || e.peek('unstuck').insideSolid(e.peek('world').layout, P.x, P.y + 0.5, P.z); return [b.x, b.z, b.w, b.h, inside ? 'inside' : 'clear?!']; }],
