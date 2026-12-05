@@ -29,7 +29,8 @@ const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH, c: 0
 // grey-box palette: one colour per level so heights read at a glance
 const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4, c: 0x74777d, r: 0x74777d };
 const WALLC = [0x8b8f96, 0x979ba2, 0x83878e];
-const STAIRC = 0xe3c25a, POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
+const STAIR_STONE = [0xc9bea8, 0xb9ae98], STAIR_CONCRETE = [0xb6b8b9, 0xa5a8aa];
+const POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
 
 // ---- the plan (the path map v5): walkable rectangles [x0, x1, z0, z1, level]; later ones win
 const WALK = [
@@ -122,7 +123,7 @@ const GROUND = rects((i, k) => {
 }).flatMap((r) => {
   const y = LV[r.v];
   // one solid floor block down to the base (a floor, so spawn checks read it as open ground)
-  return [slab(r.x0, r.x1, r.z0, r.z1, BASE, y, { floor: true, noEdge: true, c: COL[r.v], hidden: r.v === 'b' })];
+  return [slab(r.x0, r.x1, r.z0, r.z1, BASE, y, { floor: true, noEdge: true, c: COL[r.v], hidden: r.v === 'b' || r.v === 'm' })];
 });
 
 // ---- walls: every cell that is not walkable, a storey and a half over the highest ground near it
@@ -166,13 +167,15 @@ function stair([x0, x1, z0, z1, dir, from, to]) {
   const run = dir[1] === 'x' ? x1 - x0 : z1 - z0;
   const n = Math.round(rise / 0.2);
   const out = [{ ...slab(x0, x1, z0, z1, y0, y0 + rise), ramp: dir, hidden: true }];
+  // dressed stone on the hill, concrete by the roads; the steps alternate two tones
+  const tone = modern((x0 + x1) / 2, (z0 + z1) / 2) ? STAIR_CONCRETE : STAIR_STONE;
   // the fill under the flight (down to the lower level's base)
-  out.push(slab(x0, x1, z0, z1, BASE, y0, { floor: true, c: STAIRC, noEdge: true }));
+  out.push(slab(x0, x1, z0, z1, BASE, y0, { floor: true, c: tone[1], noEdge: true }));
   for (let s = 0; s < n; s++) {
     const f = (s / n) * run, top = y0 + ((s + 1) / n) * rise;
     const r = dir === '+x' ? [x0 + f, x1] : dir === '-x' ? [x0, x1 - f] : null;
     const q = dir === '+z' ? [z0 + f, z1] : dir === '-z' ? [z0, z1 - f] : null;
-    out.push(slab(r ? r[0] : x0, r ? r[1] : x1, q ? q[0] : z0, q ? q[1] : z1, y0, top, { deco: true, c: STAIRC, noEdge: true }));
+    out.push(slab(r ? r[0] : x0, r ? r[1] : x1, q ? q[0] : z0, q ? q[1] : z1, y0, top, { deco: true, c: tone[s % 2], noEdge: true }));
   }
   return out;
 }
@@ -181,7 +184,9 @@ const STAIRWAYS = STAIRS.flatMap(stair);
 // ---- parapets: a 1 m wall wherever walkable ground drops a storey or more beside it
 // (vaultable: the drops are meant to be taken, never walked off by accident)
 // the gate model draws its own balustrade along the base's front
-const onGate = (x0, x1, z, y) => y === FH && x0 >= -16.01 && x1 <= 8.01 && Math.abs(z + 34.15) < 0.2;
+// (and the hall's model its railing along the maru's front)
+const onGate = (x0, x1, z, y) => (y === FH && x0 >= -16.01 && x1 <= 8.01 && Math.abs(z + 34.15) < 0.2)
+  || (y === 2 * FH && x0 >= -70.01 && x1 <= -57.99 && Math.abs(z + 38.15) < 0.2);
 function parapets() {
   const out = [];
   const lv = (i, k) => { const v = at(i, k); return v && v !== 'S' && v !== 'a' ? LV[v] : null; };
@@ -295,14 +300,19 @@ const WOOD = 0x8a5a3a, JAR = 0x6b3a26, PLASTER = 0xe6dcc6, BROWN = 0x8b3b2a;
 function hanok() {
   const out = [];
   const F = 2 * FH, y = FH; // the maru floor, the yard
-  // the hall on the maru: posts on the front edge, a plaster back wall, beams, the roof
-  for (const x of [-69, -65, -61, -58.6]) out.push(slab(x - 0.25, x + 0.25, -38.9, -38.4, F, F + 3.0, { noEdge: true, c: WOOD }));
-  out.push(slab(-70, -58, -44, -43.6, F, F + 3.0, { noEdge: true, c: PLASTER }));
-  out.push(slab(-70, -58, -44, -38.4, F + 3.0, F + 3.5, { noEdge: true, c: GREEN }));
-  out.push(slab(-70, -56, -44, -36, F + 3.5, F + 3.9, { noEdge: true, c: TILE }));
-  out.push(slab(-69, -59, -43.5, -38.5, F + 3.9, F + 5.2, { noEdge: true, c: BROWN }));
-  out.push(slab(-70, -57, -44, -37.5, F + 5.2, F + 5.6, { noEdge: true, c: TILE }));
-  out.push(slab(-68, -60, -41.3, -40.7, F + 5.6, F + 6.0, { noEdge: true, c: TILE })); // ridge
+  // the hall on the maru: one sculpted model (tools/blender/seoulhall.py), one prop per
+  // colour, centred on the base (-64, -41) on the yard. Its colliders, hidden: the closed
+  // room at the back, the veranda posts, the roof.
+  const H = (name, c) => look(name, -64, -41, c, y);
+  out.push(H('sl_hall_base', 0xcdbfa3), H('sl_hall_blocks', 0xb9aa8e), H('sl_hall_deck', 0x9a6a42),
+    H('sl_hall_wood', 0x7b4a2b), H('sl_hall_frame', 0x4f2f1e), H('sl_hall_plaster', 0xe3d2b0),
+    H('sl_hall_paper', 0xf6ecd4), H('sl_hall_paint', 0x2f6f55), H('sl_hall_roof', 0x4a4440),
+    H('sl_hall_soffit', 0x5a3d2a), H('sl_hall_ridge', 0x37322f));
+  out.push(slab(-70, -60, -44, -41.2, F, F + 3.2, HID)); // the room
+  for (const [x, z] of [[-69.6, -38.55], [-65.9, -38.55], [-62.1, -38.55], [-58.4, -38.55], [-58.4, -41.2], [-58.4, -43.75]])
+    out.push(slab(x - 0.18, x + 0.18, z - 0.18, z + 0.18, F, F + 3.0, HID));
+  out.push(slab(-70, -58, -38.75, -38.35, F + 3.0, F + 3.2, HID)); // the beam over the posts
+  out.push(slab(-70, -56.8, -44, -37, F + 3.2, F + 4.0, HID), slab(-67, -59.8, -43.4, -38.6, F + 4.0, F + 5.6, HID)); // the roof
   // the jar platform (onggi), by the A long entrance
   out.push(slab(-64.5, -60.5, -24, -21, y, y + 0.45, HID));
   out.push(look('sl_jarbase', -62.5, -22.5, 0xb9b2a4, y), look('sl_jars', -62.5, -22.5, JAR, y + 0.45));

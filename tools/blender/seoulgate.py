@@ -13,9 +13,10 @@ gallery floor (B heaven) is the base top at 3.2 m.
 """
 import bpy, bmesh, math, sys, os
 from mathutils import Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hanoklib import *  # noqa: E402,F403  (reset, export, box, cyl, bar, skirt, rafters, ...)
 
-out = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '.'
-os.makedirs(out, exist_ok=True)
+init(sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '.')
 
 HALF_W, FRONT, BACK, TOP = 12.0, -3.0, 3.0, 3.2
 # the alcoves, local x0, x1, depth from the front (the map's ARCHES)
@@ -25,91 +26,6 @@ COLS = [-11.0, -6.6, -2.2, 2.2, 6.6, 11.0]
 COL_Y = -1.7  # the front row of columns (blender y)
 WALL_Y0, WALL_Y1 = 2.7, 2.95  # the hall's back wall
 DOOR = (0.0, 8.0, 6.2)  # x0, x1, height of the opening onto the hill path
-
-
-def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-
-
-def export(name):
-    objs = [o for o in bpy.data.objects if o.type == 'MESH']
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    if len(objs) > 1:
-        bpy.ops.object.join()
-    o = bpy.context.object
-    bm = bmesh.new(); bm.from_mesh(o.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
-    bm.to_mesh(o.data); bm.free()
-    o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(out, name + '.glb'), export_format='GLB',
-                              use_selection=True, export_apply=True, export_yup=True,
-                              export_normals=True, export_materials='NONE', export_texcoords=False)
-    print(name, len(o.data.polygons), 'faces')
-
-
-def box(sx, sy, sz, x=0, y=0, z=0):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z))
-    o = bpy.context.object
-    o.scale = (sx, sy, sz)
-    bpy.ops.object.transform_apply(scale=True)
-    return o
-
-
-def bevel(o, w=0.03):
-    m = o.modifiers.new('bv', 'BEVEL'); m.width = w; m.segments = 1; m.limit_method = 'ANGLE'
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.modifier_apply(modifier='bv')
-    return o
-
-
-def cyl(r, depth, x=0, y=0, z=0, verts=12, rot=(0, 0, 0), r2=None):
-    if r2 is None:
-        bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=(x, y, z), rotation=rot)
-    else:
-        bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r, radius2=r2, depth=depth, location=(x, y, z), rotation=rot)
-    return bpy.context.object
-
-
-def rod(p, q, r, verts=6):
-    """A cylinder from point p to point q."""
-    p, q = Vector(p), Vector(q)
-    d = q - p
-    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=d.length, location=(p + q) / 2)
-    o = bpy.context.object
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = d.to_track_quat('Z', 'Y')
-    return o
-
-
-def bar(p, q, w, h):
-    """A rectangular beam from p to q (w across, h tall)."""
-    p, q = Vector(p), Vector(q)
-    d = q - p
-    o = box(w, h, d.length)  # box() applies its location into the mesh: place it after turning
-    o.location = (p + q) / 2
-    o.rotation_mode = 'QUATERNION'
-    o.rotation_quaternion = d.to_track_quat('Z', 'Y')
-    return o
-
-
-def boolean(target, cutter, op='DIFFERENCE'):
-    m = target.modifiers.new('b', 'BOOLEAN'); m.operation = op; m.object = cutter; m.solver = 'EXACT'
-    bpy.context.view_layer.objects.active = target
-    bpy.ops.object.modifier_apply(modifier='b')
-    bpy.data.objects.remove(cutter)
-    return target
-
-
-def mesh_obj(bm, name='m', recalc=True):
-    if recalc:  # open surfaces (roofs, soffits) keep the winding they were built with
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-    o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
-    return o
 
 
 def arch_shape(x0, x1):
@@ -157,10 +73,6 @@ reset()
 bm = bmesh.new()
 
 
-def quad_box(bm, x0, x1, y0, y1, z0, z1):
-    v = [bm.verts.new(p) for p in [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]]
-    for f in [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]:
-        bm.faces.new([v[i] for i in f])
 
 
 ROW, GAP = 0.48, 0.035
@@ -211,6 +123,14 @@ for x0, x1, _ in ARCHES:
 # the cornice band and the plinth course
 quad_box(bm, -HALF_W - 0.12, HALF_W + 0.12, FRONT - 0.16, FRONT, 2.92, TOP - 0.02)
 quad_box(bm, -HALF_W - 0.1, HALF_W + 0.1, FRONT - 0.12, FRONT, 0.0, 0.22)
+# the gallery's paving: seams on the base's top (a stagger every other row)
+for j, y in enumerate([FRONT + 0.32 + k * 1.1 for k in range(6)]):
+    quad_box(bm, -HALF_W + 0.05, HALF_W - 0.05, y - 0.02, y + 0.02, TOP, TOP + 0.004)
+    if j < 5:
+        x = -HALF_W + (0.7 if j % 2 else 1.25)
+        while x < HALF_W - 0.2:
+            quad_box(bm, x - 0.02, x + 0.02, y + 0.02, y + 1.08, TOP, TOP + 0.004)
+            x += 1.1
 mesh_obj(bm, 'blocks')
 export('sl_gate_blocks')
 
@@ -288,66 +208,6 @@ export('sl_gate_paint')
 # --------------------------------------------------------------------- roofs --
 
 
-def skirt(bm_top, bm_under, ox0, ox1, oy0, oy1, ix0, ix1, iy0, iy1, z_out, z_in, lift, rows=6,
-          period=0.4, amp=0.07, ends=1.0, thick=0.22):
-    """A hanok roof surface from the eave rectangle (o...) up to the inner rectangle
-    (i...): concave, the corners lifted, tile ribs running down the slope.
-    ends < 1 stops the two short (x) ends partway up (a hip-and-gable)."""
-    outer = [(ox0, oy0), (ox1, oy0), (ox1, oy1), (ox0, oy1)]
-    inner = [(ix0, iy0), (ix1, iy0), (ix1, iy1), (ix0, iy1)]
-    tops = []
-    for side in range(4):
-        a, b = outer[side], outer[(side + 1) % 4]
-        c, d = inner[side], inner[(side + 1) % 4]
-        L = math.hypot(b[0] - a[0], b[1] - a[1])
-        cols = max(8, int(L / (period / 2)))
-        short = side in (1, 3)
-        tmax = ends if short else 1.0
-        grid, under = [], []
-        for i in range(rows + 1):
-            t = tmax * i / rows
-            row, urow = [], []
-            for k in range(cols + 1):
-                u = k / cols
-                ex = a[0] + (b[0] - a[0]) * u; ey = a[1] + (b[1] - a[1]) * u
-                nx = c[0] + (d[0] - c[0]) * u; ny = c[1] + (d[1] - c[1]) * u
-                x = ex + (nx - ex) * t; y = ey + (ny - ey) * t
-                uu = abs(2 * u - 1)
-                z = z_out + (z_in - z_out) * (t ** 1.45) + lift * (uu ** 4) * (1 - t) ** 2
-                rib = amp * (0.5 + 0.5 * math.cos(2 * math.pi * u * L / period)) * (1 - uu ** 10)
-                row.append(bm_top.verts.new((x, y, z + rib)))
-                urow.append(bm_under.verts.new((x, y, z - thick * (1 - 0.6 * t))))
-            grid.append(row); under.append(urow)
-        for i in range(rows):
-            for k in range(cols):
-                bm_top.faces.new([grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]])
-                bm_under.faces.new([under[i][k], under[i + 1][k], under[i + 1][k + 1], under[i][k + 1]])
-        # the fascia: close the eave edge between the tiles and the soffit (on the tile part)
-        fa = [bm_top.verts.new(v.co) for v in grid[0]]
-        fb = [bm_top.verts.new(v.co) for v in under[0]]
-        for k in range(cols):
-            bm_top.faces.new([fa[k], fb[k], fb[k + 1], fa[k + 1]])
-        tops.append(grid)
-    return tops
-
-
-def rafters(bm, ox0, ox1, oy0, oy1, z0, lift, step=0.42):
-    """Rafter ends under the eave, all round, rising with the lifted corners."""
-    def stub(x, y, nx, ny):
-        uu = abs(2 * (x - ox0) / (ox1 - ox0) - 1) if ny else abs(2 * (y - oy0) / (oy1 - oy0) - 1)
-        z = z0 + lift * uu ** 4
-        p = Vector((x - nx * 0.35, y - ny * 0.35, z)); q = Vector((x + nx * 0.05, y + ny * 0.05, z - 0.04))
-        d = (q - p)
-        res = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.075, radius2=0.075, depth=d.length)
-        rot = d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
-        bmesh.ops.transform(bm, matrix=rot, verts=res['verts'])
-        bmesh.ops.translate(bm, vec=(p + q) / 2, verts=res['verts'])
-    x = ox0 + 0.3
-    while x < ox1 - 0.3:
-        stub(x, oy0, 0, -1); stub(x, oy1, 0, 1); x += step
-    y = oy0 + 0.3
-    while y < oy1 - 0.3:
-        stub(ox0, y, -1, 0); stub(ox1, y, 1, 0); y += step
 
 
 # the lower roof: from the eaves round the hall up to the upper storey's walls
@@ -379,10 +239,6 @@ export('sl_gate_soffit')
 reset()
 
 
-def roof_z(R, x, y, t):
-    return R['z_out'] + (R['z_in'] - R['z_out']) * (t ** 1.45)
-
-
 # the main ridge and its end ornaments (chwidu)
 zr = UP['z_in']
 box(2 * 6.2 + 0.4, 0.5, 0.42, 0, 0.6, zr + 0.17)
@@ -398,21 +254,21 @@ for R, tmax in ((LO, 1.0), (UP, 0.6)):
         pts = []
         for i in range(6):
             t = tmax * i / 5
-            pts.append((ax + (bx - ax) * t, ay + (by - ay) * t, roof_z(R, 0, 0, t) + R['lift'] * (1 - t) ** 2 + 0.12))
+            pts.append((ax + (bx - ax) * t, ay + (by - ay) * t, roof_z(R, t) + R['lift'] * (1 - t) ** 2 + 0.12))
         for p, q in zip(pts, pts[1:]):
             bar(p, q, 0.34, 0.3)
         # the little guardian figures (japsang) near the eave end
         for i in (1, 2, 3):
             t = 0.08 + 0.07 * i
             x = ax + (bx - ax) * t; y = ay + (by - ay) * t
-            z = roof_z(R, 0, 0, t) + R['lift'] * (1 - t) ** 2 + 0.38
+            z = roof_z(R, t) + R['lift'] * (1 - t) ** 2 + 0.38
             box(0.16, 0.16, 0.28, x, y, z)
         # the upturned corner tip
-        box(0.3, 0.3, 0.3, ax, ay, roof_z(R, 0, 0, 0) + R['lift'] + 0.2)
+        box(0.3, 0.3, 0.3, ax, ay, roof_z(R, 0) + R['lift'] + 0.2)
 # the hip-and-gable's gable edges: from where the short ends stop up to the ridge ends
 for sx in (-1, 1):
     ex = UP['ox1'] + (UP['ix1'] - UP['ox1']) * 0.6
-    zt = roof_z(UP, 0, 0, 0.6)
+    zt = roof_z(UP, 0.6)
     for sy in (UP['oy0'] + (UP['iy0'] - UP['oy0']) * 0.6, UP['oy1'] + (UP['iy1'] - UP['oy1']) * 0.6):
         bar((sx * ex, sy, zt + 0.1), (sx * 6.2, 0.6, zr + 0.1), 0.3, 0.28)
 export('sl_gate_ridge')
@@ -421,7 +277,7 @@ reset()  # the gables themselves (red, triangular), closing the hip-and-gable's 
 bm = bmesh.new()
 for sx in (-1, 1):
     ex = UP['ox1'] + (UP['ix1'] - UP['ox1']) * 0.6
-    zt = roof_z(UP, 0, 0, 0.6)
+    zt = roof_z(UP, 0.6)
     y0 = UP['oy0'] + (UP['iy0'] - UP['oy0']) * 0.6
     y1 = UP['oy1'] + (UP['iy1'] - UP['oy1']) * 0.6
     a = bm.verts.new((sx * ex, y0, zt)); b = bm.verts.new((sx * ex, y1, zt)); c = bm.verts.new((sx * 6.2, 0.6, zr))

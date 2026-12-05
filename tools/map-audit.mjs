@@ -62,7 +62,7 @@ for (const [id, m] of Object.entries(MAPS)) {
   const standAt = (x, z, below) => {
     let best = L.killY != null ? -Infinity : 0;
     for (const o of L.boxes) {
-      if (o.deco || o.wall || o.rail || (o.hidden && !o.ramp)) continue;
+      if (o.deco || o.wall || o.rail || (o.hidden && !o.ramp && !o.floor)) continue; // a hidden floor (under a model) is ground
       if (!insideXZ(o, x, z, 0)) continue;
       const t = o.ramp ? topAt(o, x, z) : o.y + o.h / 2;
       if (t <= below + 0.3) best = Math.max(best, t);

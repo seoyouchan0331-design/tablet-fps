@@ -92,7 +92,7 @@ export class ArenaSystem {
     const haloGeos = [];
     // (layout.far: scenery outside the bounds, drawn only: clouds, distant islands)
     for (const b of layout.far ? [...layout.boxes, ...layout.far] : layout.boxes) {
-      if (b.floor) floorGeos.push(pieceGeometry(b, layout.floorColor ?? FLOOR));
+      if (b.floor && !b.hidden) floorGeos.push(pieceGeometry(b, layout.floorColor ?? FLOOR)); // a hidden floor (under a model) only collides
       else if (b.hidden) clipGeos.push(pieceGeometry(b, GREY));
       else (b.deco ? decoGeos : boxGeos).push(plain(contactShade(pieceGeometry(b, layout.color ?? GREY), b), b));
       if (!b.hidden) edgeGeos.push(...edgeGeometries(b, b.floor ? 0.08 : 0.045, layout.edgeColor));
