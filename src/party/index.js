@@ -1265,7 +1265,7 @@ export class PartySystem {
         if (player?.health) player.health.regenEnabled = false;
         ctx.peek('weapons')?.refillAll?.();
         ctx.peek('grenades')?.refill();
-        player?.setControlEnabled?.(!(bomb?.prep)); // a bomb round's prep: frozen until 'live'
+        player?.setControlEnabled?.(!(bomb?.prep && bomb.attacking)); // a bomb round's setup: attackers wait until 'live'
       }
     } else if (ev.type === 'zone') {
       this._teams = ev.teams ?? this._teams;

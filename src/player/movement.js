@@ -337,8 +337,14 @@ export class Movement {
     // ---- resolve ---------------------------------------------------------
     this._prevVy = v.y;
     c.velocity.x = v.x; c.velocity.y = v.y; c.velocity.z = v.z;
+    const fx = c.position.x, fz = c.position.z;
     const travelled = c.move(v.x * h, v.y * h, v.z * h);
     v.x = c.velocity.x; v.y = c.velocity.y; v.z = c.velocity.z;
+    // a fence (the bomb setup line): a step into it is undone
+    if (this.fence && this.fence(c.position.x, c.position.y, c.position.z)) {
+      c.position.x = fx; c.position.z = fz;
+      v.x = v.z = c.velocity.x = c.velocity.z = 0;
+    }
     this.blocked = c.lastMoveBlocked;
 
     this.wasGrounded = this.grounded;

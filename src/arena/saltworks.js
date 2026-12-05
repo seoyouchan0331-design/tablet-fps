@@ -34,10 +34,11 @@ const BASE = -6.2; // the bottom of every fill
 const CANAL_Y = -3.7, POOL_Y = -0.5;
 
 // palette (the concept art)
-const PLASTER = [0xece5d8, 0xe6ddcc, 0xf0ebe2, 0xe2d6c2];
-const CONCRETE = [0xd3d0ca, 0xc9c6c0, 0xdcd8d0];
+const PLASTER = [0xe8dcc6, 0xe0d2b8, 0xeee6d6, 0xd9c9ad];
+const CONCRETE = [0xbfbab0, 0xb3aea4, 0xc9c3b8];
+const SLATE = [0x8f9cad, 0x7f8ea2]; // the blue-grey blocks of the plan
 const TERRA = 0xc8643f, STONE = 0xd9cfbe, STONE2 = 0xbfa47f, WARM = 0xe4d4ba, ROCK = 0xb3a49c, STEEL = 0x8d969f, YELLOW = 0xe2b02e;
-const WATER = 0x2fa9c6, CANALW = 0x45b9c9, SALT = 0xf3f5f6, WOOD = 0xb98a52, PAVE = 0xd9ccba, ASPHALT = 0xa9a49c;
+const PAVE2 = 0xaaa49a, WATER = 0x2fa9c6, CANALW = 0x45b9c9, SALT = 0xf3f5f6, WOOD = 0xb98a52, PAVE = 0xd9ccba, ASPHALT = 0xa9a49c;
 const CONT = [0xb9483b, 0x3f66aa, 0x6f8a4b, 0xc98a3a];
 const ROCKS = [0xa99a92, 0xb8aaa2, 0x9a8b84];
 const GLASS = 0x2a3036, DOOR = 0x7a5533, DARK = 0x3b4046, WHITE = 0xf1eee6;
@@ -276,6 +277,11 @@ function tank(x, z, ry = 0, y0 = 0) {
 }
 
 // ---- ground: walkable cells, one slab per level, a stone fill under it ------
+/** A walkable slab on y over the cell rectangle r, a stone fill under it. */
+const ground = (r, y, c) => [
+  slab(r.x0, r.x1, r.z0, r.z1, y - 0.5, y, { floor: true, noEdge: true, ...(c ? { c } : {}) }),
+  slab(r.x0, r.x1, r.z0, r.z1, BASE, y - 0.5, { c: CONCRETE[1], noEdge: true }),
+];
 const isPool = (x, z) => POOLS.some((r) => inRect(r, x, z));
 const groundKey = (i, k) => {
   const [x, z] = cellXZ(i, k);
@@ -283,7 +289,7 @@ const groundKey = (i, k) => {
 };
 const GROUND = rects((i, k) => grid[k * NX + i] === WALK, groundKey).flatMap((r) => {
   const y = Number(r.v.split('|')[0]), kind = r.v.split('|')[1];
-  const c = kind === 's' ? SALT : kind === 'a' ? ASPHALT : kind === 'c' ? 0x6f7f86 : undefined;
+  const c = kind === 's' ? SALT : kind === 'a' ? ASPHALT : kind === 'c' ? 0x6f7f86 : PAVE2;
   return [
     slab(r.x0, r.x1, r.z0, r.z1, y - 0.5, y, { floor: true, noEdge: true, ...(c ? { c } : {}) }),
     slab(r.x0, r.x1, r.z0, r.z1, BASE, y - 0.5, { c: CONCRETE[1], noEdge: true }),
@@ -379,15 +385,28 @@ function buildings() {
     const h = (id * 2654435761) >>> 0;
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     const inYard = inRect(A_YARD, cx, cz);
-    // the harbour: small blocks are container stacks (along the long side)
-    if (inYard && b.area <= 40 && !b.thin) {
-      const along = b.x1 - b.x0 >= b.z1 - b.z0, len = along ? b.x1 - b.x0 : b.z1 - b.z0;
-      const n = Math.max(1, Math.round(len / 6.06));
-      for (let j = 0; j < n; j++) {
-        const u = -((n - 1) * 6.06) / 2 + j * 6.06;
-        const x = along ? cx + u : cx, z = along ? cz : cz + u;
-        out.push(...container(x, z, b.hi, !along, CONT[(h + j) % 4]));
-        if ((h >>> (3 + j)) % 3 === 0) out.push(...container(x, z, b.hi + 2.6, !along, CONT[(h + j + 1) % 4]));
+    // the harbour: the blocks are container stacks on the quay (rows along the long side)
+    if (inYard && b.area <= 160 && !b.thin) {
+      const set = new Set(cells);
+      for (const r of rects((i, k) => set.has(k * NX + i))) out.push(...ground(r, b.hi));
+      const along = b.x1 - b.x0 >= b.z1 - b.z0;
+      const L0 = along ? b.x0 : b.z0, L1 = along ? b.x1 : b.z1, W0 = along ? b.z0 : b.x0, W1 = along ? b.z1 : b.x1;
+      const inside = (u, w) => {
+        let n = 0;
+        for (const du of [-2.8, -1.4, 0, 1.4, 2.8]) for (const dw of [-1.0, 0, 1.0]) {
+          const x = along ? u + du : w + dw, z = along ? w + dw : u + du;
+          if (set.has(Math.floor((z + HZ) * R) * NX + Math.floor((x + HX) * R))) n++;
+        }
+        return n >= 13;
+      };
+      let j = 0;
+      for (let w = W0 + 1.3; w <= W1 - 1.1; w += 2.6) {
+        for (let u = L0 + 3.1; u <= L1 - 2.9; u += 6.2) {
+          if (!inside(u, w)) continue;
+          const x = along ? u : w, z = along ? w : u, k = (h >>> (j % 24)) + j++;
+          out.push(...container(x, z, b.hi, !along, CONT[k % 4]));
+          if (k % 3 === 0) out.push(...container(x, z, b.hi + 2.6, !along, CONT[(k + 1) % 4]));
+        }
       }
       return;
     }
@@ -397,8 +416,8 @@ function buildings() {
     else if (b.area < 8) { top = b.hi + (h % 2 ? 1.2 : 2.4); col = WOOD; } // crates and low sheds
     else {
       const north = cz < -38;
-      top = b.hi + FH * (2 + (h % 2) + (north ? 1 : 0)) + 0.6;
-      col = (h >>> 4) % 3 === 0 ? CONCRETE[(h >>> 6) % 3] : PLASTER[(h >>> 6) % 4];
+      top = b.hi + FH * (1 + (north ? 1 : 0) + (ROOFS.some((r) => inRect(r, cx, cz)) ? 1 : 0)) + 0.6;
+      col = [CONCRETE[(h >>> 6) % 3], SLATE[(h >>> 6) % 2], PLASTER[(h >>> 6) % 4], PLASTER[(h >>> 8) % 4]][(h >>> 4) % 4];
     }
     const bottom = Math.min(b.lo, 0) - 0.5 < BASE ? BASE : Math.min(b.lo - 0.5, -0.5);
     const set = new Set(cells);

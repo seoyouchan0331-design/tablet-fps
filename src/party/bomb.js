@@ -29,7 +29,7 @@ export const BOMB = {
   rounds: [3, 5, 7],
   def: 5,
   roundTime: 100,
-  prep: 5,
+  prep: 10, // the setup before a round: attackers wait in spawn, defenders take position
   post: 4.5,
   plantTime: 4,
   defuseTime: 7,

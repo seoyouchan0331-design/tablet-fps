@@ -334,7 +334,7 @@ const bomb = await p.evaluate(async () => {
   out.won = await until(() => R.state === 'post' && R.wins[R.attack] === 1, 3000);
   out.noRespawn = P.alive[botId] === false;
   // next round: everybody back, my side may have swapped
-  out.round2 = await until(() => R.round === 2 && R.state === 'live', 15000);
+  out.round2 = await until(() => R.round === 2 && R.state === 'live', 25000);
   out.botBack = P.alive[botId] !== false;
   // now I defend: the bot planted at B; I defuse
   freeze();
@@ -357,6 +357,41 @@ if (!bomb.clockIsFuse) fail('bomb: the clock did not switch to the fuse');
 if (!bomb.won || !bomb.noRespawn) fail('bomb: killing the last defender after a plant did not win the round (or it respawned)');
 if (!bomb.round2 || !bomb.botBack) fail('bomb: no next round with everybody back');
 if (!bomb.defuseShown || !bomb.defused) fail('bomb: the defender could not defuse');
+// BOMB setup (SALTWORKS): attackers wait in spawn, defenders move but not past the map's setup line
+await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
+await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'saltworks', bots: 1 }));
+await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').rules?.state === 'prep', null, { timeout: 120000, polling: 250 });
+const setup = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const P = e.peek('party'); const B = P._bombPlay;
+  const pl = e.peek('player'); const mv = pl.movement;
+  const frames = (n) => new Promise((r) => { let i = 0; const f = () => (++i >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+  const me = P.players.get(P.me).team;
+  const out = { prep: P.rules.prep };
+  B.event({ type: 'round', n: 1, attack: me, wins: [0, 0], prep: 10 });
+  out.attackFrozen = pl.controlEnabled === false && !mv.fence;
+  B.event({ type: 'round', n: 1, attack: 1 - me, wins: [0, 0], prep: 10 });
+  out.defendFree = pl.controlEnabled === true && !!mv.fence && B._line.visible;
+  // walk into the line at mid (z -9.5): held back; without the fence, through
+  const push = async () => {
+    mv.teleport(17, 0.1, -11.2);
+    await frames(5);
+    for (let i = 0; i < 60; i++) { mv.velocity.z = 7; await frames(1); }
+    return mv.position.z;
+  };
+  out.heldAt = await push();
+  const f = mv.fence; mv.fence = null;
+  out.freeAt = await push();
+  mv.fence = f;
+  B.event({ type: 'live', time: 60 });
+  out.liveClear = !mv.fence && !B._line.visible;
+  return out;
+});
+console.log('bomb setup:', JSON.stringify(setup));
+if (setup.prep !== 10) fail('bomb: the setup is not 10 s');
+if (!setup.attackFrozen) fail('bomb setup: the attackers can move');
+if (!setup.defendFree) fail('bomb setup: the defenders are frozen or have no line');
+if (!(setup.heldAt < -9.3 && setup.freeAt > -9)) fail(`bomb setup: the line did not hold a defender (held ${setup.heldAt}, free ${setup.freeAt})`);
+if (!setup.liveClear) fail('bomb setup: the line stayed after the round went live');
 // BOMB, out: the combat report and a living teammate's eyes
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'town', bots: 3 }));
