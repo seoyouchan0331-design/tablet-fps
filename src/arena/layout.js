@@ -9,7 +9,7 @@
  * Height levels (box tops): ground 0, steps 0.6 / 0.75 / 1.2 / 1.8, cover 1.2 /
  * 1.6, ledges 1.5, high deck 2.4, pillars 4.
  */
-import { mirrorPiece as mirror, windowWall, building, prop, autoRails } from './shapes.js';
+import { mirrorPiece as mirror, windowWall, building, prop, autoRails, steelRail } from './shapes.js';
 import { arcade, bridge, tower, flight, parapet } from './town.js';
 import { SKYBASE } from './skybase.js';
 import { CANAL } from './canal.js';
@@ -304,7 +304,11 @@ export const MAPS = {
   },
 };
 // stair rails come from each map's finished shape (shapes.js autoRails), not from the flights' own settings
-for (const m of Object.values(MAPS)) m.layout.boxes = autoRails(m.layout.boxes, m.layout.killY);
+for (const m of Object.values(MAPS)) {
+  m.layout.boxes = autoRails(m.layout.boxes, m.layout.killY);
+  const style = m.layout.railStyle;
+  if (style) m.layout.boxes = m.layout.boxes.flatMap((b) => (b.rail && b.shear && !b.hidden ? steelRail(b, style.c) : [b]));
+}
 
 export const MAP_IDS = Object.keys(MAPS);
 

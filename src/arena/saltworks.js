@@ -1,8 +1,9 @@
 /**
  * SALTWORKS — an original coastal salt refinery on sea cliffs, 230 x 130 m,
- * for BOMB. Built from the user's concept art: the plan is traced from the
- * top view (tools/saltworks/trace.py -> saltworks-plan.js, 0.5 m cells), the
- * heights and the hero pieces follow the overview. Not point-symmetric
+ * for BOMB. Built from the user's concept art: the plan is read off the top
+ * view as clean building rectangles (tools/saltworks/rects.py ->
+ * saltworks-rects.js, on a 0.5 m grid here), the heights and the hero pieces
+ * follow the overview. Not point-symmetric
  * (layout.asym).
  *
  * World: x east, z south. Levels (one storey = 3.2 m):
@@ -22,7 +23,7 @@
  * defenders may go as far as layout.prepWalls (the user's red line).
  */
 import { prop } from './shapes.js';
-import { PLAN } from './saltworks-plan.js';
+import { ISLAND, HARBOUR, PIERS, BLDG } from './saltworks-rects.js';
 
 const SX = 230, SZ = 130;
 const HX = SX / 2, HZ = SZ / 2;
@@ -51,17 +52,10 @@ const inAny = (list, x, z) => list.some((r) => inRect(r, x, z));
 const put = (name, x, z, ry, y, c, extra = {}) => ({ ...prop(name, x, z, ry, y, { deco: true }), c, noEdge: true, ...extra });
 
 // ---- the plan (0.5 m cells) ------------------------------------------------
-const R = 2, NX = PLAN.nx, NZ = PLAN.nz;
+// filled from the rectangles read off the top view (tools/saltworks/rects.py, 1 m grid)
+const R = 2, NX = SX * R, NZ = SZ * R;
 const OUT = 0, SEAC = 1, BLD = 2, WALK = 3, STAIR = 4, HAND = 5; // HAND: ground built by hand (the C podium)
 const grid = new Uint8Array(NX * NZ);
-PLAN.rows.forEach((row, k) => {
-  let i = 0;
-  for (const m of row.matchAll(/(\d+)(.)/g)) {
-    const v = { '.': OUT, '~': SEAC, b: BLD, w: WALK }[m[2]];
-    grid.fill(v, k * NX + i, k * NX + i + Number(m[1]));
-    i += Number(m[1]);
-  }
-});
 const cellXZ = (i, k) => [(i + 0.5) / R - HX, (k + 0.5) / R - HZ];
 const g = (i, k) => (i < 0 || k < 0 || i >= NX || k >= NZ ? OUT : grid[k * NX + i]);
 function mark(r, v, only = null) {
@@ -71,6 +65,12 @@ function mark(r, v, only = null) {
   }
 }
 
+// the island's ground (buildings stand on it), the harbour water, the piers, the blocks
+for (const r of ISLAND) mark(r, WALK);
+for (const r of HARBOUR) mark(r, SEAC);
+for (const r of BLDG) mark(r, BLD, [WALK]);
+for (const r of PIERS) mark(r, WALK);
+
 // hand-built zones: the raster only gives them ground (walk at level 0) or leaves them outside
 const C_ZONE = [60, 115, -42, 22]; // the lighthouse quarter (after the overview, not the top view)
 const HALL = [10, 43, -37, -10]; // the tank hall, a tall shed
@@ -78,7 +78,7 @@ const CANAL = [-9, 13, 19, 32];
 const POOLS = [[-15.5, -0.5, -3.5, 7], [0.5, 15, -3.5, 7], [16, 30.5, -3.5, 7]];
 // red-tiled roofs (traced as paving in the top view): buildings
 const ROOFS = [[-71, -50, 24, 43.5], [-21, -9.5, 37, 52], [20, 40.5, 37, 52.5]];
-const CT_SPAWN = [-7, 23, -64.5, -48]; // painted blue in the plan
+const CT_SPAWN = [-7, 23, -64, -48]; // painted blue in the plan
 const HQ = [-4, 7, -64, -60.5]; // the CT headquarters, the control tower on it
 mark(C_ZONE, WALK, [BLD, WALK]);
 mark([55, 113, 12, 22], WALK); // the street under the C plaza (after the overview)
@@ -87,15 +87,18 @@ mark(CANAL, WALK);
 for (const r of POOLS) mark([r[0] - 0.5, r[1] + 0.5, r[2] - 0.5, r[3] + 0.5], WALK);
 for (const r of ROOFS) mark(r, BLD);
 mark(CT_SPAWN, WALK);
-mark([30.5, 35, -44, -40], WALK); // a gap the outlines closed
 mark([40, 60, -42, -37], WALK); // the CT strip on to the C terrace
-mark([-60, -47, -31, -27.5], WALK); // the way from the upper yard into the harbour
+mark([-92, -80, -31, -10], WALK, [BLD]); // the first crane's track across the quay
+mark([-66, -48, -39, -36], WALK); // the quay under the second crane, on to the A north lane
+mark([-69, -48, 22, 24], WALK); // the T side's west street along the harbour
 mark([-26, -12, -57.5, -54], WALK); mark([29, 34, -58.5, -56], WALK); // the lookouts' landings
-mark([22, 34, 56, 59.5], BLD); mark([80, 90, 27.5, 31.5], BLD); // walled-in corners at the edge
+// the passages through the row of blocks between mid and the T side (each holds a stair)
+mark([-31, -27, 17, 24], BLD); // a dead end beside the west passage
+mark([-27, -22, 16, 31], WALK); mark([13, 18, 17, 31], WALK); mark([28, 34, 16, 31], WALK);
 
 // heights of the walkable ground: later rects win
 const LEVELS = [
-  [-90, -30, 18, 65, TL], [-30, 90, 28, 65, TL], // the T side
+  [-90, -30, 18, 65, TL], [-30, 62, 28, 65, TL], // the T side (the street under C, x > 62, stays at 0)
   [-30, 60, -66, -37, FH], // the CT strip and the spawn
   [-27, -11, -62, -54, 2 * FH], [24, 40, -64, -55.5, 2 * FH], // two lookouts over the strip
   [-32, -2, -37, -18, FH], // the upper lanes between A and B
@@ -110,13 +113,14 @@ const levelAt = (x, z) => {
 
 // stairs [x0, x1, z0, z1, rising toward, from, to]
 const STAIRS = [
-  // T side up to mid
-  [-27, -21, 21, 29, '-z', TL, 0], [28, 34, 21, 29, '-z', TL, 0], [40, 46, 20, 29, '-z', TL, 0], [53, 56.5, 20, 28, '-z', TL, 0],
-  [-40, -35, 11, 18, '-z', TL, 0], [14, 17.5, 19, 28, '-z', TL, 0],
-  // mid up to the upper lanes and the CT strip
-  [-17, -7, -18, -10, '-z', 0, FH], [1, 8, -37, -30, '-z', 0, FH], [49, 52, -37, -31, '-z', 0, FH], [-37, -32, -37, -33, '+x', 0, FH], [-37, -32, -26, -22, '+x', 0, FH],
+  // the T side up to mid: the passages through the row of blocks, the west passage, the east lane
+  [-27, -22, 20, 29, '-z', TL, 0], [13, 18, 19, 28, '-z', TL, 0], [28, 34, 20, 29, '-z', TL, 0], [39, 45, 20, 29, '-z', TL, 0],
+  [53, 56.5, 20, 28, '-z', TL, 0], [-39, -31, 11, 18, '-z', TL, 0],
+  // mid up to the upper lanes and the CT strip; the A quay up to them
+  [-17, -7, -18, -10, '-z', 0, FH], [-1, 6, -37, -30, '-z', 0, FH], [49, 52, -37, -31, '-z', 0, FH],
+  [-36, -30, -39, -36, '+x', 0, FH], [-37, -32, -28, -24, '+x', 0, FH],
   // the CT strip up to the lookouts
-  [-22.5, -18, -54, -42, '-z', FH, 2 * FH], [29.5, 33, -56, -47, '-z', FH, 2 * FH],
+  [-22, -18, -54, -42, '-z', FH, 2 * FH], [29.5, 33, -56, -47, '-z', FH, 2 * FH],
 ];
 for (const [x0, x1, z0, z1] of STAIRS) mark([x0, x1, z0, z1], STAIR);
 for (const r of [[60, 106, -42, -26], [66, 106, -26, -14], [66, 95, -14, 12], [95, 113, -14, 8], HQ]) mark(r, HAND);
@@ -138,7 +142,7 @@ for (const r of [[60, 106, -42, -26], [66, 106, -26, -14], [66, 95, -14, 12], [9
   for (let c = 0; c < NX * NZ; c++) {
     if (seen[c] || !open(c)) continue;
     const cells = flood(c);
-    if (cells.length < 4000) for (const n of cells) if (grid[n] === WALK) grid[n] = BLD;
+    if (cells.length < 200) for (const n of cells) if (grid[n] === WALK) grid[n] = BLD;
   }
 }
 const walkable = (v) => v === WALK || v === STAIR;
@@ -386,7 +390,7 @@ function buildings() {
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     const inYard = inRect(A_YARD, cx, cz);
     // the harbour: the blocks are container stacks on the quay (rows along the long side)
-    if (inYard && b.area <= 160 && !b.thin) {
+    if (inYard && b.area <= 160 && !b.thin && b.lo === b.hi) { // (a block against a higher lane is that lane's wall)
       const set = new Set(cells);
       for (const r of rects((i, k) => set.has(k * NX + i))) out.push(...ground(r, b.hi));
       const along = b.x1 - b.x0 >= b.z1 - b.z0;
@@ -421,16 +425,18 @@ function buildings() {
     }
     const bottom = Math.min(b.lo, 0) - 0.5 < BASE ? BASE : Math.min(b.lo - 0.5, -0.5);
     const set = new Set(cells);
-    for (const r of rects((i, k) => set.has(k * NX + i))) out.push(slab(r.x0, r.x1, r.z0, r.z1, bottom, top, { c: col, noEdge: true }));
+    const parts = rects((i, k) => set.has(k * NX + i));
+    for (const r of parts) out.push(slab(r.x0, r.x1, r.z0, r.z1, bottom, top, { c: col, noEdge: true }));
     if (b.thin || b.area < 8) return;
-    out.push(...facade(b.x0, b.x1, b.z0, b.z1, top, h));
+    // windows, doors and the coping go on each part's own faces (a block is often an L:
+    // its bounding box's faces would hang them in the air over the street)
+    parts.forEach((r, j) => out.push(...facade(r.x0, r.x1, r.z0, r.z1, top, h + j)));
     const roof = ROOFS.find((r) => inRect(r, cx, cz));
     if (roof) {
       const w = roof[1] - roof[0] + 0.8, d = roof[3] - roof[2] + 0.8, rh = Math.min(3, Math.min(w, d) * 0.28);
       out.push({ x: (roof[0] + roof[1]) / 2, y: top + rh / 2, z: (roof[2] + roof[3]) / 2, w, h: rh, d, roof: true, deco: true, c: TERRA });
     } else if (b.area > 30) {
-      // flat roof: a coping round the top
-      out.push(slab(b.x0 - 0.1, b.x1 + 0.1, b.z0 - 0.1, b.z1 + 0.1, top - 0.25, top + 0.05, { c: STONE, noEdge: true, deco: true }));
+      for (const r of parts) out.push(slab(r.x0 - 0.1, r.x1 + 0.1, r.z0 - 0.1, r.z1 + 0.1, top - 0.25, top + 0.05, { c: STONE, noEdge: true, deco: true }));
     }
   });
   return out;
@@ -499,7 +505,7 @@ function cliffRocks() {
 
 // ---- A: the harbour ------------------------------------------------------------
 const A_SITE = [
-  ...crane(-84, -28, 2.2), ...crane(-62, -40, 2.0),
+  ...crane(-86, -27, 2.2), ...crane(-62, -40, 2.0),
   // the quay's pilings over the bay
   ...[-108, -96, -84, -72, -60, -50].map((x) => slab(x - 0.8, x + 0.8, 4.4, 6.0, SEA - 1, -0.5, { c: CONCRETE[1], deco: true, noEdge: true })),
   ...crate(-92, -6), ...crate(-90.8, -6.2), ...crate(-91.4, -6.1, 1.2), ...crate(-58, -8), ...sacks(-70, -6), ...sacks(-68.7, -6.1),
@@ -582,6 +588,8 @@ const PZ = [66, 95, -14, 12]; // the plaza
 const C_SITE = [
   // the terrace behind (the defenders' way in from the CT strip), at FH
   slab(60, 106, -42, -26, BASE, FH - 0.3, { c: WARM, noEdge: true }), slab(60, 106, -42, -26, FH - 0.3, FH, { floor: true, noEdge: true, c: PAVE }),
+  // its open edges over the sea, north and east
+  ...balustrade(60, -41.83, 106, -41.83, FH), ...balustrade(105.83, -41.66, 105.83, -26, FH),
   // the gate block (FH..CU), the underpass x 76..84 through it
   slab(66, 76, -26, -14, BASE, CU, { c: WARM, noEdge: true }), slab(84, 106, -26, -14, BASE, CU, { c: WARM, noEdge: true }),
   slab(76, 84, -26, -14, BASE, FH - 0.3, { c: WARM, noEdge: true }), slab(76, 84, -26, -14, FH - 0.3, FH, { floor: true, noEdge: true, c: PAVE }),
@@ -635,10 +643,10 @@ const C_SITE = [
   slab(97.5, 98, -13, -11, FH, FH + 4.2, { c: PLASTER[0], noEdge: true }), slab(97.5, 98, 1, 3, FH, FH + 4.2, { c: PLASTER[0], noEdge: true }),
   ...crate(107, -11, FH), ...crate(107.2, -9.7, FH), ...sacks(101, -11.5, FH),
   // the rock behind the quarter, pines on top
-  ...[['sw_cliff3', 66, -50, 0.4, 24.7], ['sw_cliff2', 73, -47.5, 2.1, 15.5], ['sw_cliff1', 80, -51, 1.2, 22.6], ['sw_cliff2', 87, -48, 4.0, 15.5],
-    ['sw_cliff3', 94, -51.5, 2.8, 24.7], ['sw_cliff1', 101, -49, 5.1, 22.6], ['sw_cliff2', 107, -52, 0.9, 15.5]]
+  ...[['sw_cliff3', 66, -53, 0.4, 24.7], ['sw_cliff2', 73, -51.5, 2.1, 15.5], ['sw_cliff1', 80, -54, 1.2, 22.6], ['sw_cliff2', 87, -52, 4.0, 15.5],
+    ['sw_cliff3', 94, -54.5, 2.8, 24.7], ['sw_cliff1', 101, -53, 5.1, 22.6], ['sw_cliff2', 107, -55, 0.9, 15.5]]
     .flatMap(([name, x, z, ry, top], i) => [put(name, x, z, ry, 0, ROCKS[i % 3], { plain: true }), ...(i % 3 === 2 ? [] : pine(x + 0.8, z + 0.6, top - 2.2))]),
-  { x: 87, y: 10, z: -49.5, w: 44, h: 20, d: 6, hidden: true },
+  { x: 87, y: 10, z: -52.5, w: 44, h: 20, d: 6, hidden: true },
   // the plaza: the compass rose, planters, crates
   put('sw_compass_ring', 80, -1, 0, FH, 0x9a8170, { plain: true }), put('sw_compass_star', 80, -1, Math.PI / 8, FH, 0xc9a46e, { plain: true }),
   ...planter(71.6, -12.9, 0, FH), ...planter(88.4, -12.9, 0, FH), ...planter(68.5, 1, Math.PI / 2, FH), ...planter(92, 9, 0, FH),
@@ -660,7 +668,7 @@ const C_SITE = [
 // tank hall at B, round the west and south of the C plaza)
 const prepWall = (x0, x1, z0, z1) => slab(x0, x1, z0, z1, -4, 14, { hidden: true });
 const PREP = [
-  prepWall(-112, -28, -2.7, -2.3), prepWall(-28.2, -27.8, -9.7, -2.3), prepWall(-28, 65.7, -9.7, -9.3),
+  prepWall(-112, -28, -2.7, -2.3), prepWall(-28.6, -27.6, -9.7, -2.3), prepWall(-28, 65.7, -9.7, -9.3),
   prepWall(65.3, 65.7, -9.3, 12.7), prepWall(65.7, 115, 12.3, 12.7),
 ];
 
@@ -692,6 +700,7 @@ export const SALTWORKS = {
     color: PLASTER[0],
     floorColor: 0xb9b3a8, // concrete
     edgeColor: 0xffe7b0,
+    railStyle: { c: STEEL }, // stair rails as steel railings, like the quay's
     sky: { top: 0x3f8fe0, horizon: 0xd6ecfa, below: 0x2fa9c6, fog: [160, 620] },
     surface: true,
     killY: SEA - 0.5, // in the sea
@@ -709,11 +718,13 @@ export const SALTWORKS = {
     prepWalls: PREP, // solid for the defenders during the setup only
     pickups: [{ x: -26, y: 0, z: 2 }, { x: 48, y: 0, z: 2 }],
     far: FAR,
-    boxes: [...SHELL, ...GROUND, ...STAIRWAYS, ...buildings(), ...T_SIDE, ...A_SITE, ...CT_SIDE, ...B_SITE, ...MID, ...C_SITE, ...edgeRails(), ...cliffRocks()],
+    // no neon edge lines on this map: stone and plaster, not panels
+    boxes: [...SHELL, ...GROUND, ...STAIRWAYS, ...buildings(), ...T_SIDE, ...A_SITE, ...CT_SIDE, ...B_SITE, ...MID, ...C_SITE, ...edgeRails(), ...cliffRocks()]
+      .map((b) => (b.noEdge || b.hidden ? b : { ...b, noEdge: true })),
     spawns: [
       { x: 3, y: TL, z: 46, yaw: 0 },
       { x: 8, y: FH, z: -53, yaw: Math.PI },
     ],
   },
 };
-export const SALT_PLAN_DEBUG = { grid, lvl, NX, NZ };
+export const SALT_PLAN_DEBUG = { grid, lvl, NX, NZ, STAIRS };

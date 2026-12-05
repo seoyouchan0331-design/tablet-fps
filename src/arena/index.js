@@ -108,7 +108,7 @@ export class ArenaSystem {
     this.floor = new THREE.Mesh(floorGeo, this.floorMaterial);
     this.floor.name = 'arena-floor';
     this.floor.receiveShadow = true;
-    this.edges = new THREE.Mesh(mergeGeometries(edgeGeos), this.lineMaterial);
+    this.edges = new THREE.Mesh(edgeGeos.length ? mergeGeometries(edgeGeos) : new THREE.BufferGeometry(), this.lineMaterial); // (a map may draw no edge lines)
     this.edges.name = 'arena-neon';
     this.edges.userData.owNoShadow = true;
     this.grid = new THREE.LineSegments(gridGeometry(layout.size, GRID_STEP, layout.depth ?? layout.size), this.gridMaterial);

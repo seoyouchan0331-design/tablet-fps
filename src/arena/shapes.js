@@ -536,6 +536,23 @@ export function autoRails(boxes, killY = null) {
   return [...base, ...out];
 }
 
+/**
+ * A stair rail drawn as a steel railing (a top bar, a mid bar, posts) over its
+ * hidden collider: for maps whose look is not neon panels (layout.railStyle).
+ */
+export function steelRail(r, c) {
+  const alongX = r.shear.axis === 'x', k = r.shear.k;
+  const len = alongX ? r.w : r.d;
+  const bar = (dy, t) => ({ ...r, y: r.y + dy, h: t, w: alongX ? len : 0.06, d: alongX ? 0.06 : len, deco: true, noEdge: true, c, rail: false, hidden: false });
+  const out = [{ ...r, hidden: true }, bar(r.h / 2 - 0.04, 0.08), bar(0, 0.05)];
+  const n = Math.max(1, Math.round(len / 1.6));
+  for (let i = 0; i <= n; i++) {
+    const u = -len / 2 + 0.05 + (i / n) * (len - 0.1);
+    out.push({ x: r.x + (alongX ? u : 0), y: r.y + u * k, z: r.z + (alongX ? 0 : u), w: 0.07, h: r.h, d: 0.07, deco: true, noEdge: true, c });
+  }
+  return out;
+}
+
 /** A leaned bar along one side of a flight, from t0 to t1 of its run (or, beside a drawn wall, that wall made solid). */
 function railPiece(b, f, s, t0, t1, run, width, wall) {
   const alongX = f[0] !== 0;
