@@ -37,6 +37,7 @@ const WALK = [
   [-22, 22, -6, 16, 'g'], // mid
   // A
   [-70, -42, -38, -14, 'u'], // A site, the hanok courtyard
+  [-42, -36, -20, -14, 'u'], // the landing at the top of A short, opening west into the courtyard
   [-70, -56, -44, -38, 'h'], // A heaven, the maru
   [-70, -61, -6, 32, 'g'], // A long
   [-36, -22, -2, 4, 'g'], [-42, -36, -8, 4, 'g'], // A link, A short
