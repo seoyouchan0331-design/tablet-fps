@@ -14,7 +14,7 @@ test('every map: a path between the two spawns, never through a piece', () => {
   for (const id of Object.keys(MAPS)) {
     const L = MAPS[id].layout;
     const [a, b] = L.spawns;
-    const p = findPath(nav(id), { ...a, y: 0 }, { ...b, y: 0 });
+    const p = findPath(nav(id), { ...a, y: a.y ?? 0 }, { ...b, y: b.y ?? 0 });
     assert.ok(p && p.length > 3, `${id}: no path spawn to spawn`);
     for (const w of p) assert.ok(!inside(L, w.x, w.y, w.z), `${id}: path through a piece at ${w.x},${w.y.toFixed(2)},${w.z}`);
   }

@@ -156,7 +156,7 @@ test('bomb: every map has two sites (three where it names them) on the defending
     const sp = M.layout.spawns[0];
     for (const x of s) {
       if (!M.layout.asym) assert.ok(x.x * sp.x + x.z * sp.z < 0, `${id}: site ${x.label} on the attackers' half`);
-      assert.ok(findPath(g, { x: sp.x, y: 0, z: sp.z }, x), `${id}: site ${x.label} unreachable`);
+      assert.ok(findPath(g, { x: sp.x, y: sp.y ?? 0, z: sp.z }, x), `${id}: site ${x.label} unreachable`);
     }
   }
 });
