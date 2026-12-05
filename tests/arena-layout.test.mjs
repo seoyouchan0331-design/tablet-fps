@@ -75,7 +75,7 @@ for (const id of ['grid', 'lanes', 'blocks', 'field', 'town', 'canal', 'monaster
     for (const s of L.spawns) {
       for (let x = s.x - 5; x <= s.x + 5; x += 0.5) {
         for (const b of L.boxes) {
-          if (b.floor || b.wall) continue;
+          if (b.floor || b.wall || b.deco) continue; // (drawn-only pieces don't stop the dummy)
           if (b.y - b.h / 2 > (s.y ?? 0) + 2.2) continue; // overhead (a spawn inside a hangar)
           if (b.y + b.h / 2 < (s.y ?? 0) + 0.05) continue; // under the floor (a sky deck's underside)
           const inside = insideXZ(b, x, s.z, 0.4);

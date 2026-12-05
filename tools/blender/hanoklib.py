@@ -122,6 +122,8 @@ def skirt(bm_top, bm_under, ox0, ox1, oy0, oy1, ix0, ix1, iy0, iy1, z_out, z_in,
         cols = max(8, int(L / (period / 2)))
         short = side in (1, 3)
         tmax = ends if short else 1.0
+        if tmax <= 0:  # a plain gable: no surface on the short ends
+            continue
         grid, under = [], []
         for i in range(rows + 1):
             t = tmax * i / rows
@@ -174,7 +176,7 @@ def roof_z(R, t):
     return R['z_out'] + (R['z_in'] - R['z_out']) * (t ** 1.45)
 
 
-def hip_gable_ridges(R, ends, ridge_y, japsang=False, w=0.34):
+def hip_gable_ridges(R, ends, ridge_y, japsang=False, w=0.34, segs=5):
     """The ridges of a hip-and-gable roof R (a skirt() dict whose inner rectangle is the
     ridge line): the main ridge with its end blocks, the hips from each lifted eave
     corner up to where the short ends stop, the gable edges from there to the ridge
@@ -191,8 +193,8 @@ def hip_gable_ridges(R, ends, ridge_y, japsang=False, w=0.34):
     corners_i = [(R['ix0'], R['iy0']), (R['ix1'], R['iy0']), (R['ix1'], R['iy1']), (R['ix0'], R['iy1'])]
     for (ax, ay), (bx, by) in zip(corners_o, corners_i):
         pts = []
-        for i in range(6):
-            t = ends * i / 5
+        for i in range(segs + 1):
+            t = ends * i / segs
             pts.append((ax + (bx - ax) * t, ay + (by - ay) * t, roof_z(R, t) + R['lift'] * (1 - t) ** 2 + 0.12))
         for p, q in zip(pts, pts[1:]):
             bar(p, q, w, 0.3)
@@ -200,10 +202,13 @@ def hip_gable_ridges(R, ends, ridge_y, japsang=False, w=0.34):
             for i in (1, 2, 3):
                 t = 0.08 + 0.07 * i
                 box(0.16, 0.16, 0.28, ax + (bx - ax) * t, ay + (by - ay) * t, roof_z(R, t) + R['lift'] * (1 - t) ** 2 + 0.38)
-        box(0.3, 0.3, 0.3, ax, ay, roof_z(R, 0) + R['lift'] + 0.2)
-        # the gable edge: from the hip's top up to the ridge's end
+        # the upturned corner tip, just inside the eave's corner
+        sx, sy = (1 if bx > ax else -1), (1 if by > ay else -1)
+        box(0.3, 0.3, 0.3, ax + sx * 0.15, ay + sy * 0.15, roof_z(R, 0) + R['lift'] + 0.2)
+        # the gable edge: from the hip's top up to the ridge's end (none on a plain hipped roof)
         gx, gy = pts[-1][0], pts[-1][1]
-        bar((gx, gy, pts[-1][2]), (bx, ridge_y, zr + 0.1), w - 0.04, 0.28)
+        if ends < 1.0 and math.hypot(bx - gx, ridge_y - gy) > 0.05:
+            bar((gx, gy, pts[-1][2]), (bx, ridge_y, zr + 0.1), w - 0.04, 0.28)
 
 
 def gable_tris(bm, R, ends, ridge_y, inset=0.2):

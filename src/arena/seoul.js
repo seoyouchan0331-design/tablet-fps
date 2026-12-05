@@ -151,12 +151,81 @@ const KIT = {
   hanok: { base: 0x9a968c, body: [0xe6dcc6, 0xe2d6bd, 0xd9d2c4], cap: 0x4b4e56 },
   modern: { base: 0x8d8f91, body: [0xb9bbbd, 0xa7adb5, 0xc9c2b4, 0xd4c9a8], cap: 0xd2d0cc },
 };
-const WALLS = rects((i, k) => (at(i, k) ? null : `${wallTop(i, k)}|${wallLow(i, k)}|${modern(i - HX + 0.5, k - HZ + 0.5) ? 'modern' : 'hanok'}`)).flatMap((r, j) => {
-  const [top, lo, kind] = r.v.split('|');
-  const T = +top, L = Math.min(+lo + 1.0, T - 1.4), K = KIT[kind];
+// ---- the wall blocks are building lots. Hanok houses on the hill and in the old town
+// (plaster walls, a timber frame toward the paths, a tiled roof: tools/blender/seoulvillage.py
+// draws the roofs and frames from SEOUL_LOTS), thin runs are garden walls with a tiled cap.
+// Under the eaves of the gate and the hall the wall is drawn lower; its collider keeps the
+// full height, so nothing new can be climbed.
+const EAVES = [
+  { r: [-18.6, 10.6, -41.9, -32.4], cap: 7.3 }, // the gate's lower roof
+  { r: [-71.2, -56.8, -45.2, -36.8], cap: 8.9 }, // the hall's roof
+];
+const capOf = (x, z) => EAVES.find((e) => x > e.r[0] && x < e.r[1] && z > e.r[2] && z < e.r[3])?.cap ?? '';
+const LOT_RECTS = rects((i, k) => (at(i, k) ? null : `${wallTop(i, k)}|${modern(i - HX + 0.5, k - HZ + 0.5) ? 'modern' : 'hanok'}|${capOf(i - HX + 0.5, k - HZ + 0.5)}`));
+/** Cut a long block into lots about `max` metres long (whole metres, so cells stay whole). */
+function splitLot(r, max) {
+  const cut = (a0, a1) => {
+    const n = Math.max(1, Math.round((a1 - a0) / max));
+    return Array.from({ length: n }, (_, j) => [a0 + Math.round(((a1 - a0) * j) / n), a0 + Math.round(((a1 - a0) * (j + 1)) / n)]);
+  };
+  return cut(r.x0, r.x1).flatMap(([x0, x1]) => cut(r.z0, r.z1).map(([z0, z1]) => ({ ...r, x0, x1, z0, z1 })));
+}
+/** The runs of walkable ground along each side of a lot: [u0, u1, level] in metres along that side. */
+function sideRuns(r) {
+  const out = {};
+  const sides = { n: [r.x0, r.x1, (u) => [u, r.z0 - 1]], s: [r.x0, r.x1, (u) => [u, r.z1]], w: [r.z0, r.z1, (u) => [r.x0 - 1, u]], e: [r.z0, r.z1, (u) => [r.x1, u]] };
+  for (const [side, [u0, u1, cellAt]] of Object.entries(sides)) {
+    const runs = [];
+    for (let u = u0; u < u1; u++) {
+      const [x, z] = cellAt(u);
+      const v = at(x + HX, z + HZ);
+      const lv = v ? (v === 'S' ? null : LV[v]) : undefined;
+      if (lv === undefined) continue;
+      const last = runs[runs.length - 1];
+      if (last && last[1] === u && last[2] === lv) last[1] = u + 1;
+      else runs.push([u, u + 1, lv]);
+    }
+    out[side] = runs;
+  }
+  return out;
+}
+const LOTS = LOT_RECTS.flatMap((r) => {
+  const [top, kind, cap] = r.v.split('|');
+  return splitLot(r, kind === 'hanok' ? 10 : 14).map((q) => {
+    let low = Infinity;
+    for (let k = q.z0 + HZ; k < q.z1 + HZ; k++) for (let i = q.x0 + HX; i < q.x1 + HX; i++) low = Math.min(low, wallLow(i, k));
+    const short = Math.min(q.x1 - q.x0, q.z1 - q.z0);
+    const type = cap !== '' ? 'capped' : kind === 'modern' ? 'block' : short <= 2 ? 'wall' : 'house';
+    const rise = type === 'house' ? +Math.min(0.45 * short, 3.0).toFixed(2) : type === 'wall' ? 0.45 : 0;
+    return { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, top: +top, low, kind, type, cap: cap === '' ? null : +cap, rise, sides: sideRuns(q) };
+  });
+});
+const WALLS = LOTS.flatMap((r, j) => {
+  const T = r.top, L = Math.min(r.low + 1.0, T - 1.4), K = KIT[r.kind];
+  const body = K.body[j % K.body.length];
+  if (r.type === 'capped') {
+    const C = r.cap;
+    return [
+      slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, L, C - 0.4, { c: body, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, C - 0.4, C, { c: K.cap, noEdge: true }),
+      ...(T > C ? [slab(r.x0, r.x1, r.z0, r.z1, C, T, HID)] : []),
+    ];
+  }
+  if (r.type === 'house' || r.type === 'wall') {
+    // the roof (drawn by the village model) sits on the wall top; its collider covers the lot
+    return [
+      slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
+      // the body stops under the eaves; a dark band on top reads as the eaves' shadow and
+      // fills the valley where two roofs meet (the wall's top never shows white between them)
+      slab(r.x0, r.x1, r.z0, r.z1, L, T - 0.45, { c: body, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, T - 0.45, T - 0.3, { c: 0x3a3532, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, T - 0.3, T + Math.max(0.35, r.rise * 0.5), HID),
+    ];
+  }
   return [
     slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
-    slab(r.x0, r.x1, r.z0, r.z1, L, T - 0.4, { c: K.body[j % K.body.length], noEdge: true }),
+    slab(r.x0, r.x1, r.z0, r.z1, L, T - 0.4, { c: body, noEdge: true }),
     slab(r.x0, r.x1, r.z0, r.z1, T - 0.4, T, { c: K.cap, noEdge: true }),
   ];
 });
@@ -312,7 +381,7 @@ function hanok() {
   for (const [x, z] of [[-69.6, -38.55], [-65.9, -38.55], [-62.1, -38.55], [-58.4, -38.55], [-58.4, -41.2], [-58.4, -43.75]])
     out.push(slab(x - 0.18, x + 0.18, z - 0.18, z + 0.18, F, F + 3.0, HID));
   out.push(slab(-70, -58, -38.75, -38.35, F + 3.0, F + 3.2, HID)); // the beam over the posts
-  out.push(slab(-70, -56.8, -44, -37, F + 3.2, F + 4.0, HID), slab(-67, -59.8, -43.4, -38.6, F + 4.0, F + 5.6, HID)); // the roof
+  out.push(slab(-70, -56.8, -44, -36.8, F + 3.2, F + 4.0, HID), slab(-67.6, -60.4, -43, -39, F + 4.0, F + 5.6, HID)); // the roof
   // the jar platform (onggi), by the A long entrance
   out.push(slab(-64.5, -60.5, -24, -21, y, y + 0.45, HID));
   out.push(look('sl_jarbase', -62.5, -22.5, 0xb9b2a4, y), look('sl_jars', -62.5, -22.5, JAR, y + 0.45));
@@ -463,6 +532,14 @@ function terrace() {
   return out;
 }
 
+// ---- the village: the roofs, wall caps and house fronts of the hanok lots, one model per
+// colour in world coordinates (tools/blender/seoulvillage.py from SEOUL_LOTS)
+function village() {
+  const V = (name, c) => look(name, 0, 0, c);
+  return [V('sl_v_roof', 0x4a4744), V('sl_v_soffit', 0x5a3d2a), V('sl_v_ridge', 0x37322f), V('sl_v_gable', 0x7b4a2b),
+    V('sl_v_wood', 0x6b4329), V('sl_v_frame', 0x4f2f1e), V('sl_v_paper', 0xf3e8cf)];
+}
+
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
   { x: 0, y: 12, z: -(HZ - 0.5), w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -495,7 +572,7 @@ export const SEOUL = {
     prepTime: 10,
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
-    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market(), ...terminal(), ...terrace()],
+    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market(), ...terminal(), ...terrace(), ...village()],
     spawns: [
       { x: 0, y: 0, z: 45, yaw: 0 },
       { x: 25, y: FH, z: -45, yaw: Math.PI },
@@ -503,3 +580,6 @@ export const SEOUL = {
   },
 };
 export const SEOUL_PLAN = { WALK, STAIRS, OVERPASS, PONDS, W, D };
+
+// the building lots, for the tool that models their roofs (tools/seoul-lots.mjs)
+export const SEOUL_LOTS = LOTS;

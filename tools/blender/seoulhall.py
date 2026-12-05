@@ -8,8 +8,9 @@ hanji paper, the painted beams and brackets, the tiled roof, its soffit and the 
 Placed in the map at the base's centre (game x -64, z -41) on the yard (y 3.2).
 Local frame: Blender X = game x + 64, Blender -Y = the front (game +z, the yard),
 Z up from the yard. The base is 12 x 6 m; its deck top (3.2) is the maru.
-The west side (x -6) and the back (y +3) stand against the courtyard walls, so
-the eaves stop there. The stair up (the map's) comes in along the east side.
+The west side (x -6) and the back (y +3) stand against the courtyard walls; the
+eaves reach over them (the map draws them lower there). The stair up (the map's)
+comes in along the east side.
 
 Play: the room is a closed block at the back (x -5.9..4, y 0.25..2.95); the
 veranda in front (3.2 m deep) and on the stair side (2 m) stays open.
@@ -33,9 +34,10 @@ CEIL = 6.35
 OPEN = [('f', -5.25, -3.0, 4.3, 5.5, 'win'), ('f', 1.25, 3.35, 4.3, 5.5, 'win'),
         ('e', 1.0, 2.2, 4.3, 5.3, 'win')] + \
        [('f', -2.38 + i * 0.75, -2.38 + (i + 1) * 0.75, 3.35, 5.75, 'door') for i in range(4)]
-# the roof: hip-and-gable, the eaves out over the veranda and the stair top, flush with the walls
-R = dict(ox0=-6.0, ox1=7.2, oy0=-4.0, oy1=3.0, ix0=-2.9, ix1=4.1, iy0=-0.5, iy1=-0.5, z_out=6.15, z_in=8.85, lift=0.45)
-ENDS, RIDGE_Y = 0.55, -0.5
+# the roof: hip-and-gable, centred on the base, the eaves 1.2 m out all round (over the
+# courtyard walls at the west and the back too: the map draws those walls lower under it)
+R = dict(ox0=-7.2, ox1=7.2, oy0=-4.2, oy1=4.2, ix0=-3.6, ix1=3.6, iy0=0.0, iy1=0.0, z_out=6.15, z_in=8.95, lift=0.45)
+ENDS, RIDGE_Y = 0.55, 0.0
 
 
 def face_box(bm, face, a0, a1, z0, z1, d0, d1):
