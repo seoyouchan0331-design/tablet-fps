@@ -122,7 +122,7 @@ const GROUND = rects((i, k) => {
 }).flatMap((r) => {
   const y = LV[r.v];
   // one solid floor block down to the base (a floor, so spawn checks read it as open ground)
-  return [slab(r.x0, r.x1, r.z0, r.z1, BASE, y, { floor: true, noEdge: true, c: COL[r.v] })];
+  return [slab(r.x0, r.x1, r.z0, r.z1, BASE, y, { floor: true, noEdge: true, c: COL[r.v], hidden: r.v === 'b' })];
 });
 
 // ---- walls: every cell that is not walkable, a storey and a half over the highest ground near it
@@ -180,6 +180,8 @@ const STAIRWAYS = STAIRS.flatMap(stair);
 
 // ---- parapets: a 1 m wall wherever walkable ground drops a storey or more beside it
 // (vaultable: the drops are meant to be taken, never walked off by accident)
+// the gate model draws its own balustrade along the base's front
+const onGate = (x0, x1, z, y) => y === FH && x0 >= -16.01 && x1 <= 8.01 && Math.abs(z + 34.15) < 0.2;
 function parapets() {
   const out = [];
   const lv = (i, k) => { const v = at(i, k); return v && v !== 'S' && v !== 'a' ? LV[v] : null; };
@@ -202,7 +204,7 @@ function parapets() {
         const u0 = list[s], u1 = list[e] + 1;
         if (along) {
           const z = line - HZ + (dk > 0 ? 1 : 0) - dk * 0.15;
-          out.push(slab(u0 - HX, u1 - HX, z - 0.15, z + 0.15, y, y + 1.0, { c: RAIL, noEdge: true }));
+          out.push(slab(u0 - HX, u1 - HX, z - 0.15, z + 0.15, y, y + 1.0, { c: RAIL, noEdge: true, hidden: onGate(u0 - HX, u1 - HX, z, y) }));
         } else {
           const x = line - HX + (di > 0 ? 1 : 0) - di * 0.15;
           out.push(slab(x - 0.15, x + 0.15, u0 - HZ, u1 - HZ, y, y + 1.0, { c: RAIL, noEdge: true }));
@@ -241,30 +243,34 @@ const PONDS_BOXES = PONDS.flatMap(([x0, x1, z0, z1]) => [
 // the gallery on top behind a stone balustrade, red columns, a two-tier tiled roof.
 const STONE = 0xd2c8b4, STONE2 = 0xbdb29d, RED = 0xa9442f, GREEN = 0x3f7a64, TILE = 0x5b5d66, HEDGE = 0x6f9a4c;
 function gate() {
+  // The gate is one sculpted model (tools/blender/seoulgate.py), one prop per colour,
+  // centred on the base (-4, -37). The boxes here are its colliders, all hidden.
   const out = [];
   const sx0 = -16, sx1 = 8, front = -34, back = -40;
-  // the deck over each arch and a lintel course on its face
+  const G = (name, c) => look(name, -4, -37, c);
+  out.push(G('sl_gate_base', 0xd4cbb8), G('sl_gate_blocks', 0xb0a48c), G('sl_gate_balus', 0xddd5c4),
+    G('sl_gate_red', 0xa23a2a), G('sl_gate_plaster', 0xe8dfcc), G('sl_gate_paint', 0x2f7a62),
+    G('sl_gate_soffit', 0x6b4a3a), G('sl_gate_roof', 0x5a5450), G('sl_gate_ridge', 0x3f3b38), G('sl_gate_gable', 0xa23a2a));
+  // the deck over each arch (the arches' crowns are at 2.9) and the balustrade over it
   for (const [x0, x1, z0, z1] of ARCHES) {
-    out.push(slab(x0, x1, z0, z1, FH - 0.6, FH, { floor: true, noEdge: true, c: STONE2 }));
-    out.push(slab(x0 - 0.3, x1 + 0.3, front - 0.01, front + 0.25, FH - 0.9, FH - 0.6, { deco: true, noEdge: true, c: STONE2 }));
+    out.push(slab(x0, x1, z0, z1, FH - 0.3, FH, { floor: true, ...HID }));
+    out.push(slab(x0, x1, front - 0.3, front, FH, FH + 1.0, HID));
   }
-  // the balustrade along the front, over the arches too (the grid's parapets skip them)
-  for (const [x0, x1] of ARCHES) out.push(slab(x0, x1, front - 0.3, front, FH, FH + 1.0, { noEdge: true, c: STONE }));
-  // red columns along the gallery's front edge (cover up there)
+  // the red columns along the gallery's front (cover up there), the back row by the wall
   for (let x = sx0 + 1; x <= sx1 - 1; x += 4.4) {
-    out.push(slab(x - 0.3, x + 0.3, front - 1.6, front - 1.0, FH, 7.4, { noEdge: true, c: RED }));
+    out.push(slab(x - 0.3, x + 0.3, front - 1.6, front - 1.0, FH, 7.4, HID));
+    out.push(slab(x - 0.3, x + 0.3, back + 0.3, back + 0.8, FH, 7.4, HID));
   }
-  // the rear wall of the hall, open in the middle where the hill path comes in
-  out.push(slab(sx0, -4, back, back + 0.3, FH, 7.4, { noEdge: true, c: RED }));
-  out.push(slab(4, sx1, back, back + 0.3, FH, 7.4, { noEdge: true, c: RED }));
-  out.push(slab(-4, 4, back, back + 0.3, 6.2, 7.4, { noEdge: true, c: RED })); // lintel over the door
-  // the beam band (green) and the two roofs, eaves wider than the hall
-  out.push(slab(sx0, sx1, back, front - 0.8, 7.4, 8.0, { noEdge: true, c: GREEN }));
-  out.push(slab(sx0 - 2.5, sx1 + 2.5, back - 2.0, front + 1.6, 8.0, 8.5, { noEdge: true, c: TILE }));
-  out.push(slab(sx0 + 2, sx1 - 2, back + 0.6, front - 1.6, 8.5, 10.0, { noEdge: true, c: RED }));
-  out.push(slab(sx0 + 0.2, sx1 - 0.2, back - 0.8, front + 0.4, 10.0, 10.5, { noEdge: true, c: TILE }));
-  out.push(slab(sx0 + 3, sx1 - 3, back + 1, front - 2, 10.5, 11.3, { noEdge: true, c: TILE }));
-  out.push(slab(sx0 + 2.5, sx1 - 2.5, back + 2.7, back + 3.3, 11.3, 11.8, { noEdge: true, c: TILE })); // ridge
+  // the hall's back wall, open in the middle where the hill path comes in
+  out.push(slab(sx0, -4, back, back + 0.3, FH, 7.4, HID));
+  out.push(slab(4, sx1, back, back + 0.3, FH, 7.4, HID));
+  out.push(slab(-4, 4, back, back + 0.3, 6.2, 7.4, HID));
+  // the beams and the two roofs
+  out.push(slab(sx0, sx1, back, front - 0.8, 7.4, 8.0, HID));
+  out.push(slab(sx0 - 2.5, sx1 + 2.5, back - 2.0, front + 1.6, 7.6, 8.5, HID));
+  out.push(slab(sx0 + 3, sx1 - 3, back + 0.2, front - 2.2, 8.5, 10.0, HID));
+  out.push(slab(sx0 + 0.4, sx1 - 0.4, back - 0.4, front - 1.4, 10.0, 11.0, HID));
+  out.push(slab(sx0 + 5.8, sx1 - 5.8, back + 1.6, front - 3.4, 11.0, 12.2, HID));
   // the plaza: hedge planters and stone lanterns, cover for the plant
   const P = [[-12, -26, 3.5, 1.6], [-1, -28, 3.5, 1.6], [6, -22, 3.5, 1.6]];
   for (const [x, z, w, d] of P) {
