@@ -51,7 +51,7 @@ const WALK = [
   [46, 54, 20, 32, 'g'], [46, 66, 12, 20, 'g'], [60, 66, -6, 12, 'g'], // C main via the lobby
   [22, 44, 2, 8, 'l'], // C short, the subway passage
   // the hilltop walkway (CT rotations) and CT mid
-  [-52, 10, -48, -42, 'u'], [-52, -44, -42, -38, 'u'], [40, 52, -48, -42, 'u'],
+  [-52, 10, -48, -42, 'u'], [-52, -44, -42, -38, 'u'], [40, 57, -48, -42, 'u'],
   [16, 22, -34, -6, 'g'],
 ];
 // stairs [x0, x1, z0, z1, rising toward, from, to]
