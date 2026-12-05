@@ -21,11 +21,11 @@
 const W = 144, D = 100, HX = W / 2, HZ = D / 2;
 const FH = 3.2;
 const BASE = -4.4; // the bottom of every fill (under the subway floor)
-const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH };
-// a: ground under a deck (the gate's arches); y: the A yard (earth), m: the A hall's maru, b: the gate's stone base
+const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH, c: 0 };
+// a: ground under a deck (the gate's arches); c: the C street (asphalt); y: the A yard (earth), m: the A hall's maru, b: the gate's stone base
 
 // grey-box palette: one colour per level so heights read at a glance
-const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4 };
+const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4, c: 0x74777d };
 const WALLC = [0x8b8f96, 0x979ba2, 0x83878e];
 const STAIRC = 0xe3c25a, POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
 
@@ -48,7 +48,7 @@ const WALK = [
   [-6, 4, -14, -6, 'g'], // B main
   [-30, -24, -26, -2, 'g'], [-24, -22, -26, -20, 'g'], // B short
   // C
-  [38, 70, -30, -6, 'g'], // C site, the street
+  [38, 70, -30, -6, 'c'], // C site, the street
   [52, 57, -42, -30, 'u'], // the overpass's landing on the hill (it bridges the site from here)
   [46, 54, 20, 32, 'g'], [46, 66, 12, 20, 'g'], [60, 66, -6, 12, 'g'], // C main via the lobby
   [22, 44, 2, 8, 'l'], // C short, the subway passage
@@ -80,7 +80,7 @@ const paint = ([x0, x1, z0, z1], v) => {
 };
 for (const r of WALK) paint(r, r[4]);
 for (const s of STAIRS) paint(s, 'S');
-paint(OVERPASS, 'g'); // the street runs on under the deck
+paint(OVERPASS, 'c'); // the street runs on under the deck
 // B hell: three arches cut into the gate's stone base, under the gallery (B heaven)
 const ARCHES = [[-13, -9, -37, -34], [-6, 2, -38, -34], [3, 7, -37, -34]];
 for (const r of ARCHES) paint(r, 'a');
@@ -281,6 +281,46 @@ function hanok() {
   return out;
 }
 
+// ---- C: the modern street. A convenience store (west side), vending machines,
+// a small truck, a bus shelter, scooters, planters, barriers, a pole; a glass
+// canopy over the subway exit.
+function street() {
+  const out = [];
+  const S = { noEdge: true };
+  // the convenience store front on the west wall: glass, a striped awning, a sign band
+  out.push(slab(38, 38.12, -27, -17, 0.2, 2.6, { ...S, deco: true, c: 0x9fd0de }));
+  out.push(slab(38, 39.6, -27.4, -16.6, 2.7, 2.95, { ...S, deco: true, c: 0xf1e7d4 }));
+  out.push(slab(38, 38.15, -27.4, -16.6, 3.1, 3.9, { ...S, deco: true, c: 0x3d9b5a }));
+  out.push(slab(39.4, 40.2, -23.4, -22.6, 0, 0.75, { ...S, c: 0xf3f3f0 })); // the plastic table
+  out.push(slab(39.0, 40.2, -27, -25.6, 0, 0.9, { ...S, c: 0x3e9e4c })); // drink crates
+  out.push(slab(42.5, 43.6, -13.6, -12.4, 0, 1.0, { ...S, c: 0xc9a36a })); // delivery boxes
+  // vending machines against the north wall
+  [0xc9493f, 0x3f6fb0, 0xd9d4c8, 0x3f8f63].forEach((c, i) => out.push(slab(40 + i * 1.2, 41.1 + i * 1.2, -30, -29.1, 0, 1.9, { ...S, c })));
+  // the small truck: cab and bed
+  out.push(slab(44, 46, -26, -24.4, 0, 2.1, { ...S, c: 0xeeeae2 }));
+  out.push(slab(44, 46, -24.4, -21.4, 0, 1.2, { ...S, c: 0xd8d2c4 }));
+  // the bus shelter on the east side: a glass back (solid), a roof (drawn only)
+  out.push(slab(63, 63.2, -27, -23.5, 0, 2.3, { ...S, c: 0x9fc4cf }));
+  out.push(slab(61.4, 63.4, -27.2, -23.3, 2.4, 2.6, { ...S, deco: true, c: 0x5d6a73 }));
+  for (const z of [-27, -23.5]) out.push(slab(61.4, 61.6, z - 0.1, z + 0.1, 0, 2.4, { ...S, deco: true, c: 0x5d6a73 }));
+  // scooters, the orange barrier, concrete barriers under the overpass's east side
+  for (const x of [64.2, 65.6]) out.push(slab(x - 0.3, x + 0.3, -13, -11.4, 0, 1.1, { ...S, c: 0x2f3338 }));
+  out.push(slab(58.6, 60.4, -9.4, -8.8, 0, 1.0, { ...S, c: 0xe8692b }));
+  for (const x of [58, 60.2]) out.push(slab(x, x + 2, -17.3, -16.7, 0, 1.0, { ...S, c: 0xcfcac0 }));
+  // planters with a small tree (the tree is drawn only)
+  for (const [x, z] of [[49, -27.5], [60, -12]]) {
+    out.push(slab(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 0, 0.8, { ...S, c: 0xbab4a8 }));
+    out.push(slab(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0.8, 2.4, { ...S, deco: true, c: 0x6b4a30 }));
+    out.push(slab(x - 0.9, x + 0.9, z - 0.9, z + 0.9, 2.4, 3.8, { ...S, deco: true, c: 0x7fae4f }));
+  }
+  // the electric pole
+  out.push(slab(67.6, 68, -7.6, -7.2, 0, 8, { ...S, c: 0x8d8f91 }));
+  // the subway exit's canopy (drawn only) over the stair
+  out.push(slab(37.8, 44.2, -6, 2, 2.6, 2.8, { ...S, deco: true, c: 0x8fb6c8 }));
+  out.push(slab(44.2, 44.6, -6.4, -6, 0, 3.2, { ...S, c: 0x3d9b5a })); // the sign post
+  return out;
+}
+
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
   { x: 0, y: 12, z: -(HZ - 0.5), w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -313,7 +353,7 @@ export const SEOUL = {
     prepTime: 10,
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
-    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok()],
+    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street()],
     spawns: [
       { x: 0, y: 0, z: 45, yaw: 0 },
       { x: 25, y: FH, z: -45, yaw: Math.PI },
