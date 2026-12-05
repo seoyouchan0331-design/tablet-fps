@@ -16,6 +16,7 @@ import { CANAL } from './canal.js';
 import { MONASTERY } from './monastery.js';
 import { PIAZZA } from './piazza.js';
 import { SALTWORKS } from './saltworks.js';
+import { SEOUL } from './seoul.js';
 const SIZE = 30;
 const H = SIZE / 2;
 
@@ -288,6 +289,7 @@ export const MAPS = {
   monastery: MONASTERY,
   piazza: PIAZZA,
   saltworks: SALTWORKS,
+  seoul: SEOUL,
   skybase: SKYBASE,
   field: {
     label: 'FIELD',
