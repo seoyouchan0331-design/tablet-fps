@@ -21,10 +21,11 @@
 const W = 144, D = 100, HX = W / 2, HZ = D / 2;
 const FH = 3.2;
 const BASE = -4.4; // the bottom of every fill (under the subway floor)
-const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0 }; // a: ground under a deck (the gate's arches)
+const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH };
+// a: ground under a deck (the gate's arches); y: the A yard (earth), m: the A hall's maru, b: the gate's stone base
 
 // grey-box palette: one colour per level so heights read at a glance
-const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba };
+const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4 };
 const WALLC = [0x8b8f96, 0x979ba2, 0x83878e];
 const STAIRC = 0xe3c25a, POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
 
@@ -36,14 +37,14 @@ const WALK = [
   [-6, 4, 16, 32, 'g'], // the market lane, T -> mid
   [-22, 22, -6, 16, 'g'], // mid
   // A
-  [-70, -42, -38, -14, 'u'], // A site, the hanok courtyard
-  [-42, -36, -20, -14, 'u'], // the landing at the top of A short, opening west into the courtyard
-  [-70, -56, -44, -38, 'h'], // A heaven, the maru
+  [-70, -42, -38, -14, 'y'], // A site, the hanok courtyard
+  [-42, -36, -20, -14, 'y'], // the landing at the top of A short, opening west into the courtyard
+  [-70, -56, -44, -38, 'm'], // A heaven, the maru
   [-70, -61, -6, 32, 'g'], // A long
   [-36, -22, -2, 4, 'g'], [-42, -36, -8, 4, 'g'], // A link, A short
   // B
   [-22, 14, -34, -14, 'g'], // B site, the palace gate plaza
-  [-16, 8, -40, -34, 'u'], [-4, 4, -42, -40, 'u'], // B heaven, the gate gallery, its way in from the hill
+  [-16, 8, -40, -34, 'b'], [-4, 4, -42, -40, 'u'], // B heaven, the gate gallery, its way in from the hill
   [-6, 4, -14, -6, 'g'], // B main
   [-30, -24, -26, -2, 'g'], [-24, -22, -26, -20, 'g'], // B short
   // C
@@ -245,6 +246,41 @@ function gate() {
   return out;
 }
 
+// ---- A: the hanok courtyard. The main hall on its stone base (the maru, A heaven),
+// a two-layer tiled roof, and yard cover: the jar platform, a pyeongsang, the well,
+// a firewood shed and a cart.
+const WOOD = 0x8a5a3a, JAR = 0x6b3a26, PLASTER = 0xe6dcc6, BROWN = 0x8b3b2a;
+function hanok() {
+  const out = [];
+  const F = 2 * FH, y = FH; // the maru floor, the yard
+  // the hall on the maru: posts on the front edge, a plaster back wall, beams, the roof
+  for (const x of [-69, -65, -61, -58.6]) out.push(slab(x - 0.25, x + 0.25, -38.9, -38.4, F, F + 3.0, { noEdge: true, c: WOOD }));
+  out.push(slab(-70, -58, -44, -43.6, F, F + 3.0, { noEdge: true, c: PLASTER }));
+  out.push(slab(-70, -58, -44, -38.4, F + 3.0, F + 3.5, { noEdge: true, c: GREEN }));
+  out.push(slab(-70, -56, -44, -36, F + 3.5, F + 3.9, { noEdge: true, c: TILE }));
+  out.push(slab(-69, -59, -43.5, -38.5, F + 3.9, F + 5.2, { noEdge: true, c: BROWN }));
+  out.push(slab(-70, -57, -44, -37.5, F + 5.2, F + 5.6, { noEdge: true, c: TILE }));
+  out.push(slab(-68, -60, -41.3, -40.7, F + 5.6, F + 6.0, { noEdge: true, c: TILE })); // ridge
+  // the jar platform (onggi), by the A long entrance
+  out.push(slab(-64.5, -60.5, -24, -21, y, y + 0.45, { noEdge: true, c: 0xb9b2a4 }));
+  for (const [x, z, h] of [[-63.6, -23.1, 1.1], [-62.3, -23.2, 1.2], [-61.2, -22.9, 1.0], [-63.2, -21.8, 0.9], [-61.8, -21.9, 0.85]])
+    out.push(slab(x - 0.45, x + 0.45, z - 0.45, z + 0.45, y + 0.45, y + 0.45 + h, { noEdge: true, c: JAR }));
+  // the pyeongsang (a low wooden platform), mid-yard
+  out.push(slab(-58, -54, -31, -28.5, y, y + 0.55, { noEdge: true, c: WOOD }));
+  // the well: a stone ring with a wooden frame (the frame is drawn only)
+  out.push(slab(-49.8, -48.2, -27.8, -26.2, y, y + 0.9, { noEdge: true, c: 0xa9a294 }));
+  out.push(slab(-50.1, -49.9, -27.1, -26.9, y + 0.9, y + 2.0, { deco: true, noEdge: true, c: WOOD }));
+  out.push(slab(-48.1, -47.9, -27.1, -26.9, y + 0.9, y + 2.0, { deco: true, noEdge: true, c: WOOD }));
+  out.push(slab(-50.1, -47.9, -27.1, -26.9, y + 2.0, y + 2.2, { deco: true, noEdge: true, c: WOOD }));
+  // the firewood shed against the east wall, its little tiled roof
+  out.push(slab(-43.6, -42, -33, -28, y, y + 1.5, { noEdge: true, c: WOOD }));
+  out.push(slab(-44.2, -42, -33.4, -27.6, y + 2.3, y + 2.6, { deco: true, noEdge: true, c: TILE }));
+  for (const z of [-33, -28.4]) out.push(slab(-44, -43.6, z, z + 0.4, y + 1.5, y + 2.3, { deco: true, noEdge: true, c: WOOD }));
+  // the cart, near the side gate
+  out.push(slab(-47.2, -45.8, -24, -21.6, y, y + 1.2, { noEdge: true, c: WOOD }));
+  return out;
+}
+
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
   { x: 0, y: 12, z: -(HZ - 0.5), w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -277,7 +313,7 @@ export const SEOUL = {
     prepTime: 10,
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
-    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate()],
+    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok()],
     spawns: [
       { x: 0, y: 0, z: 45, yaw: 0 },
       { x: 25, y: FH, z: -45, yaw: Math.PI },
