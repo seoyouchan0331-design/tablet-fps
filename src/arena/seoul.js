@@ -18,6 +18,8 @@
  * Every rectangle sits on even metres, so the walk graph (1 m, x.5 centres)
  * sees every passage whole.
  */
+import { prop } from './shapes.js';
+
 const W = 144, D = 100, HX = W / 2, HZ = D / 2;
 const FH = 3.2;
 const BASE = -4.4; // the bottom of every fill (under the subway floor)
@@ -71,6 +73,10 @@ const OVERPASS = [52, 57, -30, -6]; // the deck over the C street (players walk 
 const PONDS = [[-12, -3, 2, 9], [5, 14, -5, 0]];
 
 const slab = (x0, x1, z0, z1, y0, y1, extra = {}) => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, w: x1 - x0, h: y1 - y0, d: z1 - z0, ...extra });
+// a sculpted prop from the prop sheet (tools/blender/seoulkit.py), drawn only: the
+// box beside it, hidden, stays the collider, so cover and the walk graph are unchanged
+const look = (name, x, z, c, y0 = 0, ry = 0) => ({ ...prop(name, x, z, ry, y0, { deco: true }), c, noEdge: true });
+const HID = { hidden: true, noEdge: true };
 
 // ---- the grid (1 m cells): a level code per walkable cell, 'S' for stairs, '' for walls
 const NX = W, NZ = D;
@@ -266,9 +272,10 @@ function gate() {
     out.push(slab(x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0.35, 1.15, { noEdge: true, c: HEDGE }));
   }
   for (const [x, z] of [[-17, -30], [-7, -31], [9, -31], [-18, -18], [10, -18]]) {
-    out.push(slab(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 0, 1.0, { noEdge: true, c: STONE2 }));
-    out.push(slab(x - 0.6, x + 0.6, z - 0.6, z + 0.6, 1.0, 1.45, { noEdge: true, c: STONE }));
-    out.push(slab(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 1.45, 1.8, { noEdge: true, c: STONE }));
+    out.push(slab(x - 0.45, x + 0.45, z - 0.45, z + 0.45, 0, 1.0, HID));
+    out.push(slab(x - 0.6, x + 0.6, z - 0.6, z + 0.6, 1.0, 1.45, HID));
+    out.push(slab(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 1.45, 1.8, HID));
+    out.push(look('sl_lantern', x, z, STONE));
   }
   // a low stone platform by the south entrance (crouch cover)
   out.push(slab(-14, -9, -17, -15, 0, 0.7, { noEdge: true, c: STONE2 }));
@@ -291,22 +298,20 @@ function hanok() {
   out.push(slab(-70, -57, -44, -37.5, F + 5.2, F + 5.6, { noEdge: true, c: TILE }));
   out.push(slab(-68, -60, -41.3, -40.7, F + 5.6, F + 6.0, { noEdge: true, c: TILE })); // ridge
   // the jar platform (onggi), by the A long entrance
-  out.push(slab(-64.5, -60.5, -24, -21, y, y + 0.45, { noEdge: true, c: 0xb9b2a4 }));
+  out.push(slab(-64.5, -60.5, -24, -21, y, y + 0.45, HID));
+  out.push(look('sl_jarbase', -62.5, -22.5, 0xb9b2a4, y), look('sl_jars', -62.5, -22.5, JAR, y + 0.45));
   for (const [x, z, h] of [[-63.6, -23.1, 1.1], [-62.3, -23.2, 1.2], [-61.2, -22.9, 1.0], [-63.2, -21.8, 0.9], [-61.8, -21.9, 0.85]])
-    out.push(slab(x - 0.45, x + 0.45, z - 0.45, z + 0.45, y + 0.45, y + 0.45 + h, { noEdge: true, c: JAR }));
+    out.push(slab(x - 0.45, x + 0.45, z - 0.45, z + 0.45, y + 0.45, y + 0.45 + h, HID));
   // the pyeongsang (a low wooden platform), mid-yard
-  out.push(slab(-58, -54, -31, -28.5, y, y + 0.55, { noEdge: true, c: WOOD }));
+  out.push(slab(-58, -54, -31, -28.5, y, y + 0.55, HID), look('sl_pyeong', -56, -29.75, WOOD, y));
   // the well: a stone ring with a wooden frame (the frame is drawn only)
-  out.push(slab(-49.8, -48.2, -27.8, -26.2, y, y + 0.9, { noEdge: true, c: 0xa9a294 }));
-  out.push(slab(-50.1, -49.9, -27.1, -26.9, y + 0.9, y + 2.0, { deco: true, noEdge: true, c: WOOD }));
-  out.push(slab(-48.1, -47.9, -27.1, -26.9, y + 0.9, y + 2.0, { deco: true, noEdge: true, c: WOOD }));
-  out.push(slab(-50.1, -47.9, -27.1, -26.9, y + 2.0, y + 2.2, { deco: true, noEdge: true, c: WOOD }));
+  out.push(slab(-49.8, -48.2, -27.8, -26.2, y, y + 0.9, HID));
+  out.push(look('sl_well', -49, -27, 0xa9a294, y), look('sl_wellframe', -49, -27, WOOD, y));
   // the firewood shed against the east wall, its little tiled roof
-  out.push(slab(-43.6, -42, -33, -28, y, y + 1.5, { noEdge: true, c: WOOD }));
-  out.push(slab(-44.2, -42, -33.4, -27.6, y + 2.3, y + 2.6, { deco: true, noEdge: true, c: TILE }));
-  for (const z of [-33, -28.4]) out.push(slab(-44, -43.6, z, z + 0.4, y + 1.5, y + 2.3, { deco: true, noEdge: true, c: WOOD }));
+  out.push(slab(-43.6, -42, -33, -28, y, y + 1.5, HID));
+  out.push(look('sl_shedstone', -42.8, -30.5, 0xa9a294, y), look('sl_shedlogs', -42.8, -30.5, WOOD, y), look('sl_shedroof', -42.8, -30.5, TILE, y));
   // the cart, near the side gate
-  out.push(slab(-47.2, -45.8, -24, -21.6, y, y + 1.2, { noEdge: true, c: WOOD }));
+  out.push(slab(-47.2, -45.8, -24, -21.6, y, y + 1.2, HID), look('sl_cart', -46.5, -22.8, WOOD, y));
   return out;
 }
 
@@ -322,28 +327,27 @@ function street() {
   out.push(slab(38, 38.15, -27.4, -16.6, 3.1, 3.9, { ...S, deco: true, c: 0x3d9b5a }));
   out.push(slab(39.4, 40.2, -23.4, -22.6, 0, 0.75, { ...S, c: 0xf3f3f0 })); // the plastic table
   out.push(slab(39.0, 40.2, -27, -25.6, 0, 0.9, { ...S, c: 0x3e9e4c })); // drink crates
-  out.push(slab(42.5, 43.6, -13.6, -12.4, 0, 1.0, { ...S, c: 0xc9a36a })); // delivery boxes
+  out.push(slab(42.5, 43.6, -13.6, -12.4, 0, 1.0, HID), look('sl_boxes', 43.05, -13, 0xc9a36a)); // delivery boxes
   // vending machines against the north wall
-  [0xc9493f, 0x3f6fb0, 0xd9d4c8, 0x3f8f63].forEach((c, i) => out.push(slab(40 + i * 1.2, 41.1 + i * 1.2, -30, -29.1, 0, 1.9, { ...S, c })));
+  [0xd9733a, 0x5f9fd0, 0xc9ccd0, 0x3f8f63].forEach((c, i) => out.push(slab(40 + i * 1.2, 41.1 + i * 1.2, -30, -29.1, 0, 1.9, HID), look('sl_vending', 40.55 + i * 1.2, -29.55, c)));
   // the small truck: cab and bed
-  out.push(slab(44, 46, -26, -24.4, 0, 2.1, { ...S, c: 0xeeeae2 }));
-  out.push(slab(44, 46, -24.4, -21.4, 0, 1.2, { ...S, c: 0xd8d2c4 }));
+  out.push(slab(44, 46, -26, -24.4, 0, 2.1, HID), slab(44, 46, -24.4, -21.4, 0, 1.2, HID));
+  out.push(look('sl_truckcab', 45, -25.2, 0x7f9a5a, 0, Math.PI), look('sl_truckbed', 45, -22.9, 0x7f9a5a), look('sl_truckwheels', 45, -23.7, 0x2f3338, 0, Math.PI));
   // the bus shelter on the east side: a glass back (solid), a roof (drawn only)
   out.push(slab(63, 63.2, -27, -23.5, 0, 2.3, { ...S, c: 0x9fc4cf }));
-  out.push(slab(61.4, 63.4, -27.2, -23.3, 2.4, 2.6, { ...S, deco: true, c: 0x5d6a73 }));
-  for (const z of [-27, -23.5]) out.push(slab(61.4, 61.6, z - 0.1, z + 0.1, 0, 2.4, { ...S, deco: true, c: 0x5d6a73 }));
+  out.push(look('sl_shelter', 62.2, -25.25, 0x6d7780, 0, -Math.PI / 2));
   // scooters, the orange barrier, concrete barriers under the overpass's east side
-  for (const x of [64.2, 65.6]) out.push(slab(x - 0.3, x + 0.3, -13, -11.4, 0, 1.1, { ...S, c: 0x2f3338 }));
-  out.push(slab(58.6, 60.4, -9.4, -8.8, 0, 1.0, { ...S, c: 0xe8692b }));
-  for (const x of [58, 60.2]) out.push(slab(x, x + 2, -17.3, -16.7, 0, 1.0, { ...S, c: 0xcfcac0 }));
+  [0xc9463d, 0xe6dfcf].forEach((c, i) => { const x = 64.2 + i * 1.4; out.push(slab(x - 0.3, x + 0.3, -13, -11.4, 0, 1.1, HID), look('sl_scooter', x, -12.2, c)); });
+  out.push(slab(58.6, 60.4, -9.4, -8.8, 0, 1.0, HID), look('sl_orange', 59.5, -9.1, 0xe8692b));
+  for (const x of [58, 60.2]) out.push(slab(x, x + 2, -17.3, -16.7, 0, 1.0, HID), look('sl_jersey', x + 1, -17, 0xcfcac0));
   // planters with a small tree (the tree is drawn only)
   for (const [x, z] of [[49, -27.5], [60, -12]]) {
-    out.push(slab(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 0, 0.8, { ...S, c: 0xbab4a8 }));
-    out.push(slab(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0.8, 2.4, { ...S, deco: true, c: 0x6b4a30 }));
-    out.push(slab(x - 0.9, x + 0.9, z - 0.9, z + 0.9, 2.4, 3.8, { ...S, deco: true, c: 0x7fae4f }));
+    out.push(slab(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 0, 0.8, HID), look('sl_cplanter', x, z, 0xbab4a8));
+    out.push(slab(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0.6, 2.6, { ...S, deco: true, c: 0x6b4a30 }));
+    out.push(look('sl_crownsmall', x, z, 0x7fae4f, 0.3));
   }
   // the electric pole
-  out.push(slab(67.6, 68, -7.6, -7.2, 0, 8, { ...S, c: 0x8d8f91 }));
+  out.push(slab(67.6, 68, -7.6, -7.2, 0, 8, HID), look('sl_pole', 67.8, -7.4, 0x8d8f91), look('sl_polearm', 67.8, -7.4, 0x5d5f62));
   // the subway exit's canopy (drawn only) over the stair
   out.push(slab(37.8, 44.2, -6, 2, 2.6, 2.8, { ...S, deco: true, c: 0x8fb6c8 }));
   out.push(slab(44.2, 44.6, -6.4, -6, 0, 3.2, { ...S, c: 0x3d9b5a })); // the sign post
@@ -358,26 +362,24 @@ function market() {
   const AW = [0xe9dcc0, 0xd9655a, 0x5b84b8];
   // stalls along both sides of the lane: a table (cover) and an awning (drawn only)
   [[-6, -4.8, 18, 22], [-6, -4.8, 25, 29], [2.8, 4, 20, 24], [2.8, 4, 27, 30]].forEach(([x0, x1, z0, z1], i) => {
-    out.push(slab(x0, x1, z0, z1, 0, 0.9, { ...S, c: WOOD }));
-    const ax0 = x0 < 0 ? x0 : x0 - 1.0, ax1 = x0 < 0 ? x1 + 1.0 : x1;
-    out.push(slab(ax0, ax1, z0 - 0.2, z1 + 0.2, 2.5, 2.7, { ...S, deco: true, c: AW[i % 3] }));
-    out.push(slab(x0 < 0 ? x1 + 0.9 : x0 - 1.0, x0 < 0 ? x1 + 1.0 : x0 - 0.9, z0 - 0.1, z0 + 0.1, 0.9, 2.5, { ...S, deco: true, c: WOOD }));
+    const zc = (z0 + z1) / 2, west = x0 < 0;
+    out.push(slab(x0, x1, z0, z1, 0, 0.9, HID), look('sl_stall', (x0 + x1) / 2, zc, WOOD));
+    out.push(look('sl_awning', west ? -4.9 : 2.9, zc, AW[i % 3], 0, west ? 0 : Math.PI));
   });
-  for (const [x, z, h] of [[-5.2, 23.2, 0.7], [3.4, 25.4, 1.0], [-4.9, 16.8, 0.5]]) out.push(slab(x - 0.5, x + 0.5, z - 0.5, z + 0.5, 0, h, { ...S, c: 0x4f9b93 })); // baskets
+  for (const [x, z, h] of [[-5.2, 23.2, 0.7], [3.4, 25.4, 1.0], [-4.9, 16.8, 0.5]]) out.push(slab(x - 0.5, x + 0.5, z - 0.5, z + 0.5, 0, h, HID), look('sl_baskets', x, z, 0xc9a46a)); // baskets
   // lantern strings across the lane and over the square (drawn only)
   for (const z of [19, 24, 29, 13]) {
     out.push(slab(-6, 4, z - 0.03, z + 0.03, 4.6, 4.66, { ...S, deco: true, c: 0x5a4a3a }));
-    for (let x = -5; x <= 3; x += 2) out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, 3.9, 4.5, { ...S, deco: true, c: (x + z) % 4 ? 0xd9493a : 0xf1e2bf }));
+    for (let x = -5; x <= 3; x += 2) out.push(look('sl_paperlantern', x, z, (x + z) % 4 ? 0xd9493a : 0xf1e2bf, 3.95));
   }
   // the zelkova on its round stone bench (the bench and trunk block, the crown is drawn)
-  out.push(slab(4, 9, 8, 13, 0, 0.6, { ...S, c: RIM }));
-  out.push(slab(6, 7, 10, 11, 0.6, 4.2, { ...S, c: 0x6b4a30 }));
-  out.push(slab(3, 10, 7, 14, 4.2, 7.6, { ...S, deco: true, c: 0x7fae4f }));
+  out.push(slab(4, 9, 8, 13, 0, 0.6, HID), slab(6, 7, 10, 11, 0.6, 4.2, HID));
+  out.push(look('sl_treebench', 6.5, 10.5, RIM), look('sl_trunk', 6.5, 10.5, 0x6b4a30, 0.6), look('sl_crownbig', 6.5, 10.5, 0x7fae4f, 0.4));
   // the food cart under a canvas roof
-  out.push(slab(-15, -13.6, -2, 0.2, 0, 1.2, { ...S, c: WOOD }));
-  out.push(slab(-15.3, -13.3, -2.3, 0.5, 2.1, 2.3, { ...S, deco: true, c: 0xe9dcc0 }));
+  out.push(slab(-15, -13.6, -2, 0.2, 0, 1.2, HID));
+  out.push(look('sl_foodcart', -14.3, -0.9, WOOD), look('sl_foodcanopy', -14.3, -0.9, 0xe9dcc0));
   // crates, a stone bench, a big jar
-  out.push(slab(-9, -7.8, -3, -1.8, 0, 1.0, { ...S, c: 0x8a8f8c }));
+  out.push(slab(-9, -7.8, -3, -1.8, 0, 1.0, HID), look('sl_boxes', -8.4, -2.4, 0xc9a36a));
   out.push(slab(-7.8, -6.8, -2.8, -1.8, 0, 1.6, { ...S, c: 0xe7e3d8 }));
   out.push(slab(-1.2, 1.2, 2.7, 3.3, 0, 0.5, { ...S, c: 0x5d5f62 }));
   out.push(slab(2.6, 3.4, 1.4, 2.2, 0, 1.0, { ...S, c: JAR }));
@@ -392,9 +394,9 @@ function terminal() {
   // the terminal canopy over the west of the plaza (drawn), on four posts, kiosks under it
   out.push(slab(-14, -7, 44, 50, 3.4, 3.7, { ...S, deco: true, c: 0x4f5d6b }));
   for (const [x, z] of [[-13.6, 44.4], [-7.4, 44.4]]) out.push(slab(x - 0.15, x + 0.15, z - 0.15, z + 0.15, 0, 3.4, { ...S, c: 0x5d6a73 }));
-  for (const x of [-12.5, -10.6]) out.push(slab(x - 0.5, x + 0.5, 48.2, 49.2, 0, 1.8, { ...S, c: 0x8b9aa6 }));
+  for (const x of [-12.5, -10.6]) out.push(slab(x - 0.5, x + 0.5, 48.2, 49.2, 0, 1.8, HID), look('sl_vending', x, 48.7, 0x8b9aa6));
   // a parked city bus along the east edge (a backdrop)
-  out.push(slab(11.8, 14, 40.6, 50, 0, 3.0, { ...S, c: 0xe9e8e0 }));
+  out.push(slab(11.8, 14, 40.6, 50, 0, 3.0, HID), look('sl_bus', 12.9, 45.3, 0xe9e8e0));
   out.push(slab(11.75, 14.05, 40.6, 50, 1.4, 2.4, { ...S, deco: true, c: 0x3f8f63 }));
   // hedge planters on the plaza's north edge, open in the middle
   for (const [x0, x1] of [[-13, -7], [6, 11]]) {
@@ -402,12 +404,12 @@ function terminal() {
     out.push(slab(x0 + 0.2, x1 - 0.2, 40.4, 41.2, 0.5, 1.1, { ...S, c: HEDGE }));
   }
   // the road: a taxi, a box truck, fences, a bus shelter against the north side
-  out.push(slab(-32, -27.6, 34.2, 36, 0, 1.5, { ...S, c: 0x5b8fd0 }));
-  out.push(slab(28, 29.6, 34.6, 37, 0, 2.3, { ...S, c: 0x3f6fb0 }));
+  out.push(slab(-32, -27.6, 34.2, 36, 0, 1.5, HID), look('sl_taxi', -29.8, 35.1, 0x5b8fd0));
+  out.push(slab(28, 29.6, 34.6, 37, 0, 2.3, HID), look('sl_truckcab', 28.8, 35.8, 0x3f6fb0, 0, -Math.PI / 2));
   out.push(slab(29.6, 34.4, 34.4, 37.2, 0, 3.0, { ...S, c: 0xeeeeea }));
   for (const x of [-20, -16, 14, 18]) out.push(slab(x, x + 2, 37.9, 38.1, 0, 1.0, { ...S, c: 0x9aa0a6 }));
   out.push(slab(20, 24, 32, 32.2, 0, 2.3, { ...S, c: 0x9fc4cf }));
-  out.push(slab(19.8, 24.2, 32, 33.8, 2.4, 2.6, { ...S, deco: true, c: 0x3a4f7a }));
+  out.push(look('sl_shelter', 22, 32.9, 0x3a4f7a));
   return out;
 }
 
@@ -425,8 +427,8 @@ function terrace() {
   out.push(slab(32, 36, -48, -44, y + 3.5, y + 4.4, { ...S, c: TILE }));
   // pines (trunk solid, crown drawn)
   for (const [x, z] of [[13, -48], [39, -41.5], [26, -47.5]]) {
-    out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, y, y + 4.5, { ...S, c: 0x6b4a30 }));
-    out.push(slab(x - 1.6, x + 1.6, z - 1.6, z + 1.6, y + 4.5, y + 5.6, { ...S, deco: true, c: 0x4f7a3f }));
+    out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, y, y + 4.5, HID));
+    out.push(look('sl_trunk', x, z, 0x6b4a30, y), look('sl_pinecrown', x, z, 0x4f7a3f, y));
   }
   // the notice board against the north wall, stone benches
   out.push(slab(17, 19.4, -50, -49.7, y, y + 2.2, { ...S, c: WOOD }));
