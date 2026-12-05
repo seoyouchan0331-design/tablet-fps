@@ -211,7 +211,7 @@ test('saltworks: both spawns reach all three sites; attackers are further from e
   const d = {};
   for (const [name, s] of [['T', T], ['CT', CT]]) {
     for (const [i, site] of L.sites.entries()) {
-      const p = findPath(g, s, { x: site.x + 0.5, y: 0, z: site.z + 0.5 }, 200000);
+      const p = findPath(g, s, { x: site.x + 0.5, y: site.y ?? 0, z: site.z + 0.5 }, 200000);
       assert.ok(p?.length, `${name} -> site ${'ABC'[i]}: no path`);
       d[name + 'ABC'[i]] = len(p);
     }
@@ -220,11 +220,23 @@ test('saltworks: both spawns reach all three sites; attackers are further from e
   for (const k of Object.keys(d)) assert.ok(d[k] < 200, `${k} ${d[k]} m`);
 });
 
-test('saltworks: the sea is a hole (no floor there) and the canal and tunnel floors sit at -3.2', () => {
+test('saltworks: the sea is a hole, the levels sit where the plan puts them', () => {
   const L = MAPS.saltworks.layout;
-  assert.ok(L.killY < -3.2);
-  const floorAt = (x, z) => L.boxes.filter((b) => b.floor && Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.z - z) <= b.d / 2).map((b) => b.y + b.h / 2);
-  assert.deepEqual(floorAt(-100, 20), []); // the bay
-  assert.deepEqual(floorAt(0, 26), [-3.2]); // the canal
-  assert.deepEqual(floorAt(12, 0).sort((a, b) => a - b), [-3.2, 0]); // the tunnel under the mid street
+  assert.ok(L.killY < -3.7);
+  const floorAt = (x, z) => L.boxes.filter((b) => b.floor && Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.z - z) <= b.d / 2).map((b) => +(b.y + b.h / 2).toFixed(2));
+  assert.deepEqual(floorAt(-90, 12), []); // the bay
+  assert.deepEqual(floorAt(0, 26), [-3.7]); // the canal
+  assert.deepEqual(floorAt(3, 46), [-3.2]); // the T yard, a storey under mid
+  assert.deepEqual(floorAt(7, 2), [-0.5]); // a salt pool
+  assert.deepEqual(floorAt(5, -45), [3.2]); // the CT strip
+  assert.deepEqual(floorAt(80, -1), [3.2]); // the C plaza on its podium
+});
+
+test('saltworks: during the setup the defenders reach every site but not mid or the T side', () => {
+  const L = MAPS.saltworks.layout;
+  assert.ok(L.prepTime > 0 && L.prepWalls?.length);
+  const g = buildNav({ ...L, boxes: [...L.boxes, ...L.prepWalls] });
+  const CT = L.spawns[1];
+  for (const [i, site] of L.sites.entries()) assert.ok(findPath(g, CT, { x: site.x + 0.5, y: site.y ?? 0, z: site.z + 0.5 }, 200000)?.length, `CT -> ${'ABC'[i]}`);
+  for (const [x, z] of [[0.5, -6.5], [30.5, 15.5], [3, 46]]) assert.ok(!findPath(g, CT, { x, y: 0, z }, 200000)?.length, `CT reaches ${x},${z} in the setup`);
 });
