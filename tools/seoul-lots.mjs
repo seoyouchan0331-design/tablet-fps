@@ -1,4 +1,4 @@
-// Writes SEOUL's hanok building lots (houses and garden walls) for the village model:
+// Writes SEOUL's building lots (with their roles) for the village model:
 //   node tools/seoul-lots.mjs   ->  tools/blender/seoul_lots.json
 // then: blender -b -P tools/blender/seoulvillage.py -- <out_dir>  (and glb2json, merge into props.json)
 import { writeFileSync } from 'node:fs';

@@ -1,33 +1,45 @@
 """
-SEOUL's hanok village: a tiled roof on every house lot and a tiled cap on every garden
-wall, timber framing and lattice windows on the house walls that face the paths.
+SEOUL's old town, from the empty-space plan. Every hanok lot has a role (src/arena/seoul.js,
+roleOf): houses and garden walls, courtyard houses and walled gardens (the A long block),
+the lotus pond garden, the palace corridor (haengak) with its pine garden, the hanok shops
+on the market lane, the hanok cafe, and the fortress wall on the map's west and north edges.
+Also the far mountains beyond the north and west edges.
   node tools/seoul-lots.mjs                      (writes tools/blender/seoul_lots.json)
   blender -b -P tools/blender/seoulvillage.py -- <out_dir>
 One GLB per colour, in world coordinates (placed in the map at 0, 0):
 Blender X = game x, Blender Y = -game z, Z = game y.
-  sl_v_roof, sl_v_soffit, sl_v_ridge, sl_v_gable, sl_v_wood, sl_v_frame, sl_v_paper
 
-Each house roof is a hip-and-gable (a hipped roof on a square lot) whose ridge runs
-along the lot's long side, centred on the lot; its eaves overhang the paths (0.55 m)
-and stop flush where the lot meets another lot or the map's edge.
+A role changes only what is drawn: each lot's collider is its whole block (seoul.js). The
+yards stand on the lot's stone plinth (lot.base); every wall, wing, tree and jar is drawn
+here. Roofs are hip-and-gable (pure hip on a square plan), the ridge along the long side;
+eaves overhang a path 0.55 m, run 0.3 m over a neighbouring roof that is no higher, and
+stop flush against a higher one or at the map's edge.
 """
-import bpy, bmesh, math, sys, os, json
-from mathutils import Matrix, Vector
+import bpy, bmesh, math, sys, os, json, random
+from collections import defaultdict
+from mathutils import Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hanoklib import *  # noqa: E402,F403
 
 init(sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '.')
 ALL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'seoul_lots.json')))
-LOTS = [l for l in ALL if l['type'] in ('house', 'wall')]
+HANOK = [l for l in ALL if l['role'] not in ('block', 'capped')]
 OH = 0.55  # eave overhang over a path
 VALLEY = 0.3  # eave overhang into a neighbouring roof of the same height or lower
+B = defaultdict(bmesh.new)  # colour -> geometry in world coordinates (everything but the roofs)
+SPECS = []  # the roofs: dict(m, R, ends, kind)
 
 
-def neighbours(lot, side):
-    """The lots that touch this lot's side."""
-    x0, x1, z0, z1 = lot['x0'], lot['x1'], lot['z0'], lot['z1']
+# ------------------------------------------------------------- neighbours, eaves --
+def rect(l):
+    return l['x0'], l['x1'], l['z0'], l['z1']
+
+
+def neighbours(r, side):
+    """The lots that touch a rectangle's side."""
+    x0, x1, z0, z1 = r
     for o in ALL:
-        if o is lot:
+        if rect(o) == r:
             continue
         if side in 'ns':
             line = z0 if side == 'n' else z1
@@ -39,11 +51,10 @@ def neighbours(lot, side):
                 yield o
 
 
-def can_overlap(lot, side):
-    """Whether this lot's eave may run over its neighbours on that side (they are no higher,
-    so it won't cut into a wall)."""
-    T = lot['top']
-    nb = list(neighbours(lot, side))
+def can_overlap(T, r, side):
+    """Whether an eave at height T may run over the neighbours on that side (they are no
+    higher, so it won't cut into a wall)."""
+    nb = list(neighbours(r, side))
     if not nb:
         return False
     for o in nb:
@@ -55,179 +66,546 @@ def can_overlap(lot, side):
     return True
 
 
-def frame(lot):
-    """The lot's local frame: (matrix to world, half length, half width, overhangs [x0, x1, y0, y1])
-    with the long side along local x."""
-    x0, x1, z0, z1 = lot['x0'], lot['x1'], lot['z0'], lot['z1']
+def at_edge(r, side):
+    x0, x1, z0, z1 = r
+    return {'w': x0 <= -72, 'e': x1 >= 72, 'n': z0 <= -50, 's': z1 >= 50}[side]
+
+
+def side_oh(lot, side, path_oh=OH):
+    """The eave's overhang past one side of a lot."""
+    r = rect(lot)
+    if at_edge(r, side):
+        return -0.2  # the ridges' ends stay inside the map
+    if lot['sides'][side]:
+        return path_oh
+    return VALLEY if can_overlap(lot['top'], r, side) else 0.0
+
+
+def spec(x0, x1, z0, z1, T, oh, kind='house', rise=None):
+    """A roof over a rectangle: eaves at T - 0.15 (a wall's cap at T - 0.1), overhangs per side.
+    Built in a local frame whose x runs along the long side."""
     cx, cy = (x0 + x1) / 2, -(z0 + z1) / 2
-    path = OH if lot['type'] == 'house' else 0.2
-    oh = {k: (path if lot['sides'][k] else VALLEY if can_overlap(lot, k) else 0.0) for k in 'nswe'}
-    # at the map's edge the eave stops a little short, so the ridges' ends stay inside
-    edge = {'w': x0 <= -72, 'e': x1 >= 72, 'n': z0 <= -50, 's': z1 >= 50}
-    oh = {k: (-0.2 if edge[k] else v) for k, v in oh.items()}
-    if x1 - x0 >= z1 - z0:  # long along game x: local = world
+    if x1 - x0 >= z1 - z0:
         m = Matrix.Translation((cx, cy, 0))
-        return m, (x1 - x0) / 2, (z1 - z0) / 2, [oh['w'], oh['e'], oh['s'], oh['n']]
-    # long along game z (Blender y): turn 90 degrees, local x -> world +y (north)
-    m = Matrix.Translation((cx, cy, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z')
-    return m, (z1 - z0) / 2, (x1 - x0) / 2, [oh['s'], oh['n'], oh['e'], oh['w']]
+        A, Bh, o = (x1 - x0) / 2, (z1 - z0) / 2, [oh['w'], oh['e'], oh['s'], oh['n']]
+    else:  # long along game z (Blender y): local x -> world +y (north)
+        m = Matrix.Translation((cx, cy, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Z')
+        A, Bh, o = (z1 - z0) / 2, (x1 - x0) / 2, [oh['s'], oh['n'], oh['e'], oh['w']]
+    o0, o1, o2, o3 = o
+    if kind == 'wall':
+        R = dict(ox0=-A - o0, ox1=A + o1, oy0=-Bh - o2, oy1=Bh + o3, ix0=-A - o0, ix1=A + o1, iy0=0.0, iy1=0.0,
+                 z_out=T - 0.1, z_in=T - 0.1 + (rise or 0.45), lift=0.0)
+        SPECS.append(dict(m=m, R=R, ends=0.0, kind=kind))
+        return
+    rise = rise if rise is not None else min(0.9 * Bh, 3.0)
+    ix = max(A - Bh, 0.0)
+    R = dict(ox0=-A - o0, ox1=A + o1, oy0=-Bh - o2, oy1=Bh + o3, ix0=-ix, ix1=ix, iy0=0.0, iy1=0.0,
+             z_out=T - 0.15, z_in=T - 0.15 + rise, lift=min(0.4, 0.1 * Bh + 0.1))
+    SPECS.append(dict(m=m, R=R, ends=(0.5 if ix > 0.3 else 1.0), kind=kind))
 
 
-def roof_of(lot):
-    m, A, B, (o0, o1, o2, o3) = frame(lot)
+# ------------------------------------------------------------------ the parts kit --
+def qb(c, x0, x1, z0, z1, y0, y1):
+    """A box in game coordinates (x, z, height y) into colour c."""
+    quad_box(B[c], x0, x1, -z1, -z0, y0, y1)
+
+
+def ico(c, x, z, y, r, sub=1, squash=1.0):
+    bmesh.ops.create_icosphere(B[c], subdivisions=sub, radius=r,
+                               matrix=Matrix.Translation((x, -z, y)) @ Matrix.Diagonal((1, 1, squash, 1)))
+
+
+def cone(c, x, z, y0, h, r1, r2, seg=8):
+    bmesh.ops.create_cone(B[c], cap_ends=True, cap_tris=False, segments=seg, radius1=r1, radius2=r2, depth=h,
+                          matrix=Matrix.Translation((x, -z, y0 + h / 2)))
+
+
+def on_face(c, face, a0, a1, y0, y1, d0, d1):
+    """A box on a wall face (Blender coordinates): a0..a1 along it, y0..y1 up, d0..d1 out from it."""
+    axis, fixed, out = face[:3]
+    if axis == 'x':
+        quad_box(B[c], a0, a1, fixed + d0 if out > 0 else fixed - d1, fixed + d1 if out > 0 else fixed - d0, y0, y1)
+    else:
+        quad_box(B[c], fixed + d0 if out > 0 else fixed - d1, fixed + d1 if out > 0 else fixed - d0, a0, a1, y0, y1)
+
+
+def slope(c, face, a0, a1, y_wall, y_out, reach, th=0.05):
+    """A sloping slab out from a wall face (an awning)."""
+    axis, fixed, out = face[:3]
+    P = (lambda a, d, y: (a, fixed + out * d, y)) if axis == 'x' else (lambda a, d, y: (fixed + out * d, a, y))
+    bm = B[c]
+    v = [bm.verts.new(P(a, d, y + t)) for t in (0, th) for (a, d, y) in ((a0, 0, y_wall), (a1, 0, y_wall), (a1, reach, y_out), (a0, reach, y_out))]
+    for f in [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]:
+        bm.faces.new([v[i] for i in f])
+
+
+def wface(side, x0, x1, z0, z1):
+    """A rectangle's side as a face: (axis, fixed, out, a0, a1) in Blender coordinates."""
+    return {'n': ('x', -z0, 1, x0, x1), 's': ('x', -z1, -1, x0, x1),
+            'w': ('y', x0, -1, -z1, -z0), 'e': ('y', x1, 1, -z1, -z0)}[side]
+
+
+def path_faces(lot, only=None):
+    """The runs of path along a lot's sides, as faces: (axis, fixed, out, a0, a1, path level)."""
+    x0, x1, z0, z1 = rect(lot)
+    for side, runs in lot['sides'].items():
+        if only is not None and side not in only:
+            continue
+        for u0, u1, lv in runs:
+            if lv is None:
+                continue
+            if side == 'n': yield ('x', -z0, 1, u0, u1, lv)
+            if side == 's': yield ('x', -z1, -1, u0, u1, lv)
+            if side == 'w': yield ('y', x0, -1, -u1, -u0, lv)
+            if side == 'e': yield ('y', x1, 1, -u1, -u0, lv)
+
+
+def window(face, w0, w1, y0, y1, pane='paper'):
+    on_face(pane, face, w0, w1, y0, y1, 0, 0.02)
+    f = 0.06
+    on_face('frame', face, w0 - f, w1 + f, y0 - f, y0, 0, 0.07)
+    on_face('frame', face, w0 - f, w1 + f, y1, y1 + f, 0, 0.07)
+    on_face('frame', face, w0 - f, w0, y0, y1, 0, 0.07)
+    on_face('frame', face, w1, w1 + f, y0, y1, 0, 0.07)
+    if pane == 'paper':
+        for i in range(1, 4):
+            c = w0 + (w1 - w0) * i / 4
+            on_face('frame', face, c - 0.015, c + 0.015, y0, y1, 0.02, 0.05)
+        for i in range(1, max(2, round((y1 - y0) / 0.45))):
+            c = y0 + (y1 - y0) * i / max(2, round((y1 - y0) / 0.45))
+            on_face('frame', face, w0, w1, c - 0.015, c + 0.015, 0.02, 0.05)
+
+
+AWN = ['awn_r', 'awn_b', 'awn_y']
+
+
+def facade(face, floor, top, style='window', seed=0):
+    """Timber framing on a plaster wall: the plate under the eave, the sill, posts every
+    ~2.4 m, and in the bays: lattice windows (window), paper doors (doors, toward a yard),
+    shopfronts with signboards and awnings (shop), glazing (glass), or high windows between
+    red posts (haengak)."""
+    u0, u1 = face[3], face[4]
+    if u1 - u0 < 1.5 or top - floor < 2.0:
+        return
+    post = 'red' if style == 'haengak' else 'wood'
+    on_face('wood', face, u0, u1, top - 0.3, top, 0, 0.07)
+    on_face('wood', face, u0, u1, floor - 0.1, floor + 0.06, 0, 0.06)
+    n = max(1, round((u1 - u0) / 2.4))
+    posts = [u0 + (u1 - u0) * k / n for k in range(n + 1)]
+    for u in posts:
+        a = min(max(u - 0.11, u0), u1 - 0.22)
+        on_face(post, face, a, a + 0.22, floor, top - 0.3, 0, 0.09)
+    two = top - floor >= 4.1 and style == 'window'
+    if two:
+        on_face('wood', face, u0, u1, floor + 2.1, floor + 2.28, 0, 0.07)
+    for k in range(n):
+        a, b = posts[k], posts[k + 1]
+        if b - a < 1.6:
+            continue
+        mid = (a + b) / 2
+        if style == 'window':
+            if (k + seed) % 2:
+                continue
+            for y0, y1 in [(floor + 0.6, floor + 1.5)] + ([(floor + 2.7, floor + 3.5)] if two else []):
+                y1 = min(y1, top - 0.45)
+                if y1 - y0 >= 0.5:
+                    window(face, mid - 0.55, mid + 0.55, y0, y1)
+        elif style == 'doors':
+            y1 = min(floor + 2.1, top - 0.45)
+            window(face, a + 0.25, mid - 0.03, floor + 0.2, y1)
+            window(face, mid + 0.03, b - 0.25, floor + 0.2, y1)
+        elif style == 'haengak':
+            y1 = min(floor + 2.2, top - 0.45)
+            if y1 - floor - 1.4 >= 0.4:
+                window(face, mid - 0.6, mid + 0.6, floor + 1.4, y1)
+        elif style == 'glass':
+            y1 = top - 0.5
+            window(face, a + 0.2, b - 0.2, floor + 0.15, y1, pane='glass')
+            on_face('frame', face, mid - 0.03, mid + 0.03, floor + 0.15, y1, 0, 0.06)
+        elif style == 'shop':
+            y_awn = floor + 2.45
+            on_face('shop', face, a + 0.2, b - 0.2, floor + 0.12, y_awn - 0.1, 0, 0.03)
+            on_face('glass', face, mid - 0.45, mid + 0.45, floor + 0.12, floor + 2.1, 0.03, 0.05)
+            on_face('frame', face, a + 0.2, b - 0.2, y_awn - 0.16, y_awn - 0.08, 0, 0.06)
+            on_face('wood', face, mid - 0.85, mid + 0.85, y_awn + 0.35, y_awn + 0.8, 0.03, 0.13)  # the signboard
+            slope(AWN[(k + seed) % 3], face, a + 0.15, b - 0.15, y_awn + 0.2, y_awn - 0.15, 1.0)
+
+
+def wing_body(x0, x1, z0, z1, L, T):
+    """A house wing's plaster walls up to the eaves, with the eaves' dark band."""
+    qb('plaster', x0, x1, z0, z1, L, T - 0.45)
+    qb('band', x0, x1, z0, z1, T - 0.45, T - 0.2)
+
+
+def pwall(x0, x1, z0, z1, L, h=2.3):
+    """A garden wall (its own thin rectangle) with a tiled cap."""
+    qb('plaster', x0, x1, z0, z1, L, L + h)
+    qb('wood', x0 - 0.01, x1 + 0.01, z0 - 0.01, z1 + 0.01, L, L + 0.12)  # a dark footing course
+    long_x = x1 - x0 >= z1 - z0
+    oh = {'n': 0.15, 's': 0.15, 'w': 0.0, 'e': 0.0} if long_x else {'n': 0.0, 's': 0.0, 'w': 0.15, 'e': 0.15}
+    spec(x0, x1, z0, z1, L + h + 0.1, oh, 'wall', rise=0.3)
+
+
+WT = 0.36  # a garden wall's thickness
+
+
+def walls_round(lot, skip=(), cut=None):
+    """Garden walls along a lot's sides, inside its edge; cut = {side: (a0, a1)} leaves out
+    a stretch of a side (where a wing stands)."""
+    x0, x1, z0, z1 = rect(lot)
+    L = lot['base']
+    cut = cut or {}
+    spans = {'n': (x0, x1), 's': (x0, x1), 'w': (z0 + WT, z1 - WT), 'e': (z0 + WT, z1 - WT)}
+    for side in 'nswe':
+        if side in skip:
+            continue
+        a0, a1 = spans[side]
+        segs = [(a0, a1)]
+        if side in cut:
+            c0, c1 = cut[side]
+            segs = [(a0, min(a1, c0)), (max(a0, c1), a1)]
+        for b0, b1 in segs:
+            if b1 - b0 < 0.3:
+                continue
+            if side == 'n': pwall(b0, b1, z0, z0 + WT, L)
+            if side == 's': pwall(b0, b1, z1 - WT, z1, L)
+            if side == 'w': pwall(x0, x0 + WT, b0, b1, L)
+            if side == 'e': pwall(x1 - WT, x1, b0, b1, L)
+
+
+def tree(x, z, y, kind='leaf', s=1.0):
+    if kind == 'pine':
+        cone('trunk', x, z, y, 3.0 * s, 0.16 * s, 0.1 * s, 6)
+        for i, (r, h) in enumerate(((1.6, 0.55), (1.25, 0.55), (0.85, 0.5))):
+            ico('pine', x + 0.25 * (i - 1) * s, z + 0.15 * (1 - i) * s, y + (2.3 + 0.55 * i) * s, r * s, 1, squash=h / r)
+        return
+    cone('trunk', x, z, y, 2.4 * s, 0.15 * s, 0.1 * s, 6)
+    for dx, dz, dy, r in ((0, 0, 3.0, 1.25), (0.7, 0.3, 2.7, 0.95), (-0.6, -0.4, 2.75, 0.95)):
+        ico('leaf', x + dx * s, z + dz * s, y + dy * s, r * s, 1)
+    if kind == 'kaki':
+        rnd = random.Random(int(x * 31 + z * 7))
+        for _ in range(7):
+            a, q = rnd.random() * 6.28, rnd.uniform(0.6, 1.2) * s
+            ico('fruit', x + math.cos(a) * q, z + math.sin(a) * q, y + rnd.uniform(2.5, 3.4) * s, 0.12, 0)
+
+
+def jars(x, z, y, n=5):
+    """Sauce jars on a stone platform (x, z its north-west corner)."""
+    cols = 3
+    rows = (n + cols - 1) // cols
+    qb('stone', x - 0.15, x + cols * 0.75 + 0.15, z - 0.15, z + rows * 0.75 + 0.15, y, y + 0.18)
+    for i in range(n):
+        cx, cz = x + 0.375 + (i % cols) * 0.75, z + 0.375 + (i // cols) * 0.75
+        big = 0.27 if i % 2 == 0 else 0.22
+        cone('jar', cx, cz, y + 0.18, big * 1.6, big * 0.8, big, 10)
+        cone('jar', cx, cz, y + 0.18 + big * 1.6, big * 0.5, big, big * 0.55, 10)
+        cone('jar', cx, cz, y + 0.18 + big * 2.1, 0.06, big * 0.6, big * 0.6, 10)
+
+
+def well(x, z, y):
+    cone('stone', x, z, y, 0.75, 0.6, 0.6, 12)
+    cone('water', x, z, y + 0.75, 0.02, 0.45, 0.45, 12)
+    for dx in (-0.55, 0.55):
+        qb('wood', x + dx - 0.06, x + dx + 0.06, z - 0.06, z + 0.06, y + 0.75, y + 2.0)
+    qb('wood', x - 0.7, x + 0.7, z - 0.07, z + 0.07, y + 1.95, y + 2.1)
+
+
+# ------------------------------------------------------------------------ roles --
+def house(lot, style='window'):
+    T, L = lot['top'], lot['base']
+    x0, x1, z0, z1 = rect(lot)
+    spec(x0, x1, z0, z1, T, {k: side_oh(lot, k) for k in 'nswe'}, rise=lot['rise'])
+    for f in path_faces(lot):
+        if T - f[5] < 3.0:
+            continue
+        facade(f[:5], f[5] + 0.9, T - 0.2, style, seed=int(abs(f[3])))
+
+
+def garden_wall(lot):
     T = lot['top']
-    if lot['type'] == 'wall':
-        R = dict(ox0=-A - o0, ox1=A + o1, oy0=-B - o2, oy1=B + o3, ix0=-A - o0, ix1=A + o1, iy0=0.0, iy1=0.0,
-                 z_out=T - 0.1, z_in=T - 0.1 + lot['rise'], lift=0.0)
-        return m, R, 0.0
-    ix = max(A - B, 0.0)
-    R = dict(ox0=-A - o0, ox1=A + o1, oy0=-B - o2, oy1=B + o3, ix0=-ix, ix1=ix, iy0=0.0, iy1=0.0,
-             z_out=T - 0.15, z_in=T - 0.15 + lot['rise'], lift=min(0.4, 0.05 * 2 * B + 0.1))
-    return m, R, (0.5 if ix > 0.3 else 1.0)
+    x0, x1, z0, z1 = rect(lot)
+    spec(x0, x1, z0, z1, T, {k: side_oh(lot, k, 0.2) for k in 'nswe'}, 'wall', rise=lot['rise'])
+    for f in path_faces(lot):
+        if T - f[5] >= 3.6:
+            facade(f[:5], f[5] + 0.9, T - 0.2, 'window', seed=int(abs(f[3])))
 
 
-def placed(build):
-    """Run build() (which makes objects in a local frame) and move what it made by the frame."""
-    def run(lot):
+def fort(lot):
+    """Stone merlons along the path side(s) of a fortress wall, a coping over its top."""
+    T = lot['top']
+    x0, x1, z0, z1 = rect(lot)
+    qb('stone', x0, x1, z0, z1, T, T + 0.12)
+    for side in 'nswe':
+        if not lot['sides'][side]:
+            continue
+        horiz = side in 'ns'
+        a0, a1 = (x0, x1) if horiz else (z0, z1)
+        k = a0 + 0.3
+        while k + 0.8 <= a1 - 0.2:
+            if horiz:
+                zz = (z0, z0 + 0.5) if side == 'n' else (z1 - 0.5, z1)
+                qb('stone', k, k + 0.8, *zz, T + 0.12, T + 0.75)
+            else:
+                xx = (x0, x0 + 0.5) if side == 'w' else (x1 - 0.5, x1)
+                qb('stone', *xx, k, k + 0.8, T + 0.12, T + 0.75)
+            k += 1.5
+
+
+def wings_of(lot, deep, side_deep):
+    """The wing rectangles of a courtyard lot: along the paths (up to two sides), else an L."""
+    x0, x1, z0, z1 = rect(lot)
+    paths = sorted([s for s in 'nswe' if lot['sides'][s]], key=lambda s: -sum(r[1] - r[0] for r in lot['sides'][s]))[:2]
+    paths.sort(key=lambda s: 'nswe'.index(s))  # n / s first: the w / e wing then shortens to meet it
+    W = []
+    for s in paths:
+        d = deep if s in 'ns' else side_deep
+        r = {'n': (x0, x1, z0, z0 + d), 's': (x0, x1, z1 - d, z1), 'w': (x0, x0 + d, z0, z1), 'e': (x1 - d, x1, z0, z1)}[s]
+        abut = set()
+        for t, rt, _ in W:  # meet a wing already along n / s
+            if s in 'we' and t in 'ns':
+                if t == 'n': r = (r[0], r[1], rt[3], r[3]); abut.add('n')
+                else: r = (r[0], r[1], r[2], rt[2]); abut.add('s')
+        W.append((s, r, abut))
+    if len(W) == 1:  # one wing: a short wing round the corner makes an L
+        s, r0, _ = W[0]
+        if s in 'we':
+            xa = r0[1] if s == 'w' else r0[0] - 4.5
+            W.append(('n', (xa, xa + 4.5, z0, z0 + 3.4), {'w' if s == 'w' else 'e'}))
+        else:
+            za = r0[3] if s == 'n' else r0[2] - 4.5
+            W.append(('w', (x0, x0 + 3.4, za, za + 4.5), {'n' if s == 'n' else 's'}))
+    return W
+
+
+def courtyard(lot, style, deep=3.6, side_deep=3.6, seed=0):
+    """Houses along the paths round a yard: wings, the yard, garden walls on the other sides."""
+    T, L = lot['top'], lot['base']
+    x0, x1, z0, z1 = rect(lot)
+    qb('yard', x0, x1, z0, z1, L, L + 0.03)
+    W = wings_of(lot, deep, side_deep)
+    for s, r, abut in W:
+        wx0, wx1, wz0, wz1 = r
+        oh = {}
+        for k in 'nswe':
+            on_edge = {'n': wz0 == z0, 's': wz1 == z1, 'w': wx0 == x0, 'e': wx1 == x1}[k]
+            oh[k] = 0.0 if k in abut else side_oh(lot, k) if on_edge else 0.5
+        spec(wx0, wx1, wz0, wz1, T, oh)
+        wing_body(wx0, wx1, wz0, wz1, L, T)
+        inner = {'n': 's', 's': 'n', 'w': 'e', 'e': 'w'}[s]
+        f = wface(inner, *r)
+        facade((f[0], f[1], f[2], f[3] + 0.3, f[4] - 0.3), L - 0.1, T - 0.2, 'doors', seed)
+    for f in path_faces(lot, only=[s for s, _, _ in W]):
+        facade(f[:5], L - 0.1, T - 0.2, style, seed=int(abs(f[3])) + seed)
+    paths = [s for s in 'nswe' if lot['sides'][s]]
+    cut = {s: ((r[0], r[1]) if s in 'ns' else (r[2], r[3])) for s, r, _ in W if s not in paths}
+    walls_round(lot, skip=[s for s, _, _ in W if s in paths], cut=cut)
+    # the yard: what is left inside the wings
+    yx0 = max([x0 + WT] + [r[1] for s, r, _ in W if s == 'w'])
+    yx1 = min([x1 - WT] + [r[0] for s, r, _ in W if s == 'e'])
+    yz0 = max([z0 + WT] + [r[3] for s, r, _ in W if s == 'n'])
+    yz1 = min([z1 - WT] + [r[2] for s, r, _ in W if s == 's'])
+    return yx0, yx1, yz0, yz1
+
+
+def court(lot):
+    seed = int(lot['x0'] * 3 + lot['z0'])
+    rnd = random.Random(seed)
+    yx0, yx1, yz0, yz1 = courtyard(lot, 'window', seed=seed)
+    L = lot['base']
+    if yx1 - yx0 > 3 and yz1 - yz0 > 3:
+        tree((yx0 + yx1) / 2 + rnd.uniform(-0.6, 0.6), (yz0 + yz1) / 2 + rnd.uniform(-0.6, 0.6), L, rnd.choice(['kaki', 'pine', 'leaf']), 0.9)
+        jars(yx1 - 2.6, yz1 - 1.8, L, 5)
+
+
+def garden(lot):
+    """An inner lot: a walled yard with trees, a lawn, a well, sauce jars and a storehouse."""
+    x0, x1, z0, z1 = rect(lot)
+    L = lot['base']
+    rnd = random.Random(int(x0 * 5 + z0))
+    qb('yard', x0, x1, z0, z1, L, L + 0.03)
+    qb('grass', x0 + WT, x0 + (x1 - x0) * 0.45, z0 + WT, z1 - WT, L, L + 0.05)
+    walls_round(lot)
+    sx0, sx1, sz0, sz1 = x1 - WT - 4.2, x1 - WT, z0 + WT, z0 + WT + 3.0
+    wing_body(sx0, sx1, sz0, sz1, L, L + 2.9)
+    spec(sx0, sx1, sz0, sz1, L + 2.9, {'n': 0.0, 'e': 0.0, 's': 0.4, 'w': 0.4})
+    facade(wface('s', sx0, sx1, sz0, sz1), L - 0.1, L + 2.7, 'doors')
+    for k in range(3):
+        tree(x0 + 2.0 + rnd.uniform(0, (x1 - x0) * 0.2), z0 + 2.4 + k * (z1 - z0 - 4.8) / 2, L, rnd.choice(['pine', 'kaki', 'leaf']), 0.85)
+    well(x1 - 2.6, (z0 + z1) / 2 + 0.8, L)
+    jars(x1 - 3.4, z1 - 2.6, L, 6)
+
+
+POND = (-37.5, -32.0, -37.0, -30.5)
+PAVILION = (-33.6, -31.0, -37.4, -34.8)
+
+
+def pond(lot):
+    x0, x1, z0, z1 = rect(lot)
+    L = lot['base']
+    qb('yard', x0, x1, z0, z1, L, L + 0.03)
+    qb('grass', x0 + WT, x1 - WT, z0 + WT, z1 - WT, L, L + 0.05)
+    shared = [s for s in 'nswe' if any(o.get('role') == 'pond' for o in neighbours(rect(lot), s))]
+    walls_round(lot, skip=shared)
+    px0, px1, pz0, pz1 = max(POND[0], x0), min(POND[1], x1), max(POND[2], z0), min(POND[3], z1)
+    if px1 > px0 and pz1 > pz0:
+        qb('water', px0, px1, pz0, pz1, L, L + 0.09)
+        r = 0.35  # the stone rim, the parts of it in this lot
+        for (a0, a1, b0, b1) in ((POND[0] - r, POND[1] + r, POND[2] - r, POND[2]), (POND[0] - r, POND[1] + r, POND[3], POND[3] + r),
+                                 (POND[0] - r, POND[0], POND[2], POND[3]), (POND[1], POND[1] + r, POND[2], POND[3])):
+            c0, c1, d0, d1 = max(a0, x0), min(a1, x1), max(b0, z0), min(b1, z1)
+            if c1 > c0 and d1 > d0:
+                qb('stone', c0, c1, d0, d1, L, L + 0.3)
+        rnd = random.Random(3)
+        for _ in range(9):
+            lx, lz = rnd.uniform(POND[0] + 0.5, POND[1] - 0.5), rnd.uniform(POND[2] + 0.5, POND[3] - 0.5)
+            if x0 < lx < x1 and z0 < lz < z1 and not (PAVILION[0] - 0.3 < lx < PAVILION[1] + 0.3 and PAVILION[2] - 0.3 < lz < PAVILION[3] + 0.3):
+                cone('leaf', lx, lz, L + 0.1, 0.03, 0.4, 0.4, 10)
+                ico('lotus', lx + 0.1, lz, L + 0.2, 0.1, 0)
+    ax0, ax1, az0, az1 = PAVILION
+    if x0 <= ax0 and ax1 <= x1 and z0 <= az0 and az1 <= z1:  # the little pavilion over the water
+        qb('wood', ax0, ax1, az0, az1, L + 0.35, L + 0.5)
+        for (px, pz) in ((ax0 + 0.2, az0 + 0.2), (ax1 - 0.2, az0 + 0.2), (ax1 - 0.2, az1 - 0.2), (ax0 + 0.2, az1 - 0.2)):
+            cone('red', px, pz, L, 2.7, 0.1, 0.09, 8)
+        spec(ax0, ax1, az0, az1, L + 2.85, {k: 0.55 for k in 'nswe'}, rise=1.4)
+    for (tx, tz) in ((-37.6, -28.2), (-31.8, -27.8), (-35.5, -38.0)):
+        if x0 < tx < x1 and z0 < tz < z1:
+            tree(tx, tz, L, 'pine', 0.85)
+
+
+def haengak(lots):
+    """The palace corridor along the CT mid path: one long roof, a closed outer wall with red
+    posts and high windows, open toward a pine garden behind."""
+    T, L = lots[0]['top'], lots[0]['base']
+    z0, z1 = min(l['z0'] for l in lots), max(l['z1'] for l in lots)
+    x0, xd, x1 = 22, 26.2, 36
+    spec(x0, xd, z0, z1, T, {'w': OH, 'e': 0.5, 'n': 0.0, 's': 0.0})
+    wing_body(x0, x0 + 0.4, z0, z1, L, T)
+    qb('band', xd - 0.3, xd, z0, z1, T - 0.45, T - 0.2)
+    qb('red', xd - 0.3, xd, z0, z1, T - 0.75, T - 0.45)  # the beam over the colonnade
+    qb('stone', x0 + 0.4, xd, z0, z1, L, L + 0.3)
+    qb('plaster', x0 + 0.4, xd, z0, z0 + 0.4, L, T - 0.45); qb('plaster', x0 + 0.4, xd, z1 - 0.4, z1, L, T - 0.45)
+    z = z0 + 1.2
+    while z < z1 - 0.8:
+        cone('red', xd - 0.15, z, L + 0.3, T - 0.75 - L - 0.3, 0.16, 0.15, 10)
+        z += 2.4
+    for l in lots:
+        for f in path_faces(l, only='w'):
+            facade(f[:5], L - 0.1, T - 0.2, 'haengak')
+    # the garden
+    qb('grass', xd, x1, z0, z1, L, L + 0.05)
+    pwall(x1 - WT, x1, z0, z1, L)
+    pwall(xd, x1 - WT, z0, z0 + WT, L)
+    pwall(xd, x1 - WT, z1 - WT, z1, L)
+    pts = [(28.0, -36), (31.0, -30), (28.5, -24), (31.5, -17), (29.0, -10)]
+    for (ax, az), (bx, bz) in zip(pts, pts[1:]):  # a gravel walk
+        n = 8
+        for i in range(n):
+            t = i / n
+            cx, cz = ax + (bx - ax) * t, az + (bz - az) * t
+            qb('yard', cx - 0.5, cx + 0.5, cz - 0.5, cz + 0.5, L, L + 0.07)
+    for (tx, tz, k) in ((29.5, -33.5, 'pine'), (33.5, -27.5, 'pine'), (29.0, -21.5, 'leaf'), (33.2, -14.5, 'pine'), (29.2, -11.5, 'kaki'), (33.8, -34.5, 'leaf')):
+        tree(tx, tz, L, k, 1.1)
+
+
+def shop(lot):
+    seed = int(lot['x0'])
+    yx0, yx1, yz0, yz1 = courtyard(lot, 'shop', deep=5.5, side_deep=4.5, seed=seed)
+    L = lot['base']
+    if yx1 - yx0 > 2.5 and yz1 - yz0 > 2.5:
+        jars(yx0 + 0.6, yz1 - 1.8, L, 3)
+        tree(yx1 - 1.6, yz0 + 1.8, L, 'leaf', 0.75)
+
+
+def mountains():
+    """Far ridges past the north and west edges (drawn only; the fog greys them)."""
+    bm = B['mtn']
+
+    def strip(xa, xb, ya, yb, nx, ny, h):
+        rows = [[bm.verts.new((xa + (xb - xa) * i / nx, ya + (yb - ya) * j / ny, h(xa + (xb - xa) * i / nx, ya + (yb - ya) * j / ny)))
+                 for i in range(nx + 1)] for j in range(ny + 1)]
+        for j in range(ny):
+            for i in range(nx):
+                bm.faces.new([rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]])
+
+    def ridge(u, t):
+        env = max(0.0, math.sin(math.pi * t)) ** 0.8
+        return -6 + env * (38 + 22 * math.sin(u * 0.021 + 1.0) + 13 * math.sin(u * 0.057 + 2.0) + 7 * math.sin(u * 0.13 + 0.5))
+
+    # north: Blender y 115..330 (game z -115..-330); west: x -330..-115
+    strip(-340, 340, 115, 330, 68, 20, lambda x, y: ridge(x, (y - 115) / 215))
+    strip(-330, -115, -220, 300, 20, 52, lambda x, y: ridge(y + 400, (-115 - x) / 215))
+
+
+# --------------------------------------------------------------------- build all --
+gang = [l for l in HANOK if l['role'] == 'haengak']
+for lot in HANOK:
+    r = lot['role']
+    if r == 'house': house(lot)
+    elif r == 'cafe': house(lot, 'glass')
+    elif r == 'wall': garden_wall(lot)
+    elif r == 'fort': fort(lot)
+    elif r == 'court': court(lot)
+    elif r == 'garden': garden(lot)
+    elif r == 'pond': pond(lot)
+    elif r == 'shop': shop(lot)
+if gang:
+    haengak(sorted(gang, key=lambda l: l['z0']))
+mountains()
+
+
+def framed(build):
+    for sp in SPECS:
         before = set(bpy.data.objects)
-        m = build(lot)
+        build(sp)
         bpy.context.view_layer.update()  # (matrix_world is stale until the scene updates)
         for o in set(bpy.data.objects) - before:
-            o.matrix_world = m @ o.matrix_world
-    return run
+            o.matrix_world = sp['m'] @ o.matrix_world
 
 
-@placed
-def tiles(lot):
-    m, R, ends = roof_of(lot)
+def tiles(sp):
     bt, bu = bmesh.new(), bmesh.new()
-    skirt(bt, bu, **R, ends=ends, rows=3 if lot['type'] == 'house' else 1, period=1.0, amp=0.08,
-          thick=0.18 if lot['type'] == 'house' else 0.1)
+    house_ = sp['kind'] == 'house'
+    skirt(bt, bu, **sp['R'], ends=sp['ends'], rows=3 if house_ else 1, period=1.0, amp=0.08, thick=0.18 if house_ else 0.1)
     bu.free()
     mesh_obj(bt, 'tiles', recalc=False)
-    return m
 
 
-@placed
-def soffit(lot):
-    m, R, ends = roof_of(lot)
+def soffit(sp):
     bt, bu = bmesh.new(), bmesh.new()
-    skirt(bt, bu, **R, ends=ends, rows=3 if lot['type'] == 'house' else 1, period=2.4,
-          thick=0.18 if lot['type'] == 'house' else 0.1)
+    house_ = sp['kind'] == 'house'
+    skirt(bt, bu, **sp['R'], ends=sp['ends'], rows=3 if house_ else 1, period=2.4, thick=0.18 if house_ else 0.1)
     bt.free()
     mesh_obj(bu, 'soffit', recalc=False)
-    return m
 
 
-@placed
-def ridges(lot):
-    m, R, ends = roof_of(lot)
-    if lot['type'] == 'wall':
-        box(R['ox1'] - R['ox0'], 0.24, 0.16, (R['ox0'] + R['ox1']) / 2, 0, R['z_in'] + 0.04)
+def ridges(sp):
+    R = sp['R']
+    if sp['kind'] == 'wall':
+        box(R['ox1'] - R['ox0'], 0.24 if R['oy1'] - R['oy0'] > 0.8 else 0.16, 0.14, (R['ox0'] + R['ox1']) / 2, 0, R['z_in'] + 0.03)
     else:
-        hip_gable_ridges(R, ends, 0.0, w=0.26, segs=2)
-    return m
+        hip_gable_ridges(R, sp['ends'], 0.0, w=0.26, segs=2)
 
 
-@placed
-def gables(lot):
-    m, R, ends = roof_of(lot)
+def gables(sp):
     bm = bmesh.new()
-    if lot['type'] == 'wall':
-        gable_tris(bm, R, 0.0, 0.0, inset=0.05)
-    elif ends < 1.0:
-        gable_tris(bm, R, ends, 0.0)
+    R = sp['R']
+    if sp['kind'] == 'wall':
+        if R['oy1'] - R['oy0'] > 0.8:
+            gable_tris(bm, R, 0.0, 0.0, inset=0.05)
+    elif sp['ends'] < 1.0:
+        gable_tris(bm, R, sp['ends'], 0.0)
     if len(bm.faces):
         mesh_obj(bm, 'gable')
     else:
         bm.free()
-    return m
 
 
-def each(fn, types=('house', 'wall')):
-    for lot in LOTS:
-        if lot['type'] in types:
-            fn(lot)
-
-
-reset(); each(tiles); export('sl_v_roof')
-reset(); each(soffit); export('sl_v_soffit')
-reset(); each(ridges); export('sl_v_ridge')
-reset(); each(gables); export('sl_v_gable')
-
-# ------------------------------------------- the house walls toward the paths --
-
-
-def faces(lot):
-    """(axis, fixed, outward, u0, u1, level) for each run of path along a house's walls,
-    in Blender coordinates; axis 'x' = the face runs along Blender x."""
-    x0, x1, z0, z1 = lot['x0'], lot['x1'], lot['z0'], lot['z1']
-    for side, runs in lot['sides'].items():
-        for u0, u1, lv in runs:
-            if lv is None:
-                continue
-            if side == 'n': yield 'x', -z0, 1, u0, u1, lv
-            if side == 's': yield 'x', -z1, -1, u0, u1, lv
-            if side == 'w': yield 'y', x0, -1, -u1, -u0, lv
-            if side == 'e': yield 'y', x1, 1, -u1, -u0, lv
-
-
-def on_face(bm, axis, fixed, out, a0, a1, z0, z1, d0, d1):
-    """A box on a wall face: a0..a1 along it, z0..z1, d0..d1 out from it."""
-    if axis == 'x':
-        quad_box(bm, a0, a1, fixed + out * d0 if out > 0 else fixed - d1, fixed + out * d1 if out > 0 else fixed - d0, z0, z1)
-    else:
-        quad_box(bm, fixed + d0 if out > 0 else fixed - d1, fixed + d1 if out > 0 else fixed - d0, a0, a1, z0, z1)
-
-
-wood, frame_bm, paper = bmesh.new(), bmesh.new(), bmesh.new()
-for lot in LOTS:
-    if lot['type'] not in ('house', 'wall'):
-        continue
-    T = lot['top']
-    for axis, fixed, out, u0, u1, lv in faces(lot):
-        if u1 - u0 < 1.5 or T - lv < (3.0 if lot['type'] == 'house' else 3.6):
-            continue
-        base = lv + 0.9  # over the stone base band
-        top = T - 0.2
-        # the plate under the eave and the sill over the base, the whole run
-        on_face(wood, axis, fixed, out, u0, u1, top - 0.3, top, 0, 0.07)
-        on_face(wood, axis, fixed, out, u0, u1, base, base + 0.16, 0, 0.06)
-        n = max(1, round((u1 - u0) / 2.4))
-        posts = [u0 + (u1 - u0) * k / n for k in range(n + 1)]
-        for k, u in enumerate(posts):
-            a = min(max(u - 0.1, u0), u1 - 0.2)
-            on_face(wood, axis, fixed, out, a, a + 0.2, base, top - 0.3, 0, 0.08)
-        # a tall wall is two storeys: a rail between them, and a row of windows on each
-        rows = [(lv + 1.5, min(lv + 2.4, top - 0.45))]
-        if top - lv >= 5.0:
-            on_face(wood, axis, fixed, out, u0, u1, lv + 3.0, lv + 3.18, 0, 0.07)
-            rows.append((lv + 3.6, min(lv + 4.4, top - 0.45)))
-        # a lattice window in every other bay (only where the wall is a storey high or more)
-        for k, (zz0, zz1) in ((k, r) for r in rows for k in range(n)):
-            if (k + int(abs(u0))) % 2:
-                continue
-            a, b = posts[k], posts[k + 1]
-            if b - a < 1.6:
-                continue
-            mid = (a + b) / 2
-            w0, w1 = mid - 0.55, mid + 0.55
-            if zz1 - zz0 < 0.5:
-                continue
-            on_face(paper, axis, fixed, out, w0, w1, zz0, zz1, 0, 0.02)
-            f = 0.06
-            on_face(frame_bm, axis, fixed, out, w0 - f, w1 + f, zz0 - f, zz0, 0, 0.07)
-            on_face(frame_bm, axis, fixed, out, w0 - f, w1 + f, zz1, zz1 + f, 0, 0.07)
-            on_face(frame_bm, axis, fixed, out, w0 - f, w0, zz0, zz1, 0, 0.07)
-            on_face(frame_bm, axis, fixed, out, w1, w1 + f, zz0, zz1, 0, 0.07)
-            for i in range(1, 4):
-                c = w0 + (w1 - w0) * i / 4
-                on_face(frame_bm, axis, fixed, out, c - 0.015, c + 0.015, zz0, zz1, 0.02, 0.05)
-            for i in range(1, 3):
-                c = zz0 + (zz1 - zz0) * i / 3
-                on_face(frame_bm, axis, fixed, out, w0, w1, c - 0.015, c + 0.015, 0.02, 0.05)
-
-reset(); mesh_obj(wood, 'wood'); export('sl_v_wood')
-reset(); mesh_obj(frame_bm, 'frame'); export('sl_v_frame')
-reset(); mesh_obj(paper, 'paper'); export('sl_v_paper')
-print('village exported to', out)
+reset(); framed(tiles); export('sl_v_roof')
+reset(); framed(soffit); export('sl_v_soffit')
+reset(); framed(ridges); mesh_obj(B.pop('band'), 'band'); export('sl_v_ridge')
+reset(); framed(gables); export('sl_v_gable')
+for c in list(B):
+    reset()
+    mesh_obj(B[c], c, recalc=c != 'mtn')
+    export('sl_far_mtn' if c == 'mtn' else 'sl_v_' + c)
+print('village exported to', out, 'roofs', len(SPECS))

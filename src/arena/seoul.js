@@ -29,6 +29,7 @@ const LV = { g: 0, u: FH, h: 2 * FH, l: -FH, a: 0, y: FH, m: 2 * FH, b: FH, c: 0
 // grey-box palette: one colour per level so heights read at a glance
 const COL = { g: 0xc9c4ba, u: 0xb7c6d6, h: 0x8faac6, l: 0xc9b493, a: 0xc9c4ba, y: 0xc9a978, m: 0xb9b2a4, b: 0xd2c8b4, c: 0x74777d, r: 0x74777d };
 const WALLC = [0x8b8f96, 0x979ba2, 0x83878e];
+const FORT_STONE = 0x8f8a80;
 const STAIR_STONE = [0xc9bea8, 0xb9ae98], STAIR_CONCRETE = [0xb6b8b9, 0xa5a8aa];
 const POND = 0x7fb8c9, RAIL = 0x6d737b, DECK = 0x9fb3c6;
 
@@ -189,6 +190,31 @@ function sideRuns(r) {
   }
   return out;
 }
+/**
+ * What each hanok lot becomes (the empty-space plan; tools/blender/seoulvillage.py builds it):
+ *   court   houses along the paths round a yard (the A long block)
+ *   garden  an inner lot of that block: a walled yard, trees, a well, sauce jars
+ *   pond    the lotus pond garden between A and B
+ *   haengak the palace corridor east of B, a pine garden behind it
+ *   shop    the hanok shops either side of the market lane
+ *   cafe    the hanok cafe where the old town meets the street
+ *   fort    the fortress wall on the map's west and north edges
+ * Every other lot stays a house or a garden wall. A role changes only what is drawn: the
+ * collider is the lot's whole block, as before.
+ */
+function roleOf(l) {
+  const short = Math.min(l.x1 - l.x0, l.z1 - l.z0);
+  const path = Object.values(l.sides).some((runs) => runs.length > 0);
+  if (l.type === 'wall') return l.x0 <= -HX || l.z0 <= -HZ ? 'fort' : 'wall';
+  if (l.type !== 'house') return l.type;
+  if (l.x0 >= -61 && l.x1 <= -22 && l.z0 >= -11 && l.z1 <= 28 && short >= 8) return path ? 'court' : 'garden';
+  if ((l.x0 === -39 && l.x1 === -29 && l.z0 === -39) || (l.x0 === -39 && l.x1 === -30 && l.z0 === -34)) return 'pond';
+  if (l.x0 === 22 && l.x1 === 36 && l.z0 >= -37 && l.z1 <= -8) return 'haengak';
+  if (l.z0 === 16 && l.z1 === 28 && l.x1 <= 22) return 'shop';
+  if (l.x0 === 22 && l.z0 === 14) return 'cafe';
+  return 'house';
+}
+const YARD_ROLES = ['court', 'garden', 'pond', 'haengak', 'shop'];
 const LOTS = LOT_RECTS.flatMap((r) => {
   const [top, kind, cap] = r.v.split('|');
   return splitLot(r, kind === 'hanok' ? 10 : 14).map((q) => {
@@ -197,12 +223,30 @@ const LOTS = LOT_RECTS.flatMap((r) => {
     const short = Math.min(q.x1 - q.x0, q.z1 - q.z0);
     const type = cap !== '' ? 'capped' : kind === 'modern' ? 'block' : short <= 2 ? 'wall' : 'house';
     const rise = type === 'house' ? +Math.min(0.45 * short, 3.0).toFixed(2) : type === 'wall' ? 0.45 : 0;
-    return { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, top: +top, low, kind, type, cap: cap === '' ? null : +cap, rise, sides: sideRuns(q) };
+    const lot = { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, top: +top, low, kind, type, cap: cap === '' ? null : +cap, rise, sides: sideRuns(q) };
+    lot.base = Math.min(low + 1.0, lot.top - 1.4); // the stone plinth's top: yards and floors stand on it
+    lot.role = roleOf(lot);
+    return lot;
   });
 });
 const WALLS = LOTS.flatMap((r, j) => {
-  const T = r.top, L = Math.min(r.low + 1.0, T - 1.4), K = KIT[r.kind];
+  const T = r.top, L = r.base, K = KIT[r.kind];
   const body = K.body[j % K.body.length];
+  if (YARD_ROLES.includes(r.role)) {
+    // the model draws everything over the plinth (wings, yard, walls, trees); the collider is the old block
+    return [
+      slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, L, T + Math.max(0.35, r.rise * 0.5), HID),
+    ];
+  }
+  if (r.role === 'fort') {
+    // stone, crenellated by the model; the collider reaches the merlons' tops
+    return [
+      slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, L, T, { c: FORT_STONE, noEdge: true }),
+      slab(r.x0, r.x1, r.z0, r.z1, T, T + 0.75, HID),
+    ];
+  }
   if (r.type === 'capped') {
     const C = r.cap;
     return [
@@ -537,8 +581,16 @@ function terrace() {
 function village() {
   const V = (name, c) => look(name, 0, 0, c);
   return [V('sl_v_roof', 0x4a4744), V('sl_v_soffit', 0x5a3d2a), V('sl_v_ridge', 0x37322f), V('sl_v_gable', 0x7b4a2b),
-    V('sl_v_wood', 0x6b4329), V('sl_v_frame', 0x4f2f1e), V('sl_v_paper', 0xf3e8cf)];
+    V('sl_v_wood', 0x6b4329), V('sl_v_frame', 0x4f2f1e), V('sl_v_paper', 0xf3e8cf),
+    // the yards, gardens, shops and corridor (the empty-space plan)
+    V('sl_v_plaster', 0xe6dcc6), V('sl_v_yard', 0xc9a978), V('sl_v_grass', 0x8fae6a), V('sl_v_leaf', 0x5f8f4a),
+    V('sl_v_pine', 0x3f6b45), V('sl_v_trunk', 0x5b4330), V('sl_v_fruit', 0xe0782a), V('sl_v_jar', 0x5a3220),
+    V('sl_v_stone', 0x9d988e), V('sl_v_water', 0x5f9fb8), V('sl_v_lotus', 0xe8a0b8), V('sl_v_red', 0xa8322b),
+    V('sl_v_awn_r', 0xb5413a), V('sl_v_awn_b', 0x3e4f8a), V('sl_v_awn_y', 0xc9a13a),
+    V('sl_v_glass', 0x9fc8dc), V('sl_v_shop', 0x2e2620)];
 }
+// the far ridges past the north and west edges (drawn only)
+const FAR = [look('sl_far_mtn', 0, 0, 0x6f8c7a)];
 
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -560,6 +612,7 @@ export const SEOUL = {
     floorColor: COL.g,
     sky: { top: 0x4a7fd0, horizon: 0xe8c9b0, below: 0x8a8f99, fog: [140, 520] },
     railStyle: { c: RAIL },
+    far: FAR,
     sites: [
       { x: -56, y: FH, z: -26, r: 9 },
       { x: -4, z: -24, r: 8 },
