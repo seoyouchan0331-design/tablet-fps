@@ -45,6 +45,10 @@ export function setBindings(bindings) {
   }
 }
 
+/** The free cursor's edge turn: the band at each screen edge, and the turn at its outer limit (px of look per second). */
+const EDGE_BAND = 0.08;
+const EDGE_SPEED = 1100;
+
 export class Input {
   constructor(canvas, config) {
     this.canvas = canvas;
@@ -63,7 +67,13 @@ export class Input {
     this._pendingWheel = 0;
 
     this.pointerLocked = false;
-    this._lockRefused = false;
+    // No Pointer Lock API at all (Safari on iPad with a mouse or trackpad): the
+    // free cursor looks from the start, and turns on at the screen's edge.
+    this._lockRefused = !canvas?.requestPointerLock;
+    this._lockAsked = 0; // when a lock was last asked for (0: none pending)
+    this._cursor = { x: 0, y: 0, in: false }; // the free cursor, while over the game
+    this._lastFrame = 0;
+    this._uiOpen = false;
     this._lastTouch = -1e9;
     this._uiCheck = 0;
     this.enabled = true;
@@ -96,11 +106,15 @@ export class Input {
       lockerror: () => {
         // refused twice in a row (not just "too soon after Esc"): the page may
         // never capture the mouse here; look with the free cursor instead
+        this._lockAsked = 0;
         this._lockErrors = (this._lockErrors ?? 0) + 1;
         if (this._lockErrors >= 2) this._lockRefused = true;
       },
       touchstart: () => {
         this._lastTouch = performance.now();
+      },
+      mouseout: (e) => {
+        if (!e.relatedTarget) this._cursor.in = false; // left the window
       },
       blur: this._onBlur.bind(this),
       contextmenu: (e) => e.preventDefault(),
@@ -115,6 +129,7 @@ export class Input {
     addEventListener('mousemove', this._bound.mousemove);
     addEventListener('wheel', this._bound.wheel, { passive: true });
     addEventListener('blur', this._bound.blur);
+    document.addEventListener('mouseout', this._bound.mouseout);
     document.addEventListener('pointerlockchange', this._bound.lockchange);
     document.addEventListener('pointerlockerror', this._bound.lockerror);
     addEventListener('touchstart', this._bound.touchstart, { passive: true, capture: true });
@@ -129,6 +144,7 @@ export class Input {
     removeEventListener('mousemove', this._bound.mousemove);
     removeEventListener('wheel', this._bound.wheel);
     removeEventListener('blur', this._bound.blur);
+    document.removeEventListener('mouseout', this._bound.mouseout);
     document.removeEventListener('pointerlockchange', this._bound.lockchange);
     document.removeEventListener('pointerlockerror', this._bound.lockerror);
     removeEventListener('touchstart', this._bound.touchstart, { capture: true });
@@ -156,6 +172,11 @@ export class Input {
 
   requestPointerLock() {
     if (this.uiNeedsCursor()) return;
+    if (!this.canvas.requestPointerLock) {
+      this._lockRefused = true;
+      return;
+    }
+    this._lockAsked = performance.now();
     // Chrome returns a promise that rejects if the document is not eligible
     // (headless capture, an iframe, a lock request too soon after an exit).
     // An unhandled rejection there shows up as a page error in the harness, so
@@ -193,9 +214,7 @@ export class Input {
 
   _onMouseDown(e) {
     if (!this.enabled || !this._realMouse(e)) return;
-    // a click into the game itself (or the touch controls' open screen), never a button or panel
-    const onGame = e.target === this.canvas || (!!e.target?.closest?.('[data-hud]') && !e.target.closest('button'));
-    if (!this.pointerLocked && !onGame) return;
+    if (!this.pointerLocked && !this._onGame(e.target)) return;
     if (!this.pointerLocked && e.button === 0) this.requestPointerLock();
     this._pendingDown.add(`Mouse${e.button}`);
   }
@@ -205,14 +224,45 @@ export class Input {
     this._pendingUp.add(`Mouse${e.button}`);
   }
 
+  /** A point in the game itself (or the touch controls' open screen), never a button or panel. */
+  _onGame(target) {
+    return target === this.canvas || (!!target?.closest?.('[data-hud]') && !target.closest('button'));
+  }
+
   _onMouseMove(e) {
     if (!this.enabled || this.frozen) return;
-    // not captured: only where capture is refused for good (an embed that does
-    // not allow it), and only over the game itself, the cursor drives the look
-    if (!this.pointerLocked && !(this._lockRefused && e.target === this.canvas && this._realMouse(e))) return;
-    // movementX/Y is already relative and unaffected by cursor clamping.
-    this._rawLook.x += e.movementX ?? 0;
-    this._rawLook.y += e.movementY ?? 0;
+    if (this.pointerLocked) {
+      // movementX/Y is already relative and unaffected by cursor clamping.
+      this._rawLook.x += e.movementX ?? 0;
+      this._rawLook.y += e.movementY ?? 0;
+      return;
+    }
+    // not captured: only where capture is refused for good (iPad Safari, an embed
+    // that does not allow it), and only over the game itself, the cursor drives the look
+    if (!this._lockRefused || !this._realMouse(e)) return;
+    const c = this._cursor;
+    const dx = Number.isFinite(e.movementX) ? e.movementX : c.in ? e.clientX - c.x : 0;
+    const dy = Number.isFinite(e.movementY) ? e.movementY : c.in ? e.clientY - c.y : 0;
+    c.x = e.clientX;
+    c.y = e.clientY;
+    c.in = this._onGame(e.target);
+    if (!c.in) return;
+    this._rawLook.x += dx;
+    this._rawLook.y += dy;
+  }
+
+  /**
+   * The free cursor can't move past the screen's edge, so held there it keeps
+   * turning: faster the closer it is to the edge (pixels of look per second).
+   */
+  _edgeTurn(dt) {
+    const c = this._cursor;
+    if (!this._lockRefused || this.pointerLocked || !c.in || this._uiOpen) return;
+    const w = innerWidth, h = innerHeight, bx = w * EDGE_BAND, by = h * EDGE_BAND;
+    const ex = c.x < bx ? -(1 - c.x / bx) : c.x > w - bx ? 1 - (w - c.x) / bx : 0;
+    const ey = c.y < by ? -(1 - c.y / by) : c.y > h - by ? 1 - (h - c.y) / by : 0;
+    this._rawLook.x += ex * EDGE_SPEED * dt;
+    this._rawLook.y += ey * EDGE_SPEED * 0.5 * dt;
   }
 
   _onWheel(e) {
@@ -222,7 +272,10 @@ export class Input {
 
   _onLockChange() {
     this.pointerLocked = document.pointerLockElement === this.canvas;
-    if (this.pointerLocked) this._lockRefused = false;
+    if (this.pointerLocked) {
+      this._lockRefused = false;
+      this._lockErrors = 0;
+    }
     if (!this.pointerLocked) this._onBlur();
   }
 
@@ -270,6 +323,7 @@ export class Input {
   /** Losing focus must release every held key, or the player runs forever. */
   _onBlur() {
     this.touchState.cancelAll();
+    this._cursor.in = false;
     this._adsToggled = false;
     this._leanLatch = 0;
     for (const code of this.down) this._pendingUp.add(code);
@@ -292,6 +346,21 @@ export class Input {
     }
     this._pendingDown.clear();
     this._pendingUp.clear();
+
+    const now = performance.now();
+    const dt = this._lastFrame ? Math.min(0.1, (now - this._lastFrame) / 1000) : 0;
+    this._lastFrame = now;
+    // a lock request the browser neither granted nor refused: it never will
+    if (this.pointerLocked) this._lockAsked = 0;
+    else if (this._lockAsked && now - this._lockAsked > 800) {
+      this._lockAsked = 0;
+      this._bound.lockerror();
+    }
+    if (this._lockRefused && !this.pointerLocked && ++this._uiCheck >= 10) {
+      this._uiCheck = 0;
+      this._uiOpen = this.uiNeedsCursor();
+    }
+    if (!this.frozen) this._edgeTurn(dt);
 
     const s = this.config.sensitivity;
     this.look.x = this.frozen ? 0 : this._rawLook.x * s;

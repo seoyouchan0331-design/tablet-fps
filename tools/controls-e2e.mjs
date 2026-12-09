@@ -1,7 +1,8 @@
 /**
  * Controls settings end to end (iPad emulation): rebind Jump to J, drag the
  * DASH button to the middle, reload — both survive; crouch holds while the
- * stick is pushed to full (auto-sprint).
+ * stick is pushed to full (auto-sprint); with no pointer lock (Safari on iPad)
+ * the free cursor turns the view and keeps turning at the screen edge.
  *   CHROME_PATH=/opt/pw-browsers/chromium node tools/controls-e2e.mjs [--port=4173]
  */
 import { chromium, devices } from 'playwright';
@@ -82,6 +83,40 @@ const st = await p.evaluate(() => window.__ENGINE__.ctx.peek('player').movement.
 await cdp2.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 console.log('stance after crouch with stick held', st);
 if (st !== 'crouch') fail('crouch did not hold while moving');
+
+// ---- a mouse with no pointer lock (Safari on iPad): the cursor looks, the edge keeps turning --
+{
+  const c2 = await b.newContext(ipad());
+  await c2.addInitScript(() => { delete Element.prototype.requestPointerLock; });
+  const q = await c2.newPage();
+  q.on('pageerror', (e) => fail('page error ' + String(e).slice(0, 200)));
+  await q.goto(gameUrl(`http://127.0.0.1:${PORT}/`), { waitUntil: 'commit' });
+  await q.waitForFunction(() => window.__READY__ === true, null, { timeout: 600000, polling: 2000 });
+  await q.waitForSelector('[data-act=practice]', { timeout: 30000 });
+  await q.evaluate(() => document.querySelector('[data-act=practice]').click());
+  await q.waitForTimeout(400);
+  await q.evaluate(() => document.querySelector('.ow-loadout .start')?.click());
+  await q.waitForTimeout(1500);
+  const v = q.viewportSize();
+  const yaw = () => q.evaluate(() => window.__ENGINE__.ctx.peek('player').yaw);
+  const turn = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+  await q.mouse.move(v.width / 2, v.height / 2);
+  await q.waitForTimeout(200);
+  const y0 = await yaw();
+  await q.mouse.move(v.width / 2 + 120, v.height / 2, { steps: 6 });
+  await q.waitForTimeout(300);
+  const y1 = await yaw();
+  console.log('free-cursor move turned', turn(y0, y1).toFixed(3));
+  if (turn(y0, y1) < 0.05) fail('moving the mouse without pointer lock did not turn the view');
+  await q.mouse.move(v.width - 3, v.height / 2, { steps: 6 });
+  await q.waitForTimeout(200);
+  const y2 = await yaw();
+  await q.waitForTimeout(400);
+  const y3 = await yaw();
+  console.log('cursor held at the edge turned', turn(y2, y3).toFixed(3));
+  if (turn(y2, y3) < 0.2) fail('the cursor at the screen edge did not keep turning');
+  await c2.close();
+}
 
 console.log(failed ? 'CONTROLS FAILED' : 'CONTROLS OK');
 await b.close();
