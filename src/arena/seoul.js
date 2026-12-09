@@ -533,8 +533,17 @@ function terminal() {
   // a parked city bus along the east edge (a backdrop)
   out.push(slab(11.8, 14, 40.6, 50, 0, 3.0, HID), look('sl_bus', 12.9, 45.3, 0xe9e8e0));
   out.push(slab(11.75, 14.05, 40.6, 50, 1.4, 2.4, { ...S, deco: true, c: 0x3f8f63 }));
-  // hedge planters on the plaza's north edge, open in the middle
-  for (const [x0, x1] of [[-13, -7], [6, 11]]) {
+  // the spawn wall: the terminal's sign wall across the plaza's north edge. Nobody on the
+  // defenders' side can see into the spawn down the market lane; the way out is round its
+  // ends (west past the canopy, east before the bus)
+  out.push(slab(-8, 8, 40.2, 41.4, 0, 0.4, { ...S, c: 0xb4ada0 }));
+  out.push(slab(-7.9, 7.9, 40.3, 41.3, 0.4, 3.2, { ...S, c: 0xe6e6df }));
+  out.push(slab(-7.95, 7.95, 40.25, 41.35, 2.2, 2.7, { ...S, deco: true, c: 0x3f8f63 }));
+  out.push(slab(-8.1, 8.1, 40.1, 41.5, 3.2, 3.5, { ...S, c: 0x55635c }));
+  out.push(slab(-6, -1, 41.3, 41.4, 0.7, 2.0, { ...S, deco: true, c: 0x5b84b8 })); // the route map (spawn side)
+  out.push(slab(1, 6, 40.1, 40.2, 0.6, 2.1, { ...S, deco: true, c: 0xd9655a })); // a poster (road side)
+  // hedges at its ends, low, beside the ways out
+  for (const [x0, x1] of [[-13, -10.5], [8.6, 11]]) {
     out.push(slab(x0, x1, 40.2, 41.4, 0, 0.5, { ...S, c: 0xb4ada0 }));
     out.push(slab(x0 + 0.2, x1 - 0.2, 40.4, 41.2, 0.5, 1.1, { ...S, c: HEDGE }));
   }
@@ -592,6 +601,23 @@ function village() {
 // the far ridges past the north and west edges (drawn only)
 const FAR = [look('sl_far_mtn', 0, 0, 0x6f8c7a)];
 
+// the setup line: during the setup the defenders stay north of z -6.5 (the square's north
+// edge, the foot of A's stair, the south end of the C street). One panel per run of open ground.
+const PREP_Z = -6.5;
+const PREP = (() => {
+  const out = [], k = Math.floor(PREP_Z + HZ);
+  let i0 = null;
+  for (let i = 0; i <= NX; i++) {
+    const open = i < NX && !!at(i, k);
+    if (open && i0 === null) i0 = i;
+    if (!open && i0 !== null) {
+      out.push(slab(i0 - HX, i - HX, PREP_Z - 0.2, PREP_Z + 0.2, -4, 14, { hidden: true }));
+      i0 = null;
+    }
+  }
+  return out;
+})();
+
 const SHELL = [
   { x: 0, y: 12, z: HZ - 0.5, w: W, h: 40, d: 1, wall: true, hidden: true },
   { x: 0, y: 12, z: -(HZ - 0.5), w: W, h: 40, d: 1, wall: true, hidden: true },
@@ -619,10 +645,11 @@ export const SEOUL = {
       { x: 56, z: -18, r: 9 },
     ],
     bombSpawns: {
-      attack: [[-6, 10, 42, 48]], // clear of the kiosks, canopy posts and the bus
+      attack: [[-6, 6, 42, 48]], // behind the spawn wall, clear of the kiosks, canopy posts and the bus
       defend: [[12, 28, -49, -41]], // clear of the pavilion
     },
     prepTime: 10,
+    prepWalls: PREP, // solid for the defenders during the setup only
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
     boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market(), ...terminal(), ...terrace(), ...village()],

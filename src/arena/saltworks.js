@@ -552,8 +552,23 @@ const MID = [
   ...banner(-7.5, 19.3, -0.4), ...banner(11.5, 19.3, -0.4),
 ];
 
+/**
+ * A spawn wall: plaster on a stone footing under a stone coping, two banners on the spawn's side.
+ * Each spawn has one across the mid avenue, so nobody can see into a spawn from the other
+ * side (the avenue runs straight from one spawn to the other); the ways out are round its ends.
+ */
+function spawnWall(x0, x1, z0, z1, y, h, faceZ) {
+  return [
+    slab(x0, x1, z0, z1, y, y + 0.4, { c: STONE2, noEdge: true }),
+    slab(x0 + 0.1, x1 - 0.1, z0 + 0.1, z1 - 0.1, y + 0.4, y + h - 0.4, { c: PLASTER[0], noEdge: true }),
+    slab(x0 - 0.1, x1 + 0.1, z0 - 0.1, z1 + 0.1, y + h - 0.4, y + h, { c: STONE, noEdge: true }),
+    ...banner(x0 + (x1 - x0) * 0.25, faceZ, y + h - 0.5), ...banner(x0 + (x1 - x0) * 0.75, faceZ, y + h - 0.5),
+  ];
+}
+
 // ---- T: the spawn yard and the warehouses ------------------------------------------
 const T_SIDE = [
+  ...spawnWall(-5, 11, 37, 38, TL, 4, 38.04),
   slab(10.6, 13, 41, 49.5, TL, TL + 3.45, { hidden: true }),
   put('sw_truck', 11.8, 45.1, 0, TL, 0xf4f2ec, { plain: true }), put('sw_truckdark', 11.8, 45.1, 0, TL, 0x2e3237, { plain: true }),
   ...crate(-4, 40.5, TL), ...crate(-2.8, 40.7, TL), ...crate(-3.4, 40.6, TL + 1.2), 
@@ -563,6 +578,7 @@ const T_SIDE = [
 // ---- CT: the headquarters with the control tower ------------------------------------
 const HQT = FH + 7.0; // the headquarters' roof
 const CT_SIDE = [
+  ...spawnWall(-3, 9, -47.5, -46.5, FH, 3.6, -46.46),
   slab(HQ[0], HQ[1], HQ[2], HQ[3], BASE, HQT, { c: PLASTER[2] }),
   slab(HQ[0] - 0.1, HQ[1] + 0.1, HQ[2] - 0.1, HQ[3] + 0.1, HQT - 0.3, HQT + 0.1, { c: STONE, noEdge: true, deco: true }),
   slab(HQ[0] + 3, HQ[1] - 3, HQ[2] + 1, HQ[3] - 1, HQT, HQT + 3.6, { c: PLASTER[0] }), // the control tower
@@ -711,7 +727,7 @@ export const SALTWORKS = {
       { x: 80, y: FH, z: -1, r: 9 },
     ],
     bombSpawns: {
-      attack: [[-5, 9, 40, 57]],
+      attack: [[-3, 8, 40, 57]], // behind the spawn wall
       defend: [[-4, 21, -59, -49]],
     },
     prepTime: 10,
