@@ -12,7 +12,7 @@ import { clamp, clamp01, lerp, damp, DEG } from './mathx.js';
 import { Loadout } from './loadout.js';
 import { HAND_DETAIL } from './hands.js';
 import { pelletOffsets } from './pellets.js';
-import { getSkin } from './skins.js';
+import { getSkin, modelOf } from './skins.js';
 
 const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
 
@@ -171,7 +171,7 @@ export class WeaponSystem {
       // Shotgun and sniper only exist as low-poly models.
       // A skinned gun is always the low-poly one (skins recolour its slots).
       const skin = this._skinOf(id);
-      const model = ctx.config.q?.lite || !builders[id] || skin !== 'default' ? lowpoly(id) : builders[id]();
+      const model = ctx.config.q?.lite || !builders[id] || skin !== 'default' ? lowpoly(id, modelOf(id, skin)) : builders[id]();
       const entry = this.viewmodel.addWeapon(model, def);
       tris += entry.tris;
       this.states.set(id, {
@@ -317,15 +317,17 @@ export class WeaponSystem {
   /**
    * Put a skin on a gun now (the inventory calls this). On a PC a gun leaving or
    * taking its default look changes model: detailed by default, low-poly skinned.
+   * A skin with its own model (skins.js modelOf) swaps the gun's geometry too.
    */
   setSkin(id, skinId) {
     const entry = this.viewmodel?.weapons.get(id);
     if (!entry) return;
     const skin = getSkin(id, skinId).id;
+    const key = modelOf(id, skin);
     const lowNow = entry.model.accent !== undefined;
     const wantLow = this.ctx.config.q?.lite || !this._builders?.[id] || skin !== 'default';
-    if (lowNow !== wantLow) {
-      const model = wantLow ? lowpoly(id) : this._builders[id]();
+    if (lowNow !== wantLow || (wantLow && (entry.model.modelKey ?? id) !== key)) {
+      const model = wantLow ? lowpoly(id, key) : this._builders[id]();
       this.viewmodel.replaceWeapon(model, entry.def);
     }
     this.mats.paint?.(id, skin);

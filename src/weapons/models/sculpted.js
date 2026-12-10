@@ -12,9 +12,14 @@
 import * as THREE from 'three';
 import GUNS from './guns.json' with { type: 'json' };
 
-/** How dark full occlusion gets, and how far a convex bevel lightens toward white. */
+/** How dark full occlusion gets, and how far a convex bevel lightens toward white (skins set their own). */
 const AO_FLOOR = 0.4;
 const EDGE_LIFT = 0.2;
+
+/** The material's bevel-highlight strength (a uniform, so skins change it without a recompile). */
+export function edgeUniform(m) {
+  return (m.userData.edgeLift ??= { value: EDGE_LIFT });
+}
 
 function bytes(b64) {
   const s = atob(b64);
@@ -125,20 +130,22 @@ export function shadeTexture(id) {
 export function shadeMaterial(m, id) {
   const s = shadeTexture(id);
   if (!s) return m;
+  m.userData.shadeKey = id; // a skin with its own model rebinds its atlas (materials.js paint)
   m.onBeforeCompile = (sh) => {
     sh.uniforms.shadeMap = { value: s.tex };
     sh.uniforms.shadeOn = s.ready;
+    sh.uniforms.edgeLift = edgeUniform(m);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 shadeUv;\nattribute float edge;\nvarying vec2 vShadeUv;\nvarying float vEdge;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\n\tvShadeUv = shadeUv;\n\tvEdge = edge;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D shadeMap;\nuniform float shadeOn;\nvarying vec2 vShadeUv;\nvarying float vEdge;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D shadeMap;\nuniform float shadeOn;\nuniform float edgeLift;\nvarying vec2 vShadeUv;\nvarying float vEdge;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
 \tif (vShadeUv.x >= 0.0) {
 \t\tfloat ao = mix(1.0, texture2D(shadeMap, vShadeUv).r, shadeOn);
-\t\tdiffuseColor.rgb = mix(diffuseColor.rgb * mix(${AO_FLOOR.toFixed(2)}, 1.0, ao), vec3(1.0), vEdge * ${EDGE_LIFT.toFixed(2)});
+\t\tdiffuseColor.rgb = mix(diffuseColor.rgb * mix(${AO_FLOOR.toFixed(2)}, 1.0, ao), vec3(1.0), vEdge * edgeLift);
 \t}`
       );
   };

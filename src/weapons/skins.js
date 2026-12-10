@@ -9,11 +9,17 @@
  *   metal   barrel, bolt, sights            (lp_metal)
  *   dark    ports, slots, magazine          (lp_dark)
  *   grip    grip and stock rubber           (lp_grip)
+ *   glow    energy channels                 (lp_glow, only on skin models)
  *
- * A skin names any of them as { color, rough, metal, glow } — `glow` is an
- * emissive strength (0..2) in the slot's own colour, for neon parts. Slots it
+ * A skin names any of them as { color, rough, metal, glow, edge } — `glow` is an
+ * emissive strength (0..2) in the slot's own colour, for neon parts; `edge` how
+ * far the bevel highlight lifts toward white (0.2 standard; low on black parts). Slots it
  * leaves out keep the standard look. The 'default' skin of every gun is the
  * standard look itself.
+ *
+ * A premium skin can also bring its own model: `model: 'gilded'` builds the gun
+ * from guns.json key 'rifle@gilded' (tools/blender/guns.py) instead of the
+ * standard sculpt, same rig. `bundle` groups skins sold together.
  *
  *   skinsFor('rifle')            every skin of a gun, default first
  *   getSkin('rifle', id)         that skin, or the default when unknown
@@ -39,7 +45,7 @@ export const CATEGORIES = [
   ['MELEE', ['knife']],
 ];
 
-export const SLOTS = ['body', 'accent', 'metal', 'dark', 'grip'];
+export const SLOTS = ['body', 'accent', 'metal', 'dark', 'grip', 'glow'];
 
 /** Rarity tiers: label and colour on the cards. */
 export const RARITY = {
@@ -55,6 +61,7 @@ const BASE = {
   metal: [0x7d8692, 0.35, 0.75],
   dark: [0x16191d, 0.6, 0.2],
   grip: [0x23272c, 0.85, 0.0],
+  glow: [0xfff2d0, 0.4, 0.0],
 };
 export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a };
 
@@ -70,6 +77,20 @@ const KNIVES = [
   { id: 'butterfly', label: 'BUTTERFLY', rarity: 'legend' },
 ];
 SKINS.set('knife', KNIVES);
+
+/** Bundles: id -> label. Their skins carry `bundle: id`. */
+export const BUNDLES = { 'gilded-edge': 'GILDED EDGE' };
+
+// GILDED EDGE: mirror gold blades on a black gun, white-gold energy channels.
+const GILDED = {
+  body: { color: 0x1a1c21, rough: 0.42, metal: 0.55, edge: 0.05 },
+  accent: { color: 0xf7c84e, rough: 0.24, metal: 0.88, edge: 0.3 },
+  metal: { color: 0x2b2f36, rough: 0.35, metal: 0.8, edge: 0.06 },
+  dark: { color: 0x0f1013, rough: 0.5, metal: 0.3, edge: 0.04 },
+  grip: { color: 0x141518, rough: 0.8, metal: 0.0, edge: 0.03 },
+  glow: { color: 0xffe2a0, rough: 0.4, metal: 0.0, glow: 2.2 },
+};
+SKINS.get('rifle').push({ id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED });
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;
 
@@ -101,21 +122,28 @@ export function getSkin(gun, id) {
   return list.find((s) => s.id === id) ?? list[0] ?? DEFAULT;
 }
 
+/** The guns.json model a gun wears with this skin: 'rifle', or 'rifle@gilded' for a skin with its own model. */
+export function modelOf(gun, id) {
+  const m = getSkin(gun, id).model;
+  return m ? `${gun}@${m}` : gun;
+}
+
 /** The slot a low-poly material key belongs to, or null (hands, reticle...). */
 export function slotOf(key) {
   if (key === 'lp_body') return 'body';
   if (key === 'lp_metal') return 'metal';
   if (key === 'lp_dark') return 'dark';
   if (key === 'lp_grip') return 'grip';
+  if (key === 'lp_glow') return 'glow';
   if (key.startsWith('lp_accent')) return 'accent';
   return null;
 }
 
-/** [colour, roughness, metalness, glow] of one slot of a gun wearing a skin. */
+/** [colour, roughness, metalness, glow, edge] of one slot of a gun wearing a skin. */
 export function slotLook(gun, id, slot) {
   const base = slot === 'accent' ? [ACCENT[gun] ?? 0x888888, 0.45, 0.05] : BASE[slot] ?? BASE.body;
   const p = getSkin(gun, id).parts?.[slot];
-  return [p?.color ?? base[0], p?.rough ?? base[1], p?.metal ?? base[2], p?.glow ?? 0];
+  return [p?.color ?? base[0], p?.rough ?? base[1], p?.metal ?? base[2], p?.glow ?? (slot === 'glow' ? 1.5 : 0), p?.edge ?? 0.2];
 }
 
 /** A saved/received skin map, cleaned: { gun: id } with known ids only. */

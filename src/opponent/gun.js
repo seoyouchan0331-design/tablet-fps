@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lowpoly } from '../weapons/models/lowpoly.js';
 import { LOWPOLY_PALETTE, paintSlot } from '../weapons/materials.js';
-import { slotOf } from '../weapons/skins.js';
+import { slotOf, modelOf } from '../weapons/skins.js';
 import { shadeMaterial, withShadeUv } from '../weapons/models/sculpted.js';
 
 export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
@@ -60,20 +60,36 @@ function skinMat(key, gun, skin) {
     const m = new THREE.MeshStandardMaterial();
     m.name = `tp_${ck}`;
     paintSlot(m, gun, skin, slot);
-    shadeMaterial(m, gun);
+    shadeMaterial(m, modelOf(gun, skin));
     _mats.set(ck, m);
   }
   return _mats.get(ck);
 }
 
-/** Put a skin on a gun buildGun made (its meshes take that skin's materials). */
+/**
+ * Put a skin on a gun buildGun made (its meshes take that skin's materials).
+ * A skin with its own model swaps the meshes; the group itself stays (parent, pose).
+ */
 export function skinGun(g, gun, skin) {
+  const key = modelOf(gun, skin);
+  if ((g.userData.model ?? gun) !== key) {
+    const fresh = buildGun(gun, skin);
+    for (const mesh of [...g.children]) {
+      if (!mesh.userData.key) continue;
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+    for (const mesh of [...fresh.children]) g.add(mesh);
+    g.userData.model = key;
+    g.userData.muzzle = fresh.userData.muzzle;
+  }
   for (const mesh of g.children) if (mesh.userData.key) mesh.material = skinMat(mesh.userData.key, gun, skin);
 }
 
 /** One gun as a THREE.Group (body + magazine + slide), shadows on. */
-export function buildGun(id) {
-  const m = lowpoly(id);
+export function buildGun(id, skin = 'default') {
+  const model = modelOf(id, skin);
+  const m = lowpoly(id, model);
   const by = new Map();
   place(m.body.build(), null, by);
   const n = m.nodes;
@@ -84,12 +100,13 @@ export function buildGun(id) {
   const g = new THREE.Group();
   g.name = `tp-${id}`;
   for (const [key, list] of by) {
-    const mesh = new THREE.Mesh(mergeGeometries(list, false), skinMat(key, id, 'default'));
+    const mesh = new THREE.Mesh(mergeGeometries(list, false), skinMat(key, id, skin));
     mesh.userData.key = key;
     mesh.castShadow = true;
     g.add(mesh);
     for (const x of list) x.dispose();
   }
   g.userData.muzzle = new THREE.Vector3().fromArray(n.muzzle);
+  g.userData.model = model;
   return g;
 }

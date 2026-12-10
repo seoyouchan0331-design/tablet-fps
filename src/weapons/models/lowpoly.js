@@ -377,9 +377,9 @@ function plain(asm) {
   };
 }
 
-/** Swap in the Blender model's body and moving parts where it has them. */
-function sculpt(id, model) {
-  const have = new Set(sculptedParts(id));
+/** Swap in the Blender model's body and moving parts where it has them (`key`: guns.json entry). */
+function sculpt(id, model, key = id) {
+  const have = new Set(sculptedParts(key));
   const [retPart, retPos] = RETICLE[id] ?? [];
   const extra = (part) =>
     part === retPart
@@ -390,8 +390,8 @@ function sculpt(id, model) {
         }
       : null;
   const moving = {};
-  for (const [name, asm] of Object.entries(model.moving)) moving[name] = have.has(name) ? sculptedPart(id, name, extra(name)) : plain(asm);
-  return { ...model, body: sculptedPart(id, 'body', extra('body')), moving, sculpted: true };
+  for (const [name, asm] of Object.entries(model.moving)) moving[name] = have.has(name) ? sculptedPart(key, name, extra(name)) : plain(asm);
+  return { ...model, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
 const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody };
@@ -400,8 +400,9 @@ export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotg
 /**
  * Low-poly model with the detailed model's rig contract.
  * @param {'rifle'|'smg'|'pistol'|'shotgun'|'sniper'} id
+ * @param {string} [key] guns.json model ('rifle@gilded' for a skin with its own model; skins.js modelOf)
  */
-export function lowpoly(id) {
+export function lowpoly(id, key = id) {
   const ref = DETAILED[id]();
   const moving = {};
   for (const [name, asm] of Object.entries(ref.moving)) {
@@ -434,5 +435,7 @@ export function lowpoly(id) {
   const extra = id === 'shotgun' || id === 'sniper' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
-  return hasSculpted(id) && !globalThis.__noSculpt ? sculpt(id, model) : model;
+  if (globalThis.__noSculpt) return model;
+  if (key !== id && hasSculpted(key)) return sculpt(id, model, key);
+  return hasSculpted(id) ? sculpt(id, model) : model;
 }

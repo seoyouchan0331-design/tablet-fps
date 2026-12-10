@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { slotOf, slotLook, SLOTS } from './skins.js';
-import { shadeMaterial } from './models/sculpted.js';
+import { slotOf, slotLook, SLOTS, modelOf } from './skins.js';
+import { shadeMaterial, edgeUniform } from './models/sculpted.js';
 
 /**
  * The weapon material set.
@@ -876,6 +876,7 @@ export const LOWPOLY_PALETTE = {
   lp_metal: [0x7d8692, 0.35, 0.75],
   lp_dark: [0x16191d, 0.6, 0.2],
   lp_grip: [0x23272c, 0.85, 0.0],
+  lp_glow: [0xfff2d0, 0.4, 0.0],
   lp_glove: [0x4a515b, 0.8, 0.0],
   lp_sleeve: [0x2d4a6e, 0.9, 0.0],
   lp_accent_rifle: [0xff7a1f, 0.45, 0.05],
@@ -887,7 +888,8 @@ export const LOWPOLY_PALETTE = {
 
 /** Set one slot's look (weapons/skins.js) on a material. */
 export function paintSlot(m, gun, skinId, slot) {
-  const [color, roughness, metalness, glow] = slotLook(gun, skinId, slot);
+  const [color, roughness, metalness, glow, edge] = slotLook(gun, skinId, slot);
+  edgeUniform(m).value = edge;
   m.color.setHex(color);
   m.roughness = roughness;
   m.metalness = metalness;
@@ -941,11 +943,14 @@ export class WeaponMaterials {
     return m;
   }
 
-  /** Put a skin on a gun's own materials (those forGun made). */
+  /** Put a skin on a gun's own materials (those forGun made), with its model's baked shading. */
   paint(gun, skinId) {
+    const key = modelOf(gun, skinId);
     for (const slot of SLOTS) {
       const m = this.cache.get(`${gun}:${slot}`);
-      if (m) paintSlot(m, gun, skinId, slot);
+      if (!m) continue;
+      paintSlot(m, gun, skinId, slot);
+      if (m.userData.shadeKey !== key) shadeMaterial(m, key);
     }
   }
 

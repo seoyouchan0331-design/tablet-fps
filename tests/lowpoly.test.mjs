@@ -119,3 +119,34 @@ test('sculpted guns: every part has the shading attributes, and code-built extra
     }
   }
 });
+
+test('a skin with its own model (GILDED EDGE rifle) keeps the rifle rig and stays within budget', async () => {
+  const { modelOf, skinsFor } = await import('../src/weapons/skins.js');
+  const skin = skinsFor('rifle').find((s) => s.model);
+  assert.ok(skin, 'a rifle skin with a model');
+  const key = modelOf('rifle', skin.id);
+  assert.equal(key, `rifle@${skin.model}`);
+  assert.equal(modelOf('rifle', 'default'), 'rifle');
+  const ref = lowpoly('rifle');
+  const lp = lowpoly('rifle', key);
+  assert.equal(lp.modelKey, key);
+  assert.deepEqual(lp.nodes, ref.nodes, 'same rig nodes');
+  assert.deepEqual(Object.keys(lp.moving).sort(), Object.keys(ref.moving).sort());
+  let tris = 0;
+  const keys = new Set();
+  for (const asm of [lp.body, ...Object.values(lp.moving)]) {
+    const s = stats(asm.build());
+    tris += s.tris;
+    s.keys.forEach((k) => keys.add(k));
+  }
+  assert.ok(tris < 6000, `${tris} tris`);
+  assert.ok(keys.has('lp_glow') && keys.has('lp_accent_rifle') && keys.has('lp_reticle'), [...keys].join());
+  // nothing ahead of the optic rises into the ADS window (y > 0.105 forward of the tube and its rail)
+  const body = lp.body.build();
+  for (const [k, g] of body) {
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      if (p.getZ(i) < -0.085) assert.ok(p.getY(i) < 0.105, `${k} vertex at z ${p.getZ(i).toFixed(3)} y ${p.getY(i).toFixed(3)}`);
+    }
+  }
+});

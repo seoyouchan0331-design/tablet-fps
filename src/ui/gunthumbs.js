@@ -8,6 +8,7 @@
  * few WebGL contexts): pictures asked for together are drawn together.
  */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildGun, skinGun } from '../opponent/gun.js';
 import { buildKnife } from '../weapons/knife.js';
 
@@ -43,6 +44,11 @@ function drawQueue() {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.25;
     const scene = new THREE.Scene();
+    // reflections for metal skins (mirror gold reads black without something to reflect)
+    const pmrem = new THREE.PMREMGenerator(r);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.8;
+    pmrem.dispose();
     scene.add(new THREE.HemisphereLight(0xe8f4ff, 0x2a3440, 2.4));
     const key = new THREE.DirectionalLight(0xffffff, 2.6);
     key.position.set(-2, 3, 2);

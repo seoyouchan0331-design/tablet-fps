@@ -142,6 +142,56 @@ def tube(mat, rout, rin, z0, z1, x=0, y=0, seg=24, **kw):
         f.append([O1 + i, O1 + j, I1 + j, I1 + i])      # front annulus
     return tag(mesh_obj('tube', v, f), mat, **kw)
 
+def _inset(poly, d, cap=3.5):
+    """Offset a closed 2D polygon inward by d (mitred, the mitre clamped to cap * d)."""
+    n = len(poly)
+    area = sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n))
+    sgn = 1 if area > 0 else -1          # CCW: inward is the left normal
+    out = []
+    for i in range(n):
+        p0, p1, p2 = np.array(poly[i - 1]), np.array(poly[i]), np.array(poly[(i + 1) % n])
+        e0 = (p1 - p0) / np.linalg.norm(p1 - p0); e1 = (p2 - p1) / np.linalg.norm(p2 - p1)
+        n0 = sgn * np.array([-e0[1], e0[0]]); n1 = sgn * np.array([-e1[1], e1[0]])
+        b = n0 + n1
+        if np.linalg.norm(b) < 1e-6:
+            b = n0
+        b /= np.linalg.norm(b)
+        k = d / max(np.dot(b, n0), 1e-3)
+        out.append(tuple(p1 + b * min(k, cap * d)))
+    return out
+
+def blade(outline, mat, cx=0.0, t=0.003, e=0.0007, d=0.004):
+    """A knife-edged plate: [z, y] outline (game space), spine half-thickness t at x = cx,
+    tapering over a chamfer d wide to half-thickness e at the rim. The chamfers are flagged
+    for the edge highlight (the bright bevels of a polished blade)."""
+    n = len(outline)
+    inner = _inset(outline, d)
+    v = ([B(cx + e, y, z) for z, y in outline] + [B(cx - e, y, z) for z, y in outline] +
+         [B(cx + t, y, z) for z, y in inner] + [B(cx - t, y, z) for z, y in inner])
+    OP, OM, IP, IM = 0, n, 2 * n, 3 * n
+    f = [[IP + i for i in range(n)], [IM + i for i in range(n)][::-1]]
+    flag = []
+    for i in range(n):
+        j = (i + 1) % n
+        flag += [len(f), len(f) + 1]
+        f.append([OP + i, OP + j, IP + j, IP + i])
+        f.append([OM + j, OM + i, IM + i, IM + j])
+        f.append([OM + i, OM + j, OP + j, OP + i])
+    o = tag(mesh_obj('blade', v, f), mat, bevel=0)
+    o['flag'] = flag
+    return o
+
+def ribbon(points, w, mat, cx, th=0.0012):
+    """A thin strip w wide along a [z, y] polyline, th thick at x = cx (glow channels)."""
+    P = [np.array(p, float) for p in points]
+    up, dn = [], []
+    for i, p in enumerate(P):
+        a = P[max(i - 1, 0)]; b = P[min(i + 1, len(P) - 1)]
+        t = (b - a) / np.linalg.norm(b - a)
+        nrm = np.array([-t[1], t[0]]) * w / 2
+        up.append(tuple(p + nrm)); dn.append(tuple(p - nrm))
+    return side(up + dn[::-1], th, mat, cx=cx, bevel=0)
+
 def boolean(target, cutter, op='DIFFERENCE'):
     m = target.modifiers.new('b', 'BOOLEAN')
     m.operation = op
@@ -184,6 +234,8 @@ def finish(o):
         vs = [me.vertices[v].co for v in p.vertices]
         per = sum((vs[i] - vs[(i + 1) % len(vs)]).length for i in range(len(vs)))
         vals[p.index] = 1 if lim and 2 * p.area / max(per, 1e-9) < lim else 0
+    for i in o.get('flag', []):   # faces a builder marked by hand (blade knife edges)
+        vals[i] = 1
     flag.data.foreach_set('value', vals)
     n = sum(len(p.vertices) - 2 for p in me.polygons)
     if n > 250:
@@ -571,7 +623,106 @@ def sniper():
     return parts
 
 
-BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper}
+# ------------------------------------------------------ skin: GILDED EDGE --
+def rifle_gilded():
+    """GILDED EDGE rifle: a black rifle wrapped in mirror-gold knife blades, white-gold
+    energy channels. Same rig as the rifle. Rules from the game:
+      - nothing forward of the optic rises above y 0.104 (it would show in the ADS window)
+      - the handguard's lower half (z -0.15 .. -0.30) stays clear for the support hand
+      - the blades flank the muzzle, never cover it (flash and tracers start there)"""
+    ACC = 'lp_accent_rifle'
+    GLOW = 'lp_glow'
+    bore = 0.075
+    body = []
+    # ---- black core ----
+    up = side([[0.056, 0.060], [0.056, 0.094], [0.047, 0.1036], [-0.146, 0.1036], [-0.146, 0.062], [-0.05, 0.058]], 0.032, 'lp_body', bevel=0.003)
+    cut(up, box('x', 0.012, 0.015, 0.04, x=0.017, y=0.0795, z=-0.054))
+    body.append(up)
+    body.append(box('lp_dark', 0.004, 0.014, 0.038, x=0.0122, y=0.0795, z=-0.054, bevel=0))
+    lo = side([[0.052, 0.059], [0.052, 0.036], [0.034, 0.030], [-0.016, 0.030], [-0.022, 0.006], [-0.128, 0.006],
+               [-0.134, 0.040], [-0.140, 0.059]], 0.029, 'lp_body', bevel=0.003)
+    body.append(lo)
+    body.append(side([[-0.018, 0.016], [-0.016, 0.002], [-0.132, 0.002], [-0.13, 0.016]], 0.034, 'lp_body', bevel=0.003))
+    tg = side([[0.050, 0.032], [0.050, 0.010], [0.040, 0.002], [-0.014, 0.002], [-0.022, 0.006], [-0.022, 0.032]], 0.011, 'lp_body', bevel=0.002)
+    cut(tg, side([[0.042, 0.04], [0.038, 0.012], [0.030, 0.009], [-0.008, 0.009], [-0.014, 0.014], [-0.014, 0.04]], 0.03, 'x'))
+    body.append(tg)
+    body.append(side([[0.050, 0.032], [0.088, 0.036], [0.124, -0.062], [0.12, -0.072], [0.084, -0.072],
+                      [0.07, -0.04], [0.064, -0.02], [0.054, -0.012], [0.05, 0.004]], 0.027, 'lp_grip', bevel=0.005, segs=3, angle=30))
+    # gold grip heel, swept back to a point
+    body.append(blade([[0.080, -0.064], [0.121, -0.066], [0.152, -0.100], [0.112, -0.088], [0.082, -0.084]], ACC, t=0.0145, e=0.006, d=0.004))
+    # short rail under the optic only
+    body.append(box('lp_metal', 0.022, 0.007, 0.15, y=0.1005, z=-0.02, bevel=0.0012, segs=1))
+    for i in range(6):
+        body.append(box('lp_metal', 0.024, 0.0035, 0.012, y=0.1055, z=0.044 - i * 0.0235, bevel=0.0008, segs=1))
+    body.append(rod('lp_metal', 0.0155, 0.05, 0.19, y=bore, seg=16, bevel=0.002))
+    body.append(rod('lp_dark', 0.0185, 0.054, 0.064, y=bore, seg=8, flat=True, bevel=0.0012))
+    # skeletal black stock and rubber pad
+    st = side([[0.128, 0.097], [0.236, 0.106], [0.242, 0.1], [0.242, 0.012], [0.228, 0.004], [0.196, 0.028],
+               [0.16, 0.05], [0.128, 0.056]], 0.032, 'lp_body', bevel=0.003)
+    cut(st, side([[0.17, 0.084], [0.222, 0.09], [0.222, 0.03], [0.204, 0.03]], 0.05, 'x'))
+    body.append(st)
+    body.append(box('lp_grip', 0.035, 0.1, 0.012, y=0.055, z=0.247, bevel=0.003, segs=2))
+    # stock blades: a cheek blade over the top running past the butt, a spur below
+    body.append(blade([[0.10, 0.100], [0.16, 0.1045], [0.236, 0.112], [0.318, 0.126], [0.24, 0.097], [0.16, 0.092], [0.11, 0.092]],
+                      ACC, t=0.0195, e=0.006, d=0.006))
+    body.append(blade([[0.188, 0.036], [0.236, 0.012], [0.306, -0.034], [0.244, -0.002], [0.198, 0.022]], ACC, t=0.012, e=0.004, d=0.005))
+    # handguard: black octagon, slotted underneath
+    hg = front([(-0.0092, 0.0972), (0.0092, 0.0972), (0.0222, 0.0840), (0.0222, 0.0660), (0.0092, 0.0528),
+                (-0.0092, 0.0528), (-0.0222, 0.0660), (-0.0222, 0.0840)], -0.14, -0.386, 'lp_body', bevel=0.0025)
+    cut(hg, rod('x', 0.017, -0.13, -0.4, y=bore, seg=8, flat=True))
+    for i in range(3):
+        cut(hg, box('x', 0.008, 0.02, 0.04, y=0.056, z=-0.19 - i * 0.07, bevel=0))
+    body.append(hg)
+    body.append(rod('lp_dark', 0.0205, -0.132, -0.146, y=bore, seg=12, bevel=0.0012))
+    # barrel, a black bridge tying the blade fronts together, ported muzzle with a gold crown
+    body.append(rod('lp_metal', 0.0072, -0.13, -0.47, y=bore, seg=12, bevel=0.0006))
+    body.append(box('lp_body', 0.046, 0.016, 0.034, y=0.087, z=-0.412, bevel=0.003))
+    br = rod('lp_dark', 0.0118, -0.463, -0.499, y=bore, seg=8, flat=True, bevel=0.0018)
+    for i in range(3):
+        cut(br, box('x', 0.04, 0.007, 0.0055, y=bore + 0.001, z=-0.47 - i * 0.0095, bevel=0))
+    body.append(br)
+    body.append(rod(ACC, 0.0106, -0.497, -0.504, y=bore, seg=8, flat=True, bevel=0.001))
+    # red dot: black mount and hollow tube (keeps the ADS window clear), gold lens ring, gold hood fin
+    body.append(side([[0.018, 0.1], [0.018, 0.12], [0.008, 0.1257], [-0.02, 0.1257], [-0.024, 0.12], [-0.024, 0.1]], 0.018, 'lp_body', bevel=0.002))
+    body.append(tube('lp_body', 0.0176, 0.0158, -0.04, 0.026, y=0.142, seg=20, bevel=0.0008))
+    body.append(tube(ACC, 0.0194, 0.0158, -0.048, -0.039, y=0.142, seg=20, bevel=0.0008))
+    body.append(blade([[0.028, 0.1575], [0.0, 0.1655], [-0.03, 0.1695], [-0.047, 0.1715], [-0.04, 0.158]], ACC, t=0.006, e=0.002, d=0.003))
+    body.append(box('lp_body', 0.006, 0.011, 0.011, x=0.0205, y=0.142, z=-0.008, bevel=0.0015))
+    for sx in (-1, 1):
+        # receiver armour: wraps the lower receiver side, front point over the handguard joint,
+        # swept back past the grip to a point beside the buffer tube
+        body.append(blade([[-0.168, 0.050], [-0.13, 0.0615], [-0.06, 0.0625], [0.0, 0.0655], [0.078, 0.076],
+                           [0.034, 0.052], [-0.018, 0.0355], [-0.12, 0.0335]],
+                          ACC, cx=sx * 0.0178, t=0.0026, e=0.0006, d=0.0035))
+        # hero blade along the handguard's upper half, past the muzzle to a point
+        body.append(blade([[-0.098, 0.084], [-0.13, 0.0975], [-0.30, 0.1005], [-0.44, 0.0975], [-0.598, 0.086],
+                           [-0.50, 0.071], [-0.405, 0.061], [-0.33, 0.0745], [-0.14, 0.0765]],
+                          ACC, cx=sx * 0.0246, t=0.0032, e=0.0008, d=0.004))
+        # a second, shorter layer over the hero blade's rear half
+        body.append(blade([[-0.104, 0.0905], [-0.16, 0.0995], [-0.372, 0.0975], [-0.21, 0.0868], [-0.124, 0.0848]],
+                          ACC, cx=sx * 0.0286, t=0.0016, e=0.0005, d=0.0025))
+        # energy channel under the layer, rising to the blade's middle ahead of it
+        body.append(ribbon([[-0.118, 0.0817], [-0.34, 0.0817], [-0.43, 0.0838], [-0.548, 0.0825]], 0.0024, GLOW, cx=sx * 0.0283))
+        body.append(ribbon([[-0.335, 0.0505], [-0.43, 0.0505], [-0.535, 0.055]], 0.003, GLOW, cx=sx * 0.0078))
+    # keel under the front of the handguard (ahead of the support hand), with a short spur
+    body.append(blade([[-0.31, 0.056], [-0.405, 0.055], [-0.578, 0.059], [-0.46, 0.041], [-0.392, 0.03], [-0.372, 0.006],
+                       [-0.352, 0.032], [-0.322, 0.046]], ACC, t=0.0068, e=0.002, d=0.0035))
+    parts = {'body': assemble('body', body)}
+
+    # magazine (frame: magSeat): gold frame around a black core
+    mag = [side([[0.026, 0.006], [0.026, -0.08], [0.014, -0.14], [0.002, -0.172], [-0.052, -0.164], [-0.042, -0.13],
+                 [-0.036, -0.075], [-0.036, 0.006]], 0.021, 'lp_dark', bevel=0.002)]
+    fr = side([[0.030, 0.008], [0.030, -0.08], [0.017, -0.145], [0.004, -0.18], [-0.058, -0.17], [-0.046, -0.13],
+               [-0.040, -0.075], [-0.040, 0.008]], 0.026, ACC, bevel=0.0025)
+    cut(fr, side([[0.017, -0.012], [0.017, -0.085], [0.006, -0.13], [-0.026, -0.124], [-0.026, -0.075], [-0.026, -0.012]], 0.05, 'x'))
+    mag.append(fr)
+    mag.append(blade([[0.016, -0.172], [0.006, -0.19], [-0.07, -0.184], [-0.06, -0.168]], ACC, t=0.0145, e=0.005, d=0.004))
+    parts['magazine'] = assemble('magazine', mag)
+    parts.update(ar_moving())
+    return parts
+
+
+BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):
@@ -656,7 +807,7 @@ def _tris(o, gun):
         width[p.index] = 2 * p.area / max(per, 1e-9)
     g = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1)   # blender -> game
     P = g(co[vi]); N = g(ln[li])
-    node = RIG[gun]['nodes'].get(NODE_OF.get(o.name, ''), None)
+    node = RIG[gun.split('@')[0]]['nodes'].get(NODE_OF.get(o.name, ''), None)
     if node:
         R = _euler(*node.get('rot', [0, 0, 0]))
         P = P @ R.T + np.array(node['pos']); N = N @ R.T
@@ -673,7 +824,7 @@ def edges(gun, objs, bvh, rays=16):
     total = 0
     for o in objs:
         me = o.data
-        node = RIG[gun]['nodes'].get(NODE_OF.get(o.name, ''), None)
+        node = RIG[gun.split('@')[0]]['nodes'].get(NODE_OF.get(o.name, ''), None)
         R = _euler(*node.get('rot', [0, 0, 0])) if node else np.eye(3)
         T = np.array(node['pos']) if node else np.zeros(3)
         at = me.color_attributes.new('edge', 'BYTE_COLOR', 'CORNER')
