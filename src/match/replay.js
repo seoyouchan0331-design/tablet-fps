@@ -32,20 +32,20 @@ const CSS = `
   box-shadow: inset 0 0 0 4px rgba(255,60,60,.75), inset 0 0 80px rgba(255,40,40,.25); }
 .ow-killcam.on { display: block; }
 .ow-killcam .tag { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 6px 16px;
-  border-radius: 6px; background: rgba(160,20,20,.85); color: #fff; letter-spacing: .12em;
-  font: 800 16px "Inter","Helvetica Neue",Arial,sans-serif; white-space: nowrap; }
+  border-radius: 0; background: rgba(160,20,20,.85); color: #fff; letter-spacing: .12em;
+  font: 800 16px var(--ff-d); white-space: nowrap; }
 .ow-killcam .bar { position: absolute; left: 20%; right: 20%; bottom: 18px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); }
 .ow-killcam .bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #ff4a4a; }
 .ow-spec { position: fixed; inset: 0; pointer-events: none; z-index: 30; display: none; }
 .ow-spec.on { display: block; }
 .ow-spec .top { position: absolute; top: 124px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
-.ow-spec .tag { padding: 6px 16px; border-radius: 8px; background: rgba(14,18,24,.85); border: 1px solid rgba(61,242,255,.5);
-  color: #fff; text-align: center; font: 800 15px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .12em; white-space: nowrap; }
-.ow-spec .tag small { display: block; font-size: 10px; letter-spacing: .2em; color: #3df2ff; }
-.ow-spec button { pointer-events: auto; width: 48px; height: 48px; border-radius: 10px; border: 1px solid rgba(61,242,255,.5);
-  background: rgba(14,18,24,.8); color: #dff; font: 800 18px "Inter","Helvetica Neue",Arial,sans-serif; }
-.ow-spec .note { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 6px;
-  background: rgba(14,18,24,.7); color: #b9c4cf; font: 700 11px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .14em; white-space: nowrap; }
+.ow-spec .tag { padding: 6px 16px; border-radius: 0; background: rgba(22,28,40,.85); border: 1px solid rgba(63,216,242,.5);
+  color: #fff; text-align: center; font: 800 15px var(--ff-d); letter-spacing: .12em; white-space: nowrap; }
+.ow-spec .tag small { display: block; font-size: 10px; letter-spacing: .2em; color: var(--sel); }
+.ow-spec button { pointer-events: auto; width: 48px; height: 48px; border-radius: 0; border: 1px solid rgba(63,216,242,.5);
+  background: rgba(22,28,40,.8); color: var(--ink); font: 800 18px var(--ff-d); }
+.ow-spec .note { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 0;
+  background: rgba(22,28,40,.7); color: var(--mute); font: 700 11px var(--ff-d); letter-spacing: .14em; white-space: nowrap; }
 .ow-killcam-on .ow-touch, .ow-killcam-on .ow-vitals, .ow-killcam-on .ow-ammo, .ow-killcam-on .ow-cross,
 .ow-killcam-on .ow-hit, .ow-killcam-on .ow-dmg, .ow-killcam-on .ow-blood, .ow-killcam-on .ow-desat,
 .ow-killcam-on .ow-lowbeat, .ow-killcam-on .ow-hitflash, .ow-killcam-on .ow-scope { visibility: hidden !important; }

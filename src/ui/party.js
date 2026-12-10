@@ -10,32 +10,36 @@ import { MAPS, MAP_IDS } from '../arena/layout.js';
 import { PARTY_MODES, TIME_LIMITS, isTeamMode } from '../party/rules.js';
 import { BOT_LEVELS } from '../party/bots.js';
 import { el } from './util.js';
+import { installTheme, enter } from './theme.js';
 
 const CSS = `
-.ow-lobby input.name { width: 260px; height: 48px; font: 700 22px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .04em; text-transform: none; }
-.ow-plist { display: flex; flex-direction: column; gap: 6px; min-width: min(420px, 90vw); }
-.ow-plist .p { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px; background: rgba(20,28,34,.85);
-  font: 600 16px "Inter","Helvetica Neue",Arial,sans-serif; }
+.ow-lobby input.name { width: 280px; height: 50px; font: 700 26px var(--ff-d); letter-spacing: .04em; text-transform: none; border-bottom-width: 3px; }
+.ow-plist { display: flex; flex-direction: column; gap: 1px; min-width: min(440px, 90vw); background: var(--line); border: 1px solid var(--line); }
+.ow-plist .p { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: #1b2232; font: 700 var(--fs-m) var(--ff-d); letter-spacing: .04em; }
 .ow-plist .p .n { flex: 1; text-align: left; }
-.ow-plist .p.me { outline: 2px solid rgba(61,242,255,.6); }
-.ow-plist .t0 { color: #3df2ff; } .ow-plist .t1 { color: #ff7a52; }
-.ow-plist .ok { color: #7fe39a; }
-.ow-plist .lv { font: 700 12px ui-monospace,monospace; color: #a9bcc4; padding: 2px 6px; border-radius: 6px; background: rgba(61,242,255,.12); }
+.ow-plist .p.me { box-shadow: inset 4px 0 0 var(--sel); background: #202a3c; }
+.ow-plist .t0 { color: var(--sel); } .ow-plist .t1 { color: var(--foe); }
+.ow-plist .ok { color: var(--go); letter-spacing: .12em; }
+.ow-plist .lv { font: 800 var(--fs-s) var(--ff-d); letter-spacing: .1em; color: var(--mute); padding: 2px 6px; border: 1px solid var(--line); }
 .ow-feed { position: fixed; right: max(14px, env(safe-area-inset-right)); top: 64px; z-index: 12; display: flex; flex-direction: column;
-  align-items: flex-end; gap: 4px; pointer-events: none; font: 700 14px "Inter","Helvetica Neue",Arial,sans-serif; }
-.ow-feed div { padding: 4px 10px; border-radius: 8px; background: rgba(6,9,12,.66); color: #e8f4f8; }
-.ow-feed .me { background: rgba(61,242,255,.28); }
-.ow-feed .hs { color: #ffd25a; }
-.ow-board { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 13; min-width: min(460px, 92vw);
-  padding: 16px 18px; border-radius: 16px; background: rgba(6,9,12,.86); color: #e8f4f8; pointer-events: none;
-  font: 600 15px "Inter","Helvetica Neue",Arial,sans-serif; }
+  align-items: flex-end; gap: 3px; pointer-events: none; font: 700 15px var(--ff-d); letter-spacing: .04em; }
+.ow-feed div { padding: 4px 10px; background: rgba(18,24,36,.78); color: var(--ink); border-right: 3px solid transparent; animation: ow-feed-in .2s ease-out; }
+.ow-feed .me { background: rgba(63,216,242,.22); border-right-color: var(--sel); }
+.ow-feed .hs { color: var(--gold); }
+@keyframes ow-feed-in { from { opacity: 0; transform: translateX(16px); } }
+.ow-board { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 13; min-width: min(480px, 92vw);
+  padding: 0 0 12px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); pointer-events: none;
+  font: 700 var(--fs-m) var(--ff-d); letter-spacing: .04em; }
 .ow-board[hidden] { display: none; }
-.ow-board h3 { font-size: 18px; margin-bottom: 8px; text-align: center; letter-spacing: .06em; }
-.ow-board table { width: 100%; border-collapse: collapse; }
-.ow-board td { padding: 4px 8px; text-align: right; } .ow-board td:first-child { text-align: left; }
-.ow-board tr.me td { color: #3df2ff; }
-.ow-board .t1 td:first-child { color: #ff7a52; } .ow-board .t0 td:first-child { color: #3df2ff; }
-.ow-board .sub { text-align: center; margin-top: 8px; color: #a9bcc4; }
+.ow-board h3 { font: 800 var(--fs-l) var(--ff-d); letter-spacing: .12em; padding: 10px 16px; margin-bottom: 4px; text-align: center; background: #1b2232; border-bottom: 1px solid var(--line); }
+.ow-board table, .ow-lobby table { width: 100%; border-collapse: collapse; font: 700 var(--fs-m) var(--ff-d); letter-spacing: .04em; }
+.ow-lobby table { width: min(520px, 92vw); background: var(--panel); border: 1px solid var(--line); }
+.ow-board td, .ow-lobby td { padding: 5px 16px; text-align: right; border-bottom: 1px solid var(--line); }
+.ow-board td:first-child, .ow-lobby td:first-child { text-align: left; }
+.ow-board tr:first-child td, .ow-lobby tr:first-child td { font-size: var(--fs-s); letter-spacing: .18em; color: var(--mute); }
+.ow-board tr.me td, .ow-lobby tr.me td { color: var(--sel); }
+.ow-board .t1 td:first-child, .ow-lobby .t1 td:first-child { color: var(--foe); } .ow-board .t0 td:first-child, .ow-lobby .t0 td:first-child { color: var(--sel); }
+.ow-board .sub { text-align: center; margin-top: 10px; color: var(--mute); font: 700 var(--fs-s) var(--ff-d); letter-spacing: .14em; }
 `;
 
 /** Names players chose (id -> name); PartySystem keeps it in step with the roster. */
@@ -57,6 +61,7 @@ export class PartyUI {
    */
   constructor(host, on) {
     this.on = on;
+    installTheme();
     this.style = document.createElement('style');
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
@@ -70,10 +75,18 @@ export class PartyUI {
     this.secondary = 'pistol';
   }
 
-  _clear() {
+  /** @param {string} screen  the screen being built: its blocks slide in when it is new */
+  _clear(screen = '') {
+    this._fresh = this.root.hidden || this._screen !== screen;
+    this._screen = screen;
     this.root.replaceChildren();
     this.root.hidden = false;
     this.root.classList.add('in-room');
+  }
+
+  _animate() {
+    if (this._fresh) enter(this.root.children);
+    this._fresh = false;
   }
 
   _btn(parent, label, act, fn, primary = false) {
@@ -89,10 +102,11 @@ export class PartyUI {
   }
 
   showBusy(title, sub, onCancel) {
-    this._clear();
+    this._clear('busy');
     el('h2', null, this.root, title);
     if (sub) el('div', 'sub', this.root, sub);
     this._btn(el('div', 'row', this.root), 'CANCEL', 'leave', onCancel);
+    this._animate();
   }
 
   /**
@@ -103,7 +117,7 @@ export class PartyUI {
   showLobby(s) {
     // a roster update must not steal the name field from someone typing in it
     const typing = document.activeElement === this.nameEl ? { v: this.nameEl.value, at: this.nameEl.selectionStart } : null;
-    this._clear();
+    this._clear('lobby');
     if (s.offline) {
       el('div', 'label', this.root, 'VS BOTS · OFFLINE');
       el('div', 'code', this.root, 'BOTS').dataset.act = 'room-code';
@@ -220,12 +234,13 @@ export class PartyUI {
     ready.disabled = !!me?.ready;
     this._btn(row, 'LEAVE', 'leave', () => this.on.leave());
     el('div', 'sub', this.root, enough ? 'The match starts when everyone is ready.' : 'Waiting for at least one more player…');
+    this._animate();
   }
 
   /** @param {{standings:object[], teams:number[], mode:string, winner:number|null, me:number, host:boolean}} r */
   showResults(r) {
     this.board.hidden = true;
-    this._clear();
+    this._clear('results');
     let title;
     if (isTeamMode(r.mode)) {
       const myTeam = r.standings.find((p) => p.id === r.me)?.team;
@@ -240,6 +255,7 @@ export class PartyUI {
     if (r.host) this._btn(row, 'BACK TO ROOM', 'again', () => this.on.again(), true);
     else el('div', 'sub', row, 'The host can start another match.');
     this._btn(row, 'LEAVE', 'leave', () => this.on.leave());
+    this._animate();
   }
 
   _table(parent, standings, me, mode) {

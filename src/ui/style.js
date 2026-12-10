@@ -1,4 +1,5 @@
 import { FONT_STACK, FONT_DISPLAY, FONT_MONO } from './util.js';
+import { installTheme } from './theme.js';
 
 /**
  * All HUD styling lives here as one injected stylesheet.
@@ -679,6 +680,7 @@ const DEFS = `
 let installed = false;
 
 export function installStyles() {
+  installTheme(); // every screen's tokens (--ink, --sel, fonts)
   if (installed && document.getElementById('ow-ui-style')) return;
   const s = document.createElement('style');
   s.id = 'ow-ui-style';

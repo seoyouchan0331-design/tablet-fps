@@ -14,12 +14,12 @@ import { el, setStyle, setText } from './util.js';
 
 const CSS = `
 .ow-kb { position: fixed; left: 50%; top: 63%; z-index: 6; pointer-events: none; display: none;
-  transform: translate(-50%, -50%); text-align: center; font-family: "Inter","Helvetica Neue",Arial,sans-serif;
-  --kb: #3df2ff; }
+  transform: translate(-50%, -50%); text-align: center; font-family: var(--ff-d);
+  --kb: var(--sel); }
 .ow-kb .emb { position: relative; width: 64px; height: 64px; margin: 0 auto 8px; }
-.ow-kb .dia { position: absolute; inset: 8px; transform: rotate(45deg); border-radius: 8px;
+.ow-kb .dia { position: absolute; inset: 8px; transform: rotate(45deg); border-radius: 0;
   background: rgba(8,12,16,.82); border: 3px solid var(--kb); box-shadow: 0 0 14px var(--kb); }
-.ow-kb .ring { position: absolute; inset: 0; transform: rotate(45deg); border-radius: 10px; border: 2px solid var(--kb); opacity: 0; }
+.ow-kb .ring { position: absolute; inset: 0; transform: rotate(45deg); border-radius: 0; border: 2px solid var(--kb); opacity: 0; }
 .ow-kb .num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   color: #fff; font-weight: 800; font-size: 24px; }
 .ow-kb .pips { display: flex; gap: 6px; justify-content: center; margin-bottom: 6px; }

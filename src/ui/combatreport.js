@@ -15,13 +15,13 @@ import { WEAPON_DEFS } from '../weapons/defs.js';
 
 const CSS = `
 .ow-cr { position: fixed; left: max(16px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); z-index: 31; display: none;
-  width: min(340px, 44vw); color: #e9eef3; font-family: "Inter","Helvetica Neue",Arial,sans-serif; pointer-events: none; }
+  width: min(340px, 44vw); color: var(--ink); font-family: var(--ff-d); pointer-events: none; }
 .ow-cr.on { display: block; }
-.ow-cr .box { background: rgba(14,18,24,.86); border: 1px solid rgba(61,242,255,.35); border-radius: 12px; overflow: hidden; }
+.ow-cr .box { background: rgba(22,28,40,.86); border: 1px solid rgba(63,216,242,.35); border-radius: 0; overflow: hidden; }
 .ow-cr .kb { padding: 8px 12px 10px; background: linear-gradient(90deg, rgba(255,74,74,.28), rgba(255,74,74,.06)); border-bottom: 1px solid rgba(255,255,255,.08); }
 .ow-cr .kb .l { font-size: 10px; letter-spacing: .2em; color: #ff8a7a; font-weight: 800; }
 .ow-cr .kb .n { font-size: 18px; font-weight: 800; letter-spacing: .04em; }
-.ow-cr .kb .w { font-size: 11px; letter-spacing: .14em; color: #b9c4cf; }
+.ow-cr .kb .w { font-size: 11px; letter-spacing: .14em; color: var(--mute); }
 .ow-cr .hd { display: flex; justify-content: space-between; padding: 8px 12px 2px; font-size: 10px; letter-spacing: .18em; color: #8fa0b0; font-weight: 700; }
 .ow-cr .hd b { color: #fff; font-size: 13px; letter-spacing: .12em; }
 .ow-cr .row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid rgba(255,255,255,.06); }
@@ -32,14 +32,14 @@ const CSS = `
 .ow-cr .hits { font: 600 10px/1.25 ui-monospace, monospace; color: #9fb0c0; }
 .ow-cr .tag { display: block; font-size: 9px; letter-spacing: .14em; font-weight: 800; }
 .ow-cr .tag.k { color: #7fd6a8; } .ow-cr .tag.ky { color: #ff6a55; }
-.ow-cr .who { text-align: center; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,.07); min-width: 84px; }
+.ow-cr .who { text-align: center; padding: 4px 8px; border-radius: 0; background: rgba(255,255,255,.07); min-width: 84px; }
 .ow-cr .who .n { font-size: 12px; font-weight: 800; letter-spacing: .04em; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ow-cr .who .w { font-size: 9px; letter-spacing: .14em; color: #8fa0b0; }
 .ow-cr .none { padding: 12px; font-size: 12px; color: #8fa0b0; text-align: center; border-top: 1px solid rgba(255,255,255,.06); }
 .ow-cr .ft { padding: 6px 12px 8px; font-size: 10px; letter-spacing: .14em; color: #8fa0b0; text-align: center; border-top: 1px solid rgba(255,255,255,.06); }
 .ow-cr-btn { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: 64px; z-index: 32; display: none; pointer-events: auto;
-  padding: 10px 16px; border-radius: 10px; border: 1px solid rgba(61,242,255,.5); background: rgba(14,18,24,.8); color: #dff;
-  font: 800 12px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .16em; }
+  padding: 10px 16px; border-radius: 0; border: 1px solid rgba(63,216,242,.5); background: rgba(22,28,40,.8); color: var(--ink);
+  font: 800 12px var(--ff-d); letter-spacing: .16em; }
 .ow-cr-btn.on { display: block; }
 @media (max-height: 560px) { .ow-cr { width: min(300px, 46vw); } .ow-cr .row { padding: 5px 10px; } .ow-cr .dmg { font-size: 18px; } }
 `;

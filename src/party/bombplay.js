@@ -38,21 +38,12 @@ export class BombPlay {
       use: (down) => this.ctx.input?.touchButton?.('TouchUse', down),
     });
     this._meshes = [];
-    // the setup line (layout.prepWalls): defenders may not cross it before 'live'
-    const walls = L.prepWalls ?? [];
-    const R = 0.4; // the player's radius
-    this._fenceBoxes = walls.map((b) => [b.x - b.w / 2 - R, b.x + b.w / 2 + R, b.y - b.h / 2, b.y + b.h / 2, b.z - b.d / 2 - R, b.z + b.d / 2 + R]);
-    this._fence = (x, y, z) => this._fenceBoxes.some((f) => x > f[0] && x < f[1] && y > f[2] - 1.8 && y < f[3] && z > f[4] && z < f[5]);
-    this._lineMat = new THREE.MeshBasicMaterial({ color: 0xff4a3a, toneMapped: false, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-    this._line = new THREE.Group();
-    for (const b of walls) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.06, b.w - 0.3), 3, Math.max(0.06, b.d - 0.3)), this._lineMat);
-      m.position.set(b.x, 0, b.z);
-      m.userData.y0 = b.y - b.h / 2;
-      this._line.add(m);
-    }
-    this._line.visible = false;
-    this.ctx.scene.add(this._line);
+    // the setup (BarrierSystem): attackers walk inside their spawn's barrier, defenders up to
+    // the map's setup line (layout.prepWalls); everything drops when the round goes live
+    this._prepWalls = L.prepWalls ?? [];
+    const zones = L.bombBarrier?.attack ?? (L.bombSpawns?.attack ?? []).map(([x0, x1, z0, z1]) => [x0 - 2, x1 + 2, z0 - 2, z1 + 2]);
+    this._attackZone = zones;
+    this._attackY = L.spawns?.[0]?.y ?? 0;
     for (const s of this.sites) {
       const g = new THREE.RingGeometry(s.r - 0.2, s.r, 48);
       g.rotateX(-Math.PI / 2);
@@ -73,9 +64,6 @@ export class BombPlay {
 
   dispose() {
     this._setFence(false);
-    this.ctx.scene.remove(this._line);
-    for (const m of this._line.children) m.geometry.dispose();
-    this._lineMat.dispose();
     for (const m of [...this._meshes, this.box]) {
       this.ctx.scene.remove(m);
       m.geometry.dispose();
@@ -86,20 +74,15 @@ export class BombPlay {
     this.ctx.input?.touchButton?.('TouchUse', false);
   }
 
-  /** The setup line: solid (and shown) for me while I defend in a round's setup. */
+  /** The setup: my side's barrier up (attackers: round the spawn; defenders: the setup line), or all down. */
   _setFence(on) {
-    const mv = this.ctx.peek('player')?.movement;
-    on = on && this._fenceBoxes.length > 0;
-    if (mv) mv.fence = on ? this._fence : null;
-    this._line.visible = on;
-    if (on) {
-      // stand each panel on the ground under it (the line crosses several levels)
-      const phys = this.ctx.peek('physics');
-      for (const m of this._line.children) {
-        const hit = phys?.raycast?.(new THREE.Vector3(m.position.x, 30, m.position.z), new THREE.Vector3(0, -1, 0), 40);
-        m.position.y = (hit?.hit ? hit.point.y : 0) + 1.5;
-      }
-    }
+    const bar = this.ctx.peek('barrier');
+    if (!bar) return;
+    bar.clear();
+    if (!on) return;
+    if (this.attacking) {
+      if (this._attackZone.length) bar.rects(this._attackZone, this._attackY);
+    } else if (this._prepWalls.length) bar.lines(this._prepWalls);
   }
 
   get myTeam() {
@@ -131,8 +114,8 @@ export class BombPlay {
         party._endOut(); // a new round: the report and spectating end, a fresh report starts
         party.ui.hideBoard();
         party.live = false;
-        player?.setControlEnabled?.(!this.attacking);
-        this._setFence(!this.attacking);
+        if (party.alive[party.me] !== false) player?.setControlEnabled?.(true); // free inside the barrier
+        this._setFence(true);
         party._roundEndsAt = performance.now() / 1000 + (ev.prep ?? BOMB.prep);
         const names = this.sites.map((s) => s.label).join(this.sites.length > 2 ? ', ' : ' and ');
         ui?.banner?.show(`Round ${ev.n}`, this.attacking ? 'ATTACK: wait for the setup, then plant the bomb' : `DEFEND: take position at ${names}`);
@@ -171,8 +154,7 @@ export class BombPlay {
         party._hud();
         party.live = false;
         this.act = null;
-        this._setFence(false);
-        player?.setControlEnabled?.(false);
+        this._setFence(false); // (the living walk about until the next round)
         party._roundEndsAt = null;
         const won = ev.winner === this.myTeam;
         const why = { eliminated: 'Team eliminated', detonated: 'The bomb went off', defused: 'Bomb defused', time: 'Time ran out' }[ev.reason] ?? '';

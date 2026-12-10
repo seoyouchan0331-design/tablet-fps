@@ -14,12 +14,12 @@ import { WEAPON_DEFS } from '../weapons/defs.js';
 
 const CSS = `
 .ow-dr { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); z-index: 6; pointer-events: none; display: none;
-  min-width: min(420px, 86vw); padding: 14px 20px 12px; border-radius: 14px; background: rgba(12,6,8,.84);
-  border: 2px solid rgba(255,90,70,.65); color: #fff; text-align: center; font-family: "Inter","Helvetica Neue",Arial,sans-serif; }
+  min-width: min(420px, 86vw); padding: 14px 20px 12px; border-radius: 0; background: rgba(12,6,8,.84);
+  border: 2px solid rgba(255,90,70,.65); color: #fff; text-align: center; font-family: var(--ff-d); }
 .ow-dr .t { font-weight: 800; font-size: 22px; letter-spacing: .2em; color: #ff6a55; }
 .ow-dr .w { margin-top: 6px; display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap;
   font-weight: 800; font-size: 16px; letter-spacing: .06em; }
-.ow-dr .chip { padding: 2px 8px; border-radius: 6px; font-size: 12px; letter-spacing: .14em; background: rgba(255,255,255,.12); }
+.ow-dr .chip { padding: 2px 8px; border-radius: 0; font-size: 12px; letter-spacing: .14em; background: rgba(255,255,255,.12); }
 .ow-dr .chip.hs { background: #ff6a55; color: #1a0605; }
 .ow-dr .s { margin-top: 6px; font-size: 13px; color: #d9c6c4; }
 @media (max-height: 560px) { .ow-dr { top: 12%; padding: 8px 14px; } .ow-dr .t { font-size: 17px; } }

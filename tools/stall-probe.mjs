@@ -36,7 +36,7 @@ const match = (p, fn, arg) => p.evaluate(fn, arg);
 const waitMatch = (p, pred, timeout = 120000) => p.waitForFunction(pred, null, { timeout, polling: 250 });
 
 // ---- create / join ---------------------------------------------------------
-await waitAct(A, 'create'); await click(A, 'create');
+await waitAct(A, 'mm-mode-duel'); await click(A, 'mm-mode-duel'); await click(A, 'start');
 await waitAct(A, 'room-code');
 const code = await A.evaluate(() => document.querySelector('[data-act="room-code"]').textContent.trim());
 step(`room ${code}`);

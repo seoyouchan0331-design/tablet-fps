@@ -17,6 +17,7 @@ import { StatsSystem } from './stats/index.js';
 import { ChatSystem } from './ui/chat.js';
 import { UnstuckSystem } from './player/unstuck.js';
 import { PickupSystem } from './world/healthpacks.js';
+import { BarrierSystem } from './world/barrier.js';
 import { GadgetSystem } from './world/gadgets.js';
 import { OrbitalSystem } from './weapons/orbital.js';
 import { KillcamSystem } from './match/replay.js';
@@ -150,6 +151,7 @@ engine
   .add(ChatSystem)
   .add(UnstuckSystem)
   .add(PickupSystem)
+  .add(BarrierSystem)
   .add(GadgetSystem)
   .add(OrbitalSystem)
   .add(KillcamSystem)

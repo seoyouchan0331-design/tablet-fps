@@ -10,23 +10,26 @@ import { KILL_PACKS, PACK_IDS } from '../audio/killsounds.js';
 
 const CSS = `
 .ow-controls { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center;
-  overflow-y: auto; padding: 28px max(5vw,16px) 40px; background: rgba(6,9,12,.94); color: #e8f4f8;
-  font-family: "Inter","Helvetica Neue",Arial,sans-serif; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  overflow-y: auto; padding: 28px max(5vw,16px) 40px; background: linear-gradient(180deg, rgba(18,24,36,.97), rgba(22,28,40,.95)); color: var(--ink);
+  font-family: var(--ff-b); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .ow-controls[hidden] { display: none; }
 .ow-controls .wrap { width: min(640px, 100%); display: flex; flex-direction: column; gap: 14px; }
-.ow-controls h2 { font-size: 28px; letter-spacing: -.02em; }
-.ow-controls h3 { font-size: 15px; color: #a9bcc4; letter-spacing: .06em; margin-top: 8px; }
+.ow-controls h2 { font: 800 var(--fs-xl)/1 var(--ff-d); letter-spacing: .04em; text-transform: uppercase; }
+.ow-controls h3 { font: 700 var(--fs-s) var(--ff-d); color: var(--mute); letter-spacing: .18em; text-transform: uppercase; margin-top: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line-2); }
 .ow-controls .row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: center;
-  padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 16px; }
-.ow-controls button { min-height: 44px; min-width: 96px; padding: 0 16px; border-radius: 10px; border: 2px solid rgba(61,242,255,.45);
-  background: #10181d; color: #e8f4f8; font: 700 15px "Inter","Helvetica Neue",Arial,sans-serif; }
+  padding: 6px 0; border-bottom: 1px solid var(--line); font: 600 var(--fs-m) var(--ff-b); }
+.ow-controls button { min-height: 44px; min-width: 96px; padding: 0 16px; border-radius: 0; border: 1px solid var(--line-2);
+  background: #1b2232; color: var(--ink); font: 700 var(--fs-m) var(--ff-d); letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+  transition: transform .08s ease-out, filter .12s; }
+.ow-controls button:active { transform: scale(.97); filter: brightness(1.15); }
 .ow-controls button.wait { border-color: #ffc21f; color: #ffc21f; }
-.ow-controls button.primary { background: #3df2ff; color: #031015; border-color: #3df2ff; }
+.ow-controls button.primary { background: var(--go); color: var(--go-ink); border-color: var(--go); }
 .ow-controls .bar { display: flex; gap: 12px; flex-wrap: wrap; }
 .ow-controls input[type=range] { width: min(260px, 50vw); }
-.ow-controls .note { font-size: 13px; color: #8fa3ab; }
+.ow-controls .note { font: 500 var(--fs-s)/1.35 var(--ff-b); color: var(--mute); }
+.ow-controls input[type=range] { accent-color: var(--sel); }
 .ow-controls button.pack { min-width: 0; flex: 1 1 110px; }
-.ow-controls button.pack.on { border-color: var(--pc); color: var(--pc); box-shadow: 0 0 0 2px var(--pc) inset; }
+.ow-controls button.pack.on { background: rgba(30,40,58,.95); color: var(--ink); box-shadow: inset 0 -4px 0 var(--pc); }
 `;
 
 export class ControlsPanel {

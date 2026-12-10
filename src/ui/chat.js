@@ -23,24 +23,24 @@ export function cleanChat(s) {
 
 const CSS = `
 .ow-chat-log { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: 34%; z-index: 33; width: min(420px, 60vw);
-  display: flex; flex-direction: column; gap: 3px; pointer-events: none; font: 600 14px "Inter","Helvetica Neue",Arial,sans-serif; }
-.ow-chat-log .l { padding: 3px 9px; border-radius: 8px; background: rgba(6,9,12,.62); color: #e8f4f8; overflow-wrap: anywhere;
+  display: flex; flex-direction: column; gap: 3px; pointer-events: none; font: 600 14px var(--ff-b); }
+.ow-chat-log .l { padding: 3px 9px; border-radius: 0; background: rgba(22,28,40,.62); color: var(--ink); overflow-wrap: anywhere;
   transition: opacity .6s; }
 .ow-chat-log .l.old { opacity: 0; }
 .ow-chat-log.typing .l.old { opacity: 1; }
 .ow-chat-log .n { font-weight: 800; margin-right: 6px; }
 .ow-chat-log .t { color: #7fe39a; font-weight: 800; margin-right: 4px; }
 .ow-chat-btn { position: fixed; right: max(70px, calc(env(safe-area-inset-right) + 70px)); top: 16px; z-index: 33; height: 44px; padding: 0 14px;
-  border-radius: 22px; border: 2px solid rgba(61,242,255,.45); background: rgba(10,14,18,.5); color: #e8f4f8;
-  font: 700 13px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .06em; }
+  border-radius: 0; border: 1px solid var(--line-2); background: rgba(22,28,40,.5); color: var(--ink);
+  font: 700 13px var(--ff-b); letter-spacing: .06em; }
 .ow-chat-btn[hidden], .ow-chat-bar[hidden] { display: none; }
 .ow-chat-bar { position: fixed; left: 50%; transform: translateX(-50%); top: 12%; z-index: 34; display: flex; gap: 8px; align-items: center;
-  width: min(640px, 94vw); padding: 8px; border-radius: 16px; background: rgba(6,9,12,.92); }
-.ow-chat-bar input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 10px; border: 2px solid rgba(61,242,255,.5);
-  background: #0d1418; color: #e8f4f8; font: 600 17px "Inter","Helvetica Neue",Arial,sans-serif; }
-.ow-chat-bar button { height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid rgba(61,242,255,.45); background: rgba(20,28,34,.85);
-  color: #e8f4f8; font: 700 13px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .05em; }
-.ow-chat-bar button.on { background: #3df2ff; color: #031015; border-color: #3df2ff; }
+  width: min(640px, 94vw); padding: 8px; border-radius: 0; background: rgba(22,28,40,.92); }
+.ow-chat-bar input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 0; border: 1px solid var(--line-2);
+  background: rgba(13,16,21,.85); color: var(--ink); font: 600 17px var(--ff-b); }
+.ow-chat-bar button { height: 44px; padding: 0 14px; border-radius: 0; border: 1px solid var(--line-2); background: rgba(22,28,40,.85);
+  color: var(--ink); font: 700 13px var(--ff-b); letter-spacing: .05em; }
+.ow-chat-bar button.on { background: var(--sel); color: #031015; border-color: var(--sel); }
 .ow-chat-bar button:disabled { opacity: .35; }
 `;
 

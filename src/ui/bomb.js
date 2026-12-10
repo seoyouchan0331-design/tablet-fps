@@ -7,22 +7,22 @@ import { el } from './util.js';
 
 const CSS = `
 .ow-bomb { position: fixed; left: 50%; top: 58px; transform: translateX(-50%); z-index: 11; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; gap: 3px; font: 700 13px "Inter","Helvetica Neue",Arial,sans-serif;
-  color: #e8f4f8; text-shadow: 0 1px 2px rgba(0,0,0,.6); letter-spacing: .05em; }
+  display: flex; flex-direction: column; align-items: center; gap: 3px; font: 700 13px var(--ff-d);
+  color: var(--ink); text-shadow: 0 1px 2px rgba(0,0,0,.6); letter-spacing: .05em; }
 .ow-bomb[hidden] { display: none; }
-.ow-bomb .side.att { color: #ff7a52; } .ow-bomb .side.def { color: #3df2ff; }
+.ow-bomb .side.att { color: var(--foe); } .ow-bomb .side.def { color: var(--sel); }
 .ow-bomb .pips { display: flex; gap: 10px; font-size: 14px; }
-.ow-bomb .pips .us { color: #3df2ff; } .ow-bomb .pips .them { color: #ff7a52; }
-.ow-bomb .state { padding: 2px 10px; border-radius: 8px; background: rgba(6,9,12,.55); }
+.ow-bomb .pips .us { color: var(--sel); } .ow-bomb .pips .them { color: var(--foe); }
+.ow-bomb .state { padding: 2px 10px; border-radius: 0; background: rgba(22,28,40,.55); }
 .ow-bomb .state.hot { background: rgba(255,60,40,.75); color: #fff; }
 .ow-bomb-bar { position: fixed; left: 50%; top: 27%; transform: translateX(-50%); z-index: 12; width: min(320px, 70vw);
-  pointer-events: none; font: 700 13px "Inter","Helvetica Neue",Arial,sans-serif; color: #e8f4f8; text-align: center; letter-spacing: .08em; }
+  pointer-events: none; font: 700 13px var(--ff-d); color: var(--ink); text-align: center; letter-spacing: .08em; }
 .ow-bomb-bar[hidden] { display: none; }
-.ow-bomb-bar .track { height: 10px; margin-top: 4px; border-radius: 5px; background: rgba(6,9,12,.6); overflow: hidden; }
+.ow-bomb-bar .track { height: 10px; margin-top: 4px; border-radius: 0; background: rgba(22,28,40,.6); overflow: hidden; }
 .ow-bomb-bar .fill { height: 100%; width: 0; background: #ffd25a; }
 .ow-bomb-use { position: fixed; right: calc(7% + 270px); bottom: calc(26% + 20px); z-index: 14; width: 104px; height: 104px;
   border-radius: 50%; border: 3px solid #ffd25a; background: rgba(40,30,6,.55); color: #ffd25a; pointer-events: auto;
-  display: flex; align-items: center; justify-content: center; text-align: center; font: 800 15px "Inter","Helvetica Neue",Arial,sans-serif;
+  display: flex; align-items: center; justify-content: center; text-align: center; font: 800 15px var(--ff-d);
   letter-spacing: .06em; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ow-bomb-use[hidden] { display: none; }
 .ow-bomb-use.on { background: rgba(255,210,90,.55); color: #1a1200; }

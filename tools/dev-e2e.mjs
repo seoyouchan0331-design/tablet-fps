@@ -108,7 +108,8 @@ if (solo.bots !== 3 || solo.avatars !== 3) fail('solo match should have 3 bots o
 const lean = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party');
   const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false).id;
-  P._bots.get(id).update = () => ({});
+  for (const bot of P._bots.values()) bot.update = () => ({}); // all held: a bot killing me mid-check spoils it
+  P.hp[P.me] = 100;
   const av = e.peek('opponent').party.get(id).avatar;
   const side = () => {
     const h = av.head, yaw = av.root.rotation.y;
@@ -174,8 +175,10 @@ if (botHit.hp >= 100 && botHit.alive !== false) fail("the host's own grenade did
 const knife = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const M = e.peek('melee'); const pl = e.peek('player'); const mv = pl.movement;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // every bot held still (they would shoot each other, or walk out of reach, mid-check)
+  for (const bot of P._bots.values()) bot.update = () => ({});
   const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false && (P.hp[x.id] ?? 100) >= 60)?.id ?? [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false).id;
-  const b = P._bots.get(id); b.update = () => ({}); // hold it still
+  P.hp[id] = 100;
   P.hp[P.me] = 100; pl.health.value = 100;
   const tap = async (code) => { e.input.touchButton(code, true); await wait(80); e.input.touchButton(code, false); };
   await tap('TouchKnife');
@@ -222,7 +225,7 @@ const karam = await p.evaluate(async () => {
   // any live bot (the knife test before may have hurt them all): topped up so one cut cannot kill it
   const id = [...P.players.values()].find((x) => x.bot && P.alive[x.id] !== false && P._bots.get(x.id))?.id;
   P.hp[id] = 100;
-  P._bots.get(id).update = () => ({});
+  for (const bot of P._bots.values()) bot.update = () => ({});
   const at = P.ctx.peek('opponent').get(id).avatar.position;
   const ph = e.peek('physics'); const cam = e.camera;
   const look = () => { cam.updateMatrixWorld(); const o = cam.position.clone().setFromMatrixPosition(cam.matrixWorld); const f = cam.position.clone().set(0, 0, -1).transformDirection(cam.matrixWorld); return ph.raycast(o, f, 3, ph.MASK.BULLET); };
@@ -388,10 +391,11 @@ const setup = await p.evaluate(async () => {
   const frames = (n) => new Promise((r) => { let i = 0; const f = () => (++i >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
   const me = P.players.get(P.me).team;
   const out = { prep: P.rules.prep };
+  const bar = e.peek('barrier');
   B.event({ type: 'round', n: 1, attack: me, wins: [0, 0], prep: 10 });
-  out.attackFrozen = pl.controlEnabled === false && !mv.fence;
+  out.attackHeld = pl.controlEnabled === true && !!mv.fence && bar.active && bar.group.children.length > 0;
   B.event({ type: 'round', n: 1, attack: 1 - me, wins: [0, 0], prep: 10 });
-  out.defendFree = pl.controlEnabled === true && !!mv.fence && B._line.visible;
+  out.defendFree = pl.controlEnabled === true && !!mv.fence && bar.active;
   // walk into the line at mid (z -9.5): held back; without the fence, through
   const push = async () => {
     mv.teleport(17, 0.1, -11.2);
@@ -404,12 +408,12 @@ const setup = await p.evaluate(async () => {
   out.freeAt = await push();
   mv.fence = f;
   B.event({ type: 'live', time: 60 });
-  out.liveClear = !mv.fence && !B._line.visible;
+  out.liveClear = !mv.fence && !bar.active;
   return out;
 });
 console.log('bomb setup:', JSON.stringify(setup));
 if (setup.prep !== 10) fail('bomb: the setup is not 10 s');
-if (!setup.attackFrozen) fail('bomb setup: the attackers can move');
+if (!setup.attackHeld) fail('bomb setup: the attackers are not free inside a barrier');
 if (!setup.defendFree) fail('bomb setup: the defenders are frozen or have no line');
 if (!(setup.heldAt < -9.3 && setup.freeAt > -9)) fail(`bomb setup: the line did not hold a defender (held ${setup.heldAt}, free ${setup.freeAt})`);
 if (!setup.liveClear) fail('bomb setup: the line stayed after the round went live');
@@ -427,8 +431,14 @@ const seoulSetup = await p.evaluate(async () => {
   const att = Array.from({ length: 6 }, () => B.spawn(P.me));
   B.attack = was;
   const out = { attackInZone: att.every((s) => s.z >= 42 && Math.abs(s.x) <= 6.01) };
+  B.event({ type: 'round', n: 1, attack: me, wins: [0, 0], prep: 10 });
+  mv.teleport(-11, 0.1, 45);
+  await frames(5);
+  for (let i = 0; i < 60; i++) { mv.velocity.z = -7; await frames(1); }
+  out.attackerHeldAt = mv.position.z;
+  out.attackerFree = e.peek('player').controlEnabled === true;
   B.event({ type: 'round', n: 1, attack: 1 - me, wins: [0, 0], prep: 10 });
-  out.line = B._fenceBoxes.length;
+  out.line = B._prepWalls.length;
   const push = async () => {
     mv.teleport(-1, 0.1, -9.5);
     await frames(5);
@@ -442,6 +452,7 @@ const seoulSetup = await p.evaluate(async () => {
 });
 console.log('seoul setup:', JSON.stringify(seoulSetup));
 if (!seoulSetup.attackInZone) fail('seoul: an attacker spawned outside the spawn wall');
+if (!(seoulSetup.attackerFree && seoulSetup.attackerHeldAt > 41.5)) fail(`seoul setup: an attacker left the spawn barrier (z ${seoulSetup.attackerHeldAt})`);
 if (!(seoulSetup.line > 0 && seoulSetup.heldAt < -6.6 && seoulSetup.freeAt > -5)) fail(`seoul setup: the line did not hold a defender (held ${seoulSetup.heldAt}, free ${seoulSetup.freeAt})`);
 // BOMB, out: the combat report and a living teammate's eyes
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());

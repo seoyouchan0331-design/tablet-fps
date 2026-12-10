@@ -214,7 +214,7 @@ export class MatchSystem {
 
   startPractice() {
     this.phase = 'practice';
-    this.lobby.hide();
+    this.lobby.leave('PRACTICE', 'FREE PLAY');
     this.ctx.peek('ui')?.loadout?.show();
   }
 
@@ -412,7 +412,7 @@ export class MatchSystem {
     this.phase = 'match';
     ctx.events.emit('match:start', {}); // kill counters / banners reset
     this.rematch = { host: false, guest: false };
-    this.lobby.hide();
+    this.lobby.leave(MAPS[this.settings.map ?? 'grid']?.label ?? '', 'DUEL · 1V1');
     this.results?.hide();
     ctx.config.aimAssist = this.settings.aimAssist;
     ctx.peek('practice')?.setActive(false);
@@ -471,20 +471,27 @@ export class MatchSystem {
         nades.refill();
         nades.enabled = false; // until the round is live
       }
-      player?.setControlEnabled?.(false);
+      // the countdown: free to move inside a barrier round my spawn (the other spawn's is drawn too)
+      const bar = ctx.peek('barrier');
+      bar?.clear();
+      const pos = player?.movement?.position;
+      if (pos) bar?.circle(pos.x, pos.z, 4.5, pos.y);
+      const other = ctx.peek('world')?.spawn?.(spawns[this.other])?.position;
+      if (other) bar?.circle(other.x, other.z, 4.5, other.y ?? 0, { hold: false });
+      player?.setControlEnabled?.(true);
       ui?.banner?.show(`Round ${ev.round}`, `${ev.score[this.role]} – ${ev.score[this.other]}`);
       this._roundEndsAt = null;
       if (ev.round > 1) this.roundPick.show(this.myPrimary); // still open from the round end
     } else if (ev.type === 'live') {
       this.roundPick.hide();
       this.live = true;
+      ctx.peek('barrier')?.clear();
       if (ctx.peek('grenades')) ctx.peek('grenades').enabled = true;
       player?.setControlEnabled?.(true);
       this._roundEndsAt = ctx.time.raw + (ev.time ?? 30);
       ui?.banner?.show('Fight!', '');
     } else if (ev.type === 'roundEnd') {
-      this.live = false;
-      player?.setControlEnabled?.(false);
+      this.live = false; // (the survivor walks about until the next round; nobody can be hurt now)
       const title = ev.winner === this.role ? 'Round won' : ev.winner ? 'Round lost' : 'Draw';
       ui?.banner?.show(title, `${ev.score[this.role]} – ${ev.score[this.other]}`);
       this.roundPick.show(this.myPrimary);
@@ -493,6 +500,7 @@ export class MatchSystem {
       this.live = false;
       this.phase = 'results';
       this._winner = ev.winner;
+      ctx.peek('barrier')?.clear();
       player?.setControlEnabled?.(false);
       ctx.events.emit('match:result', { win: ev.winner === this.role, mode: 'duel' });
       this._renderResults();
@@ -521,6 +529,7 @@ export class MatchSystem {
   }
 
   _teardownMatch() {
+    this.ctx.peek('barrier')?.clear();
     this.results?.hide();
     this.roundPick?.hide();
     this.deathRecap?.hide();

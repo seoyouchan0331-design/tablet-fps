@@ -37,6 +37,7 @@ import { PowerHost } from '../weapons/orbital-host.js';
 const PROTECT_S = 3; // spawn protection: matches Deathmatch's `protect`
 import { insideXZ } from '../arena/shapes.js';
 import { MAPS } from '../arena/layout.js';
+import { curtainOut } from '../ui/theme.js';
 import { PartyUI, playerName, names, levels, cleanName } from '../ui/party.js';
 import { cleanChat } from '../ui/chat.js';
 import { CombatReport } from '../ui/combatreport.js';
@@ -1096,9 +1097,14 @@ export class PartySystem {
     if (!this.host) this.players = new Map(m.players.map((p) => [p.id, { ...p }]));
     this.phase = 'match';
     const M = ctx.peek('match');
+    const title = MAPS[this.settings.map]?.label ?? '';
+    const sub = `${PARTY_MODES[this.settings.mode]?.label ?? ''}${m.late ? ' · JOINING' : ''}`;
     if (M) {
       M.phase = 'party';
-      M.lobby.hide();
+      if (!this.ui.root.hidden) {
+        M.lobby.hide();
+        curtainOut({ from: this.ui.root, title, sub });
+      } else M.lobby.leave(title, sub);
     }
     this._pw = null;
     this.ctx.peek('orbital')?.setState({}, this.me);
@@ -1145,7 +1151,11 @@ export class PartySystem {
     this._teams = [0, 0];
     const sp = m.spawns?.[this.me];
     if (sp) player?.respawnAt(sp.x, sp.z, sp.yaw, sp.y);
-    player?.setControlEnabled?.(false);
+    // the countdown: free to move inside a barrier round my spawn (a bomb round draws its own)
+    const bar = ctx.peek('barrier');
+    bar?.clear();
+    if (sp && !m.late) bar?.circle(sp.x, sp.z, 4.5, player?.movement?.position?.y ?? sp.y ?? 0);
+    player?.setControlEnabled?.(!!sp && !m.late);
     this.live = false;
     if (m.late) {
       // joined a running match: its scores and clock, and wait for our respawn
@@ -1178,6 +1188,7 @@ export class PartySystem {
 
   _teardownMatch() {
     this.live = false;
+    this.ctx.peek('barrier')?.clear();
     this.results?.hide();
     this._endOut();
     this._pw = null;
@@ -1214,7 +1225,8 @@ export class PartySystem {
       ui?.banner?.show(M?.label ?? 'Party', goal);
     } else if (ev.type === 'live') {
       this.live = true;
-      player?.setControlEnabled?.(true);
+      ctx.peek('barrier')?.clear();
+      if (this.alive[this.me] !== false) player?.setControlEnabled?.(true);
       this._roundEndsAt = performance.now() / 1000 + (ev.time ?? 300);
       ui?.banner?.show('Fight!', '');
     } else if (ev.type === 'kill') {
@@ -1265,7 +1277,7 @@ export class PartySystem {
         if (player?.health) player.health.regenEnabled = false;
         ctx.peek('weapons')?.refillAll?.();
         ctx.peek('grenades')?.refill();
-        player?.setControlEnabled?.(!(bomb?.prep && bomb.attacking)); // a bomb round's setup: attackers wait until 'live'
+        player?.setControlEnabled?.(true); // (a bomb round's setup: the barrier holds the attackers)
       }
     } else if (ev.type === 'zone') {
       this._teams = ev.teams ?? this._teams;
@@ -1280,6 +1292,7 @@ export class PartySystem {
     } else if (ev.type === 'end') {
       this.live = false;
       this.phase = 'results';
+      ctx.peek('barrier')?.clear();
       player?.setControlEnabled?.(false);
       this._lastEnd = { standings: ev.standings ?? [], teams: ev.teams ?? [0, 0], mode: this.settings.mode, winner: ev.winner, me: this.me };
       const mine = isTeamMode(this.settings.mode) ? this.players.get(this.me)?.team : this.me;

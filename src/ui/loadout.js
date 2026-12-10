@@ -7,31 +7,35 @@ import { el } from './util.js';
 
 const CSS = `
 .ow-loadout { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center;
-  justify-content: safe center; gap: 22px; padding: 24px max(5vw,16px); background: rgba(6,9,12,.82); overflow-y: auto;
-  font-family: "Inter","Helvetica Neue",Arial,sans-serif; color: #e8f4f8; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  justify-content: safe center; gap: 18px; padding: 24px max(5vw,16px); overflow-y: auto;
+  background: linear-gradient(180deg, rgba(18,24,36,.9), rgba(22,28,40,.78) 50%, rgba(14,18,28,.92));
+  font-family: var(--ff-b); color: var(--ink); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .ow-loadout[hidden] { display: none; }
-.ow-loadout h2 { font-size: 30px; letter-spacing: -.02em; }
-.ow-loadout .row { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
-.ow-loadout .card { width: min(210px, 21vw); padding: 20px; border-radius: 14px; border: 2px solid rgba(61,242,255,.35);
-  background: rgba(20,28,34,.8); text-align: left; }
-.ow-loadout .card.on { border-color: #3df2ff; box-shadow: 0 0 0 3px rgba(61,242,255,.25); }
-.ow-loadout .card b { display: block; font-size: 22px; margin-bottom: 6px; }
-.ow-loadout .card span { font-size: 14px; color: #a9bcc4; }
-.ow-loadout .start { min-width: 200px; min-height: 52px; border-radius: 26px; border: 0; background: #3df2ff; color: #031015;
-  font: 700 18px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .06em; }
-.ow-loadout .sub { font-size: 14px; color: #a9bcc4; }
-.ow-loadout .sec { min-height: 44px; min-width: 110px; padding: 0 18px; border-radius: 22px; border: 2px solid rgba(61,242,255,.35);
-  background: rgba(20,28,34,.8); color: #e8f4f8; font: 700 15px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .05em; }
-.ow-loadout .sec.on { border-color: #3df2ff; background: rgba(61,242,255,.22); }
+.ow-loadout h2 { font: 800 var(--fs-xl)/1 var(--ff-d); letter-spacing: .04em; text-transform: uppercase; }
+.ow-loadout .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.ow-loadout .card { width: min(210px, 21vw); min-height: 120px; padding: 16px 18px; border-radius: 0; border: 1px solid var(--line-2);
+  background: rgba(24,30,44,.85); color: var(--ink); text-align: left; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer;
+  transition: transform .08s ease-out, filter .12s, box-shadow .15s; }
+.ow-loadout .card.on { background: rgba(30,40,58,.95); box-shadow: inset 0 -5px 0 var(--sel); }
+.ow-loadout .card:active { transform: scale(.97); }
+@media (hover: hover) { .ow-loadout .card:hover, .ow-loadout button:hover:not(:disabled) { filter: brightness(1.16); } }
+.ow-loadout .card b { display: block; font: 800 28px/1 var(--ff-d); letter-spacing: .04em; margin-bottom: 6px; text-transform: uppercase; }
+.ow-loadout .card span { font: 500 var(--fs-s)/1.3 var(--ff-b); color: var(--mute); }
+.ow-loadout .start { min-width: 240px; min-height: 64px; border-radius: 0; border: 0; background: var(--go); color: var(--go-ink);
+  font: 800 34px var(--ff-d); letter-spacing: .04em; cursor: pointer; transition: transform .08s ease-out; }
+.ow-loadout .start:active { transform: scale(.97); }
+.ow-loadout .sub { font: 700 var(--fs-s) var(--ff-d); letter-spacing: .18em; text-transform: uppercase; color: var(--mute); }
+.ow-loadout .sec { min-height: 44px; min-width: 110px; padding: 0 18px; border-radius: 0; border: 1px solid var(--line-2);
+  background: rgba(24,30,44,.85); color: var(--ink); font: 700 var(--fs-m) var(--ff-d); letter-spacing: .06em; cursor: pointer; }
+.ow-loadout .sec.on { background: rgba(30,40,58,.95); box-shadow: inset 0 -4px 0 var(--sel); }
 .ow-loadout .sec:disabled { opacity: .35; }
 @media (max-height: 560px) {
-  .ow-loadout { gap: 10px; padding: 10px max(3vw,12px); }
-  .ow-loadout h2 { font-size: 22px; }
-  .ow-loadout .row { gap: 8px; flex-wrap: nowrap; }
-  .ow-loadout .card { padding: 10px 12px; }
-  .ow-loadout .card b { font-size: 16px; margin-bottom: 2px; }
+  .ow-loadout { gap: 8px; padding: 10px max(3vw,12px); }
+  .ow-loadout .row { gap: 6px; flex-wrap: nowrap; }
+  .ow-loadout .card { padding: 8px 10px; min-height: 70px; }
+  .ow-loadout .card b { font-size: 20px; margin-bottom: 2px; }
   .ow-loadout .card span { font-size: 11px; }
-  .ow-loadout .start { min-height: 44px; }
+  .ow-loadout .start { min-height: 46px; font-size: 24px; }
 }
 `;
 

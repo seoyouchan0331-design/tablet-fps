@@ -14,7 +14,7 @@ import { MAPS, MAP_IDS } from '../arena/layout.js';
 import { el } from './util.js';
 import { PARTY_MODES } from '../party/rules.js';
 import { BOT_LEVELS } from '../party/bots.js';
-import { installTheme } from './theme.js';
+import { installTheme, enter, curtainIn, curtainOut } from './theme.js';
 
 /** A steady colour per name (friend and party avatars). */
 export function avatarColor(name = '') {
@@ -25,45 +25,51 @@ export function avatarColor(name = '') {
 
 const CSS = `
 .ow-lobby { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center;
-  justify-content: safe center; gap: 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 24px max(5vw,16px); background: rgba(6,9,12,.86); color: #e8f4f8;
-  font-family: "Inter","Helvetica Neue",Arial,sans-serif; text-align: center; touch-action: manipulation;
-  user-select: none; -webkit-user-select: none; }
+  justify-content: safe center; gap: 18px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 24px max(5vw,16px);
+  background: linear-gradient(180deg, rgba(18,24,36,.94), rgba(22,28,40,.88) 50%, rgba(14,18,28,.96)); color: var(--ink);
+  font-family: var(--ff-b); text-align: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .ow-lobby[hidden] { display: none; }
-.ow-lobby h2 { font-size: 32px; letter-spacing: -.02em; }
-.ow-lobby .sub { font-size: 15px; color: #a9bcc4; max-width: 520px; }
-.ow-lobby .err { font-size: 15px; color: #ff9a8a; min-height: 20px; }
-.ow-lobby .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
-.ow-lobby button { min-height: 52px; min-width: 150px; padding: 0 22px; border-radius: 26px; border: 2px solid rgba(61,242,255,.45);
-  background: rgba(20,28,34,.85); color: #e8f4f8; font: 700 16px "Inter","Helvetica Neue",Arial,sans-serif; letter-spacing: .06em; }
-.ow-lobby button.primary { background: #3df2ff; color: #031015; border-color: #3df2ff; }
-.ow-lobby button.on { border-color: #3df2ff; background: rgba(61,242,255,.22); }
-.ow-lobby button:disabled { opacity: .45; }
-.ow-lobby .code { font: 800 64px ui-monospace,monospace; letter-spacing: .2em; color: #3df2ff; }
-.ow-lobby input { width: 260px; height: 64px; border-radius: 12px; border: 2px solid rgba(61,242,255,.5); background: #0d1418;
-  color: #e8f4f8; font: 800 40px ui-monospace,monospace; letter-spacing: .3em; text-align: center; text-transform: uppercase; }
-.ow-lobby .label { font-size: 13px; color: #a9bcc4; letter-spacing: .08em; }
-.ow-lobby .score { font: 800 56px ui-monospace,monospace; }
+.ow-lobby h2 { font: 800 var(--fs-xl)/1 var(--ff-d); letter-spacing: .04em; text-transform: uppercase; }
+.ow-lobby .sub { font: 500 var(--fs-m)/1.35 var(--ff-b); color: var(--mute); max-width: 540px; }
+.ow-lobby .err { font: 600 var(--fs-m) var(--ff-b); color: var(--bad); min-height: 20px; }
+.ow-lobby .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.ow-lobby button { min-height: 52px; min-width: 150px; padding: 0 22px; border-radius: 0; border: 1px solid var(--line-2);
+  background: rgba(24,30,44,.85); color: var(--ink); font: 700 var(--fs-l) var(--ff-d); letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+  transition: transform .08s ease-out, filter .12s, background-color .15s, box-shadow .15s; }
+.ow-lobby button.primary { background: var(--go); color: var(--go-ink); border-color: var(--go); font-weight: 800; }
+.ow-lobby button.on { color: var(--ink); background: rgba(30,40,58,.95); border-color: var(--line-2); box-shadow: inset 0 -4px 0 var(--sel); }
+.ow-lobby button:disabled { opacity: .4; cursor: default; }
+.ow-lobby button:active:not(:disabled) { transform: scale(.97); filter: brightness(1.15); }
+@media (hover: hover) { .ow-lobby button:hover:not(:disabled) { filter: brightness(1.16); } }
+.ow-lobby .code { font: 800 72px/1 var(--ff-d); letter-spacing: .22em; color: var(--sel); padding: 6px 18px 6px 34px; border: 1px solid var(--line); background: rgba(13,16,21,.6);
+  -webkit-user-select: text; user-select: text; }
+.ow-lobby input { width: 280px; height: 66px; border-radius: 0; border: 1px solid var(--line-2); border-bottom: 3px solid var(--sel); background: rgba(13,16,21,.8);
+  color: var(--ink); font: 800 44px var(--ff-d); letter-spacing: .3em; text-align: center; text-transform: uppercase; outline: none; }
+.ow-lobby input:focus { background: rgba(24,30,44,.95); }
+.ow-lobby .label { font: 700 var(--fs-s)/1 var(--ff-d); color: var(--mute); letter-spacing: .18em; text-transform: uppercase; }
+.ow-lobby .score { font: 800 72px/1 var(--ff-d); letter-spacing: .04em; }
 .ow-lobby .set { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 /* READY / LEAVE stay on screen however tall the settings get */
-.ow-lobby .actions { position: sticky; bottom: 0; padding: 8px 12px; border-radius: 30px; background: rgba(6,9,12,.92); }
+.ow-lobby .actions { position: sticky; bottom: 0; padding: 8px 12px; background: rgba(18,24,36,.94); border-top: 1px solid var(--line); }
 /* Phones in landscape (~360-430 px tall): one line per setting, smaller buttons. */
 @media (max-height: 560px) {
   .ow-lobby { gap: 6px; padding: 8px max(3vw,12px); }
-  .ow-lobby h2 { font-size: 22px; }
   .ow-lobby.in-room h2, .ow-lobby [data-act="map-note"] { display: none; }
-  .ow-lobby .sub { font-size: 12px; }
   .ow-lobby .set { flex-direction: row; gap: 10px; }
   .ow-lobby .set .label { min-width: 84px; text-align: right; }
-  .ow-lobby .row { gap: 8px; flex-wrap: nowrap; }
-  .ow-lobby button { min-height: 38px; min-width: 0; padding: 0 14px; font-size: 13px; border-radius: 19px; }
-  .ow-lobby .code { font-size: 44px; }
+  .ow-lobby .row { gap: 6px; flex-wrap: nowrap; }
+  .ow-lobby button { min-height: 38px; min-width: 0; padding: 0 14px; }
+  .ow-lobby .code { font-size: 48px; }
   .ow-lobby input { height: 52px; font-size: 32px; }
-  .ow-lobby .score { font-size: 40px; }
+  .ow-lobby .score { font-size: 48px; }
   .ow-lobby .actions { padding: 4px 10px; }
 }
 .ow-lobby .stats { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; align-items: baseline; max-width: 640px;
-  padding: 10px 16px; border-radius: 14px; background: rgba(20,28,34,.85); font: 600 14px "Inter","Helvetica Neue",Arial,sans-serif; color: #a9bcc4; }
-.ow-lobby .stats b { font: 800 20px ui-monospace,monospace; color: #3df2ff; }
+  padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); font: 700 var(--fs-s) var(--ff-d); letter-spacing: .12em; color: var(--mute); }
+.ow-lobby .stats b { font: 800 22px var(--ff-d); color: var(--ink); }
+/* the duel results: WIN in lime, LOSE in red */
+.ow-lobby h2.win { font-size: clamp(56px, 10vw, 120px); color: var(--go); }
+.ow-lobby h2.lose { font-size: clamp(56px, 10vw, 120px); color: var(--bad); }
 /* ---- the main menu (showMenu): the party lobby too. Tokens: ui/theme.js ---- */
 .ow-lobby.mm { justify-content: flex-start; gap: 0; padding: 0; text-align: center; font-family: var(--ff-b);
   background: linear-gradient(180deg, rgba(18,24,36,.72), rgba(18,24,36,.45) 45%, rgba(18,24,36,.8)); }
@@ -169,8 +175,10 @@ const CSS = `
 }
 @media (max-width: 760px) { .mm-tabs, .mm-crumb { display: none; } .mm-lv { margin-left: auto; } }
 .ow-mm-on .ow-chat-btn, .ow-mm-on .ow-chat-bar, .ow-mm-on .ow-sb-btn, .ow-mm-on .ow-hud, .ow-mm-on .ow-touch, .ow-mm-on .ow-minimap, .ow-mm-on .ow-compass, .ow-mm-on .ow-killfeed, .ow-mm-on .ow-feed { visibility: hidden !important; }
-.ow-toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 31; padding: 10px 18px; border-radius: 10px;
-  background: rgba(10,14,18,.85); color: #fff; font: 600 16px "Inter","Helvetica Neue",Arial,sans-serif; pointer-events: none; }
+.ow-toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 31; padding: 10px 20px; border-left: 4px solid var(--sel);
+  background: var(--panel); color: var(--ink); font: 700 var(--fs-m) var(--ff-d); letter-spacing: .06em; text-transform: uppercase; pointer-events: none;
+  animation: ow-toast-in .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes ow-toast-in { from { opacity: 0; transform: translate(-50%, -10px); } }
 .ow-toast[hidden] { display: none; }
 `;
 
@@ -197,7 +205,11 @@ export class Lobby {
     this.hide();
   }
 
-  _clear() {
+  /** @param {string} screen  which screen is being built (animations play when it changes) */
+  _clear(screen = '') {
+    this._wasOpen = this.open && !this.root.hidden;
+    this._prev = this._wasOpen ? this._screen : '';
+    this._screen = screen;
     if (this.main) this.on.menuShown?.(false);
     this.main = false;
     this.root.classList.remove('in-room', 'mm');
@@ -235,6 +247,44 @@ export class Lobby {
     inst.changed = () => { b.hidden = inst.standalone || (!inst.prompt && !ios); };
   }
 
+  /**
+   * Plays the change into the screen just built: from the game a dark fade,
+   * to a new screen its blocks slide up in turn, a re-draw of the same screen
+   * (an option tapped) only moves what the option changed.
+   * @param {string} [sub]  a part of the screen (the main menu's mode)
+   */
+  _animate(sub = '') {
+    const R = this.root;
+    const prev = this._prev ?? '';
+    const prevSub = this._sub;
+    this._sub = sub;
+    if (!this._wasOpen) curtainIn();
+    if (!this.main) {
+      if (prev !== this._screen) enter(R.children);
+      return;
+    }
+    const body = R.querySelector('.mm-body');
+    const blocks = [...(body?.children ?? [])].filter((e) => !e.classList.contains('mm-rail'));
+    if (!prev.startsWith('menu')) {
+      enter([R.querySelector('.mm-top')], { dy: -24, ms: 320 });
+      enter([R.querySelector('.mm-rail')], { dx: 40, dy: 0, ms: 320, delay: 80 });
+      enter(blocks, { delay: 60 });
+    } else if (prev !== this._screen) {
+      enter(blocks, { dy: 10, step: 35, ms: 240 });
+      R.querySelector('.mm-tabs .on')?.animate?.([{ boxShadow: 'inset 0 0 0 var(--sel)' }, { boxShadow: 'inset 0 -4px 0 var(--sel)' }], { duration: 200, easing: 'ease-out' });
+    } else if (sub !== prevSub) {
+      const stage = R.querySelector('.mm-stage');
+      enter([R.querySelector('.mm-opts'), ...(stage?.children ?? []), R.querySelector('.mm-note')], { dy: 8, step: 30, ms: 220 });
+    }
+  }
+
+  /** Into the game: the screen zooms away behind a title card (map, mode) while the map loads. */
+  leave(title = '', sub = '') {
+    if (this.open && !this.root.hidden) curtainOut({ from: this.root, title, sub });
+    else if (title) curtainOut({ title, sub });
+    this.hide();
+  }
+
   hide() {
     if (this.main) this.on.menuShown?.(false);
     this.main = false;
@@ -243,7 +293,7 @@ export class Lobby {
   }
 
   showMenu(error = '') {
-    this._clear();
+    this._clear(`menu:${this._page ?? 'play'}`);
     this.main = true;
     this.root.classList.add('mm');
     const R = this.root;
@@ -280,6 +330,8 @@ export class Lobby {
     this._mmRail(body, party);
     el('div', 'err', body, error);
     this.on.menuShown?.(true);
+    const pr = this.on.partyState?.()?.prefs ?? this.prefs;
+    this._animate(`${pr.mode}:${pr.sub}`);
   }
 
   /** What the menu last chose (mode, party sub-mode, map, bots, bot level), kept across visits. */
@@ -465,7 +517,7 @@ export class Lobby {
   }
 
   showJoin(error = '') {
-    this._clear();
+    this._clear('join');
     el('h2', null, this.root, 'Join a room');
     el('div', 'sub', this.root, "Enter the code on your friend's screen: 4 characters for a 1v1, 5 for a party.");
     const input = el('input', null, this.root);
@@ -483,23 +535,26 @@ export class Lobby {
     });
     input.addEventListener('keyup', (e) => e.stopPropagation());
     el('div', 'err', this.root, error);
+    this._animate();
     setTimeout(() => input.focus(), 0);
   }
 
   showBusy(title, sub = '') {
-    this._clear();
+    this._clear('busy');
     el('h2', null, this.root, title);
     if (sub) el('div', 'sub', this.root, sub);
     this._btn(el('div', 'row', this.root), 'CANCEL', 'leave', () => this.on.leave());
+    this._animate();
   }
 
   showWaiting(code) {
-    this._clear();
+    this._clear('waiting');
     el('div', 'label', this.root, 'ROOM CODE');
     const c = el('div', 'code', this.root, code);
     c.dataset.act = 'room-code';
     el('div', 'sub', this.root, 'Send this code to your friend. Same Wi-Fi gives the lowest ping.');
     this._btn(el('div', 'row', this.root), 'CANCEL', 'leave', () => this.on.leave());
+    this._animate();
   }
 
   /**
@@ -507,7 +562,7 @@ export class Lobby {
    *          myReady:boolean, oppReady:boolean}} s
    */
   showLobby(s) {
-    this._clear();
+    this._clear('lobby');
     this.root.classList.add('in-room');
     el('div', 'label', this.root, `ROOM ${s.code} · ${s.role === 'host' ? 'YOU ARE HOST' : 'CONNECTED'}`);
     el('h2', null, this.root, 'Get ready');
@@ -565,18 +620,20 @@ export class Lobby {
     const ready = this._btn(row, s.myReady ? 'READY ✓' : 'READY', 'ready', () => this.on.ready(this.primary), true);
     ready.disabled = s.myReady;
     this._btn(row, 'LEAVE', 'leave', () => this.on.leave());
+    this._animate();
   }
 
   /** @param {{win:boolean, score:{me:number, them:number}, waiting:boolean}} r */
   showResults(r) {
-    this._clear();
-    const h = el('h2', null, this.root, r.win ? 'YOU WIN' : 'YOU LOSE');
+    this._clear('results');
+    const h = el('h2', r.win ? 'win' : 'lose', this.root, r.win ? 'YOU WIN' : 'YOU LOSE');
     h.dataset.act = 'result';
     el('div', 'score', this.root, `${r.score.me} – ${r.score.them}`);
     const row = el('div', 'row', this.root);
     const re = this._btn(row, r.waiting ? 'WAITING…' : 'REMATCH', 'rematch', () => this.on.rematch(), true);
     re.disabled = r.waiting;
     this._btn(row, 'LEAVE', 'leave', () => this.on.leave());
+    this._animate();
   }
 
   /**

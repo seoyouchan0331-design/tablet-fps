@@ -648,6 +648,7 @@ export const SEOUL = {
       attack: [[-6, 6, 42, 48]], // behind the spawn wall, clear of the kiosks, canopy posts and the bus
       defend: [[12, 28, -49, -41]], // clear of the pavilion
     },
+    bombBarrier: { attack: [[-13.5, 11.4, 41.6, 49.4]] }, // the setup's barrier: the plaza behind the spawn wall
     prepTime: 10,
     prepWalls: PREP, // solid for the defenders during the setup only
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },

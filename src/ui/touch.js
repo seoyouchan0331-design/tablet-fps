@@ -18,9 +18,9 @@ const STICK_ZONE = 0.4; // fraction of screen width that spawns the joystick
 const CSS = `
 .ow-touch { position: fixed; inset: 0; z-index: 5; touch-action: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent; font-family: "Inter","Helvetica Neue",Arial,sans-serif; }
+  -webkit-tap-highlight-color: transparent; font-family: var(--ff-d); }
 .ow-touch .tb { position: absolute; display: flex; align-items: center; justify-content: center;
-  border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(10,14,18,.28);
+  border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(22,28,40,.28);
   color: rgba(255,255,255,.85); font-weight: 700; letter-spacing: .08em; font-size: 12px; }
 .ow-touch .tb.on, .ow-touch .tb.held { background: rgba(255,255,255,.28); border-color: rgba(255,255,255,.8); }
 .ow-touch .fire { width: 96px; height: 96px; right: 7%; bottom: 26%; font-size: 14px;
@@ -29,20 +29,20 @@ const CSS = `
 .ow-touch .ads { width: 64px; height: 64px; right: calc(7% + 112px); bottom: calc(26% + 40px); }
 .ow-touch .sm { width: 52px; height: 52px; font-size: 10px; }
 .ow-touch .ring { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,.3); background: rgba(10,14,18,.18); pointer-events: none; display: none; }
+  border: 2px solid rgba(255,255,255,.3); background: rgba(22,28,40,.18); pointer-events: none; display: none; }
 .ow-touch .knob { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
   background: rgba(255,255,255,.45); pointer-events: none; display: none; }
-.ow-touch.editing .tb { outline: 2px dashed #3df2ff; outline-offset: 3px; background: rgba(61,242,255,.18); }
+.ow-touch.editing .tb { outline: 2px dashed var(--sel); outline-offset: 3px; background: rgba(63,216,242,.18); }
 .ow-touch .edit-panel { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); display: none; gap: 12px;
-  align-items: center; padding: 10px 14px; border-radius: 14px; background: rgba(6,9,12,.88); color: #e8f4f8;
-  font: 600 14px "Inter","Helvetica Neue",Arial,sans-serif; touch-action: auto; z-index: 2; }
+  align-items: center; padding: 10px 14px; border-radius: 0; background: rgba(22,28,40,.88); color: var(--ink);
+  font: 600 14px var(--ff-d); touch-action: auto; z-index: 2; }
 .ow-touch.editing .edit-panel { display: flex; }
-.ow-touch .edit-panel button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 2px solid rgba(61,242,255,.5);
-  background: #10181d; color: #e8f4f8; font: 700 14px "Inter","Helvetica Neue",Arial,sans-serif; }
-.ow-touch .edit-panel button.primary { background: #3df2ff; color: #031015; border-color: #3df2ff; }
+.ow-touch .edit-panel button { min-height: 44px; padding: 0 16px; border-radius: 0; border: 1px solid var(--line-2);
+  background: #1b2232; color: var(--ink); font: 700 14px var(--ff-d); }
+.ow-touch .edit-panel button.primary { background: var(--go); color: var(--go-ink); border-color: var(--go); }
 .ow-touch .edit-panel input[type=range] { width: 160px; }
 .ow-touch .fps { position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
-  padding: 2px 8px; border-radius: 4px; background: rgba(0,0,0,.45); color: #cfe; font: 600 11px ui-monospace,monospace; }
+  padding: 2px 8px; border-radius: 0; background: rgba(0,0,0,.45); color: #cfe; font: 600 11px var(--ff-d); }
 `;
 
 // [id, label, virtual code, right, bottom] — default arc around the fire button.
