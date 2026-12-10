@@ -82,6 +82,7 @@ export class OpponentSystem {
 
   /** The duel opponent ('opp') or a party player, by id. */
   remote(id) {
+    if (id === 'me') return this._ghost; // my stand-in (killcam / Play of the Game replays)
     return id === 'opp' ? this.duel : this.party.get(id) ?? null;
   }
 

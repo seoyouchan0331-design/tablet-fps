@@ -487,6 +487,11 @@ await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true,
 await click('party-kill');
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party')._scores?.[0]?.[0] === 1, null, { timeout: 15000, polling: 250 }).catch(() => fail('+1 KILL did not count'));
 await click('party-end');
+// Play of the Game: my kill is the best play, so it plays (from my eyes) before the results
+const potg = await p.waitForFunction(() => window.__ENGINE__.ctx.peek('potg').playing, null, { timeout: 8000, polling: 100 }).then(() => p.evaluate(() => {
+  const e = window.__ENGINE__.ctx; return { pid: e.peek('potg').best?.pid, card: !!document.querySelector('.ow-potg.on'), kc: e.peek('killcam').active }; })).catch(() => null);
+console.log('potg', JSON.stringify(potg));
+if (!potg || potg.pid !== 'me' || !potg.card || !potg.kc) fail('no Play of the Game (my kill) before the results');
 await p.waitForSelector('[data-act="result"]', { timeout: 30000 }).catch(() => fail('END MATCH did not end it'));
 await click('party-leave');
 // the menu's VS BOTS: an offline room with 3 bots, no network

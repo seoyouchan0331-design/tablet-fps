@@ -220,9 +220,52 @@ export class KillcamSystem {
     return true;
   }
 
+  /**
+   * Play a recorded stretch from `subject`'s eyes (Play of the Game). The
+   * caller has filled the remotes' buffers (and the ghost's) for [t0, t1];
+   * `shots` are that stretch's shots. onEnd runs once it stops.
+   */
+  replay({ subject, t0, t1, shots = [], label = '', mode = '', onEnd = null }) {
+    const opp = this.ctx.peek('opponent');
+    if (!subject || !opp) return false;
+    this.stop();
+    this._savedShots = this._shots;
+    this._shots = shots;
+    this.killer = subject;
+    this.killerId = null;
+    this.t0 = t0;
+    this.t1 = t1;
+    this.at = t0;
+    this._shotIdx = 0;
+    this._lastKillerShot = null;
+    this.active = true;
+    this.paused = false;
+    this._lastRaw = this.ctx.time.raw;
+    this._mode = mode;
+    this._onEnd = onEnd;
+    opp.replayAt = this.at;
+    this._killerGun(true);
+    if (this.el) {
+      this.tag.textContent = label || 'REPLAY';
+      if (mode) this.el.classList.add(mode);
+      this.el.classList.add('on');
+      document.body.classList.add('ow-killcam-on');
+    }
+    return true;
+  }
+
   stop() {
     if (!this.active) return;
     this.active = false;
+    if (this._savedShots) {
+      this._shots = this._savedShots;
+      this._savedShots = null;
+    }
+    if (this._mode) this.el?.classList.remove(this._mode);
+    this._mode = '';
+    const onEnd = this._onEnd;
+    this._onEnd = null;
+    if (onEnd) queueMicrotask(onEnd);
     const opp = this.ctx.peek('opponent');
     if (opp) {
       opp.replayAt = null;

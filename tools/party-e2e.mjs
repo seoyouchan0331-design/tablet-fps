@@ -16,6 +16,20 @@ const URL = gameUrl(`http://127.0.0.1:${PORT}/?net=bc`); // (drawn: its checks a
 let failed = false;
 const fail = (m) => { console.error('FAIL', m); failed = true; };
 const step = (m) => console.log('·', m);
+/**
+ * The match ended: Play of the Game plays before the results. Three drawn tabs on a
+ * software rasteriser run at ~1 fps, so it would play in slow motion: note that it
+ * played, then skip it. Resolves to whether it played.
+ */
+const skipPotg = (p) => p.evaluate(() => new Promise((res) => {
+  let seen = false;
+  const t = setInterval(() => {
+    const G = window.__ENGINE__.ctx.peek('potg');
+    if (G?.playing) { seen = true; G.skip(); }
+    if (document.querySelector('[data-act="result"]')) { clearInterval(t); res(seen); }
+  }, 150);
+  setTimeout(() => { clearInterval(t); res(seen); }, 30000);
+}));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await browser.newContext(ipad());
@@ -181,6 +195,9 @@ await waitP(A, (id) => window.__ENGINE__.ctx.peek('opponent').get(id)?.avatar.al
 
 // ---- the end, back to the room -------------------------------------------------
 await A.evaluate(() => { window.__ENGINE__.ctx.peek('party').rules.timeLeft = 0.01; });
+const potgs = await Promise.all([A, B, D].map(skipPotg));
+step(`Play of the Game played on A, B, D: ${potgs}`);
+if (!potgs[0] || !potgs[1]) fail("A's kill should be the Play of the Game on A and B");
 await Promise.all([A, B, D].map((p) => waitAct(p, 'result', 15000).catch(() => fail('no results screen'))));
 const res = await B.evaluate(() => document.querySelector('[data-act="result"]').textContent);
 step(`B result: ${res}`);
@@ -228,6 +245,7 @@ if (!p0 || !p1) fail('B does not see the bot');
 // ---- back to the room; king of the hill (A + B, no bots) ---------------------------------
 const backToRoom = async () => {
   await A.evaluate(() => { window.__ENGINE__.ctx.peek('party').rules.timeLeft = 0.01; });
+  await Promise.all([A, B].map(skipPotg));
   await Promise.all([A, B].map((p) => waitAct(p, 'result', 20000).catch(() => fail('no results screen'))));
   await click(A, 'again');
   await inMenu(B).catch(() => fail('guest not back in the room'));
@@ -282,6 +300,7 @@ await waitP(B, () => window.__ENGINE__.ctx.peek('party')._bombPlay?.bomb.state =
 await waitP(A, () => document.querySelector('[data-act=bomb-hud]')?.textContent.includes('PLANTED'), 10000).catch(() => fail("the host's HUD does not show the plant"));
 step(`bomb: the guest planted at ${await A.evaluate(() => window.__ENGINE__.ctx.peek('party').rules.bomb.site)}`);
 await A.evaluate(() => { const P = window.__ENGINE__.ctx.peek('party'); P._hostEvents([P.rules._end()]); });
+await Promise.all([A, B].map(skipPotg));
 await Promise.all([A, B].map((p) => waitAct(p, 'result', 20000).catch(() => fail('no results after the bomb match'))));
 
 // ---- gun game ------------------------------------------------------------------------------

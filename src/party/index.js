@@ -382,6 +382,7 @@ export class PartySystem {
   }
 
   leave() {
+    this.ctx.peek('potg')?.cancel();
     this._migrating = false;
     this._rejoinUntil = 0;
     this._abort?.abort();
@@ -672,6 +673,7 @@ export class PartySystem {
   }
 
   _backToRoom() {
+    this.ctx.peek('potg')?.cancel();
     if (!this.host) return;
     this.rules = null;
     const m = { type: 'p.room' };
@@ -1202,6 +1204,7 @@ export class PartySystem {
   }
 
   _applyRoom() {
+    this.ctx.peek('potg')?.cancel();
     this._teardownMatch();
     this.phase = 'lobby';
     this.ui.hideBoard();
@@ -1258,6 +1261,7 @@ export class PartySystem {
       this._teams = ev.teams ?? this._teams;
       this._hud();
       this.ui.feedKill({ killer: ev.killer, victim: ev.victim, weapon: ev.weapon, headshot: ev.headshot, me: this.me });
+      ctx.peek('potg')?.kill(ev.killer, ev.victim, { me: this.me, name: playerName(ev.killer), headshot: ev.headshot, weapon: ev.weapon });
       if (this.settings.mode === 'gun' && ev.killer !== ev.victim) {
         const k = this._scores[ev.killer]?.[0] ?? 0;
         const gun = gunFor(k);
@@ -1320,14 +1324,18 @@ export class PartySystem {
       this._lastEnd = { standings: ev.standings ?? [], teams: ev.teams ?? [0, 0], mode: this.settings.mode, winner: ev.winner, me: this.me };
       const mine = isTeamMode(this.settings.mode) ? this.players.get(this.me)?.team : this.me;
       ctx.events.emit('match:result', { win: ev.winner != null && ev.winner === mine, mode: this.settings.mode });
-      this._showResults();
+      // Play of the Game first, then the results
+      this._killcam = null;
+      const potg = ctx.peek('potg');
+      if (potg) potg.play(() => this.phase === 'results' && this._showResults()); // (calls back at once when there is none)
+      else this._showResults();
     }
   }
 
   /** The end-of-match screen: VICTORY / DEFEAT, player cards, combat score, MVP. */
   _showResults() {
     const e = this._lastEnd;
-    if (!e) return;
+    if (!e || this.ctx.peek('potg')?.playing) return;
     this.results ??= new ResultsScreen(document.getElementById('ui') ?? document.body);
     const team = isTeamMode(e.mode);
     const myTeam = e.standings.find((p) => p.id === e.me)?.team ?? this.players.get(this.me)?.team;
@@ -1407,6 +1415,7 @@ export class PartySystem {
     av.setWeapon?.(e.weapon);
     av.fire?.(e.kind);
     this.ctx.peek('killcam')?.noteFire(m.id, e.weapon, e.kind);
+    this.ctx.peek('potg')?.noteFire(m.id, e.weapon, e.kind);
     if (av.muzzleWorld) av.muzzleWorld(e.origin);
     else e.origin.set(av.position.x, av.position.y + 1.35, av.position.z);
     const yaw = av.root.rotation.y, pitch = r._s?.pitch ?? 0;

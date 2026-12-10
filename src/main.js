@@ -21,6 +21,7 @@ import { BarrierSystem } from './world/barrier.js';
 import { GadgetSystem } from './world/gadgets.js';
 import { OrbitalSystem } from './weapons/orbital.js';
 import { KillcamSystem } from './match/replay.js';
+import { PotgSystem } from './match/potg.js';
 import { FriendsSystem } from './net/friends.js';
 import { MeleeSystem } from './weapons/knife.js';
 import { PhysicsSystem } from './physics/index.js';
@@ -156,6 +157,7 @@ engine
   .add(GadgetSystem)
   .add(OrbitalSystem)
   .add(KillcamSystem)
+  .add(PotgSystem)
   .add(MeleeSystem)
   .add(MatchSystem)
   .add(PartySystem)
