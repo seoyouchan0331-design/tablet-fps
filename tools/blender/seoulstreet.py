@@ -146,39 +146,44 @@ def bays(a0, a1, w=2.6):
 
 
 # ------------------------------------------------------------------ the parts --
+# How far each layer stands out from the wall. Every visible face is at least 3 cm from any
+# other face it overlaps: closer, a tablet's depth buffer can't tell them apart at range and
+# they shimmer (z-fighting). Panes stand proud of the wall (no glass flush with it).
+GLASS, FRAME, TRIM, SIGND = 0.06, 0.11, 0.14, 0.18
+
 def windows(face, style, a0, a1, y0, y1, body, seed):
     """One storey's windows across a face, y0..y1 the storey."""
     if style == 'punch' or style == 'framed':
         for k, (b0, b1) in enumerate(bays(a0, a1)):
             m = (b0 + b1) / 2
             hw = 0.75 if (k + seed) % 3 else 0.55
-            on_face('win', face, m - hw, m + hw, y0 + 0.9, y1 - 0.55, -0.05, 0.02)
+            on_face('win', face, m - hw, m + hw, y0 + 0.9, y1 - 0.55, 0, GLASS)
             if style == 'framed':
-                on_face('trim', face, m - hw - 0.1, m + hw + 0.1, y0 + 0.78, y0 + 0.9, 0, 0.09)  # the sill
-                on_face('trim', face, m - hw - 0.1, m + hw + 0.1, y1 - 0.55, y1 - 0.43, 0, 0.06)  # the lintel
+                on_face('trim', face, m - hw - 0.1, m + hw + 0.1, y0 + 0.78, y0 + 0.9, 0, TRIM)  # the sill
+                on_face('trim', face, m - hw - 0.1, m + hw + 0.1, y1 - 0.55, y1 - 0.43, 0, TRIM)  # the lintel
             else:
-                on_face('mull', face, m - 0.03, m + 0.03, y0 + 0.9, y1 - 0.55, 0, 0.04)
-                on_face('sill', face, m - hw - 0.06, m + hw + 0.06, y0 + 0.82, y0 + 0.9, 0, 0.07)
+                on_face('mull', face, m - 0.03, m + 0.03, y0 + 0.9, y1 - 0.55, GLASS, FRAME)
+                on_face('sill', face, m - hw - 0.06, m + hw + 0.06, y0 + 0.82, y0 + 0.9, 0, TRIM)
     elif style == 'ribbon':
-        on_face('win', face, a0 + 0.5, a1 - 0.5, y0 + 0.9, y1 - 0.45, -0.05, 0.02)
+        on_face('win', face, a0 + 0.5, a1 - 0.5, y0 + 0.9, y1 - 0.45, 0, GLASS)
         for b0, b1 in bays(a0 + 0.5, a1 - 0.5, 1.6)[1:]:
-            on_face('mull', face, b0 - 0.04, b0 + 0.04, y0 + 0.9, y1 - 0.45, 0, 0.05)
-        on_face('coping', face, a0, a1, y1 - 0.12, y1, 0, 0.08)  # the floor line
+            on_face('mull', face, b0 - 0.04, b0 + 0.04, y0 + 0.9, y1 - 0.45, GLASS, FRAME)
+        on_face('coping', face, a0, a1, y1 - 0.12, y1, 0, TRIM)  # the floor line
     elif style == 'strips':
         for b0, b1 in bays(a0 + 0.6, a1 - 0.6, 2.0):
             m = (b0 + b1) / 2
-            on_face('win', face, m - 0.45, m + 0.45, y0 + 0.4, y1 - 0.25, -0.05, 0.02)
-            on_face('trim', face, m - 0.55, m + 0.55, y0 + 0.28, y0 + 0.4, 0, 0.08)
+            on_face('win', face, m - 0.45, m + 0.45, y0 + 0.4, y1 - 0.25, 0, GLASS)
+            on_face('trim', face, m - 0.55, m + 0.55, y0 + 0.28, y0 + 0.4, 0, TRIM)
     elif style == 'curtain':
-        on_face('curtain', face, a0 + 0.1, a1 - 0.1, y0, y1, 0, 0.03)
+        on_face('curtain', face, a0 + 0.1, a1 - 0.1, y0 + 0.1, y1 - 0.1, 0, GLASS)
         for b0, b1 in bays(a0, a1, 1.5)[1:]:
-            on_face('mull', face, b0 - 0.04, b0 + 0.04, y0, y1, 0.03, 0.09)
-        on_face('mull', face, a0, a1, y1 - 0.1, y1 + 0.05, 0.03, 0.1)
+            on_face('mull', face, b0 - 0.04, b0 + 0.04, y0 + 0.1, y1 - 0.1, GLASS, FRAME)
+        on_face('mull', face, a0, a1, y1 - 0.1, y1 + 0.1, 0, TRIM)
     elif style == 'balcony':
         for k, (b0, b1) in enumerate(bays(a0 + 0.4, a1 - 0.4, 3.4)):
-            on_face('win', face, b0 + 0.3, b1 - 0.3, y0 + 0.15, y1 - 0.5, -0.05, 0.02)
-            on_face(body, face, b0 - 0.05, b0 + 0.12, y0, y1, 0, 0.95)  # the dividing wall
-        on_face('slab', face, a0 + 0.3, a1 - 0.3, y0 - 0.05, y0 + 0.15, 0, 1.0)  # the balcony floor
+            on_face('win', face, b0 + 0.3, b1 - 0.3, y0 + 0.15, y1 - 0.5, 0, GLASS)
+            on_face(body, face, b0 - 0.05, b0 + 0.12, y0 + 0.15, y1 - 0.05, 0, 0.88)  # the dividing wall
+        on_face('slab', face, a0 + 0.3, a1 - 0.3, y0 - 0.05, y0 + 0.15, 0, 1.02)  # the balcony floor
         on_face('rail', face, a0 + 0.3, a1 - 0.3, y0 + 0.15, y0 + 1.05, 0.92, 0.98)  # its glass/steel front
 
 
@@ -193,35 +198,35 @@ def ground_floor(face, kind, a0, a1, g, l, seed):
         for k, (b0, b1) in enumerate(bays(a0, a1, 3.6)):
             if b1 - b0 < 2.2:
                 continue
-            on_face('win', face, b0 + 0.25, b1 - 0.25, g + 0.05, g + 2.4, -0.08, 0.0)
-            on_face('mull', face, b0 + 0.15, b1 - 0.15, g + 2.4, g + 2.55, 0, 0.06)
-            on_face('mull', face, (b0 + b1) / 2 - 0.05, (b0 + b1) / 2 + 0.05, g + 0.05, g + 2.4, 0, 0.05)
-            on_face(SIGN[(k + seed) % 4], face, b0 + 0.25, b1 - 0.25, g + 2.65, g + 3.05, 0, 0.12)  # the signboard
+            on_face('win', face, b0 + 0.25, b1 - 0.25, g + 0.05, g + 2.4, 0, GLASS)
+            on_face('mull', face, b0 + 0.15, b1 - 0.15, g + 2.4, g + 2.55, 0, FRAME)
+            on_face('mull', face, (b0 + b1) / 2 - 0.05, (b0 + b1) / 2 + 0.05, g + 0.05, g + 2.4, GLASS, FRAME)
+            on_face(SIGN[(k + seed) % 4], face, b0 + 0.25, b1 - 0.25, g + 2.65, g + 3.05, 0, SIGND)  # the signboard
             if (k + seed) % 2 == 0:
                 slope(AWN[(k + seed) % 3], face, b0 + 0.2, b1 - 0.2, g + 2.6, g + 2.25, 1.0)
-            on_face('mull', face, b0 - 0.1, b0 + 0.1, g, top, 0, 0.1)  # the pier between shops
+            on_face('mull', face, b0 - 0.1, b0 + 0.1, g, top, 0, TRIM)  # the pier between shops
     elif kind == 'conv':
-        on_face('win', face, a0 + 0.4, a1 - 0.4, g + 0.05, g + 2.5, -0.08, 0.0)
+        on_face('win', face, a0 + 0.4, a1 - 0.4, g + 0.05, g + 2.5, 0, GLASS)
         for b0, b1 in bays(a0 + 0.4, a1 - 0.4, 1.4)[1:]:
-            on_face('mull', face, b0 - 0.03, b0 + 0.03, g + 0.05, g + 2.5, 0, 0.04)
-        on_face('stripe', face, a0, a1, g + 2.55, g + 2.8, 0, 0.1)
-        on_face('sign_w', face, a0, a1, g + 2.8, g + 3.15, 0, 0.1)
-        on_face('stripe_o', face, a0, a1, g + 3.15, g + 3.25, 0, 0.1)
+            on_face('mull', face, b0 - 0.03, b0 + 0.03, g + 0.05, g + 2.5, GLASS, FRAME)
+        on_face('stripe', face, a0, a1, g + 2.55, g + 2.8, 0, SIGND)
+        on_face('sign_w', face, a0, a1, g + 2.8, g + 3.15, 0, SIGND)
+        on_face('stripe_o', face, a0, a1, g + 3.15, g + 3.25, 0, SIGND)
     elif kind == 'lobby':
-        on_face('win', face, a0 + 0.3, a1 - 0.3, g + 0.05, g + 3.0, -0.08, 0.0)
+        on_face('win', face, a0 + 0.3, a1 - 0.3, g + 0.05, g + 3.0, 0, GLASS)
         for b0, b1 in bays(a0 + 0.3, a1 - 0.3, 1.8)[1:]:
-            on_face('mull', face, b0 - 0.05, b0 + 0.05, g + 0.05, g + 3.0, 0, 0.06)
+            on_face('mull', face, b0 - 0.05, b0 + 0.05, g + 0.05, g + 3.0, GLASS, FRAME)
         on_face('mull', face, a0, a1, g + 3.0, g + 3.2, 0, 0.5)  # a shallow canopy
     elif kind == 'canopy':
         for b0, b1 in bays(a0 + 0.3, a1 - 0.3, 3.0):
-            on_face('win', face, b0 + 0.3, b1 - 0.3, g + 0.05, g + 2.3, -0.08, 0.0)
+            on_face('win', face, b0 + 0.3, b1 - 0.3, g + 0.05, g + 2.3, 0, GLASS)
         on_face('mull', face, a0, a1, g + 2.55, g + 2.75, 0, 1.6)  # the station's deep canopy
         on_face('sign_b', face, (a0 + a1) / 2 - 1.6, (a0 + a1) / 2 + 1.6, g + 2.75, g + 3.2, 1.2, 1.4)
     elif kind == 'plain':
-        on_face('coping', face, a0, a1, g, g + 0.35, 0, 0.05)  # a plinth
+        on_face('coping', face, a0, a1, g, g + 0.35, 0, GLASS)  # a plinth
         for b0, b1 in bays(a0 + 1, a1 - 1, 6.0):
             m = (b0 + b1) / 2
-            on_face('mull', face, m - 0.55, m + 0.55, g, g + 2.2, -0.05, 0.02)  # a service door
+            on_face('mull', face, m - 0.55, m + 0.55, g, g + 2.2, 0, FRAME)  # a service door
 
 
 def building(l, seed):
@@ -232,10 +237,13 @@ def building(l, seed):
     g0 = ground(l)
     qb(body, x0, x1, z0, z1, g0 - 0.3, h - (0.0 if topkind == 'crown' else 0.35))
     if topkind != 'crown':
-        # the parapet's coping round the roof's edge; the roof slab inside it
-        qb('coping', x0 - 0.06, x1 + 0.06, z0 - 0.06, z1 + 0.06, h - 0.35, h - 0.2)
+        # the parapet's coping round the roof's edge: it stands out only where no neighbour is
+        # as tall (two copings at one height would overlap and shimmer); the roof's surface
+        # 8 cm over the parapet's top, inset
+        o = {sd: 0.0 if max([c[2] for c in covers(l, sd)], default=-99) > h - 0.4 else 0.06 for sd in 'nsew'}
+        qb('coping', x0 - o['w'], x1 + o['e'], z0 - o['n'], z1 + o['s'], h - 0.35, h - 0.2)
         qb(body, x0, x1, z0, z1, h - 0.2, h)
-        qb('roof', x0 + 0.3, x1 - 0.3, z0 + 0.3, z1 - 0.3, h - 0.5, h - 0.15)
+        qb('roof', x0 + 0.3, x1 - 0.3, z0 + 0.3, z1 - 0.3, h - 0.3, h + 0.08)
     for side in 'nsew':
         if at_edge(l, side):
             continue
