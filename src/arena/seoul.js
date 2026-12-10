@@ -215,6 +215,39 @@ function roleOf(l) {
   return 'house';
 }
 const YARD_ROLES = ['court', 'garden', 'pond', 'haengak', 'shop'];
+/**
+ * What each modern lot becomes (the empty-space plan; tools/blender/seoulstreet.py builds it),
+ * and how tall it is drawn (h, storeys of FH plus a parapet):
+ *   south road (z 40..50): a mixed-use block, convenience stores, brick shops, grey offices
+ *   the low shop row facing the road (z 28..32): one storey, awnings
+ *   C: the glass office with a billboard, the station buildings, a brick building, a lobby block
+ *   the CT side by the overpass: low blocks, dressed only (their tops stay as they were)
+ *   the east edge: apartments, a stone tower in the corner, the skyline rising east
+ * The collider is the lot's block, raised to h: nothing new can be reached (every raised lot
+ * was already out of reach), and shots stop at the walls that are drawn.
+ */
+const STREET_ROLES = ['mixed', 'conv', 'brick', 'office', 'row', 'end', 'tower', 'apt', 'glass', 'station', 'lobby', 'low'];
+const storeys = (n) => +(n * FH + 0.6).toFixed(2);
+function streetRole(l) {
+  const { x0, x1, z0, z1 } = l;
+  if (x0 === 36 && x1 === 38) return ['plain', l.top]; // the convenience store's wall on C (street())
+  if (z0 === 40) {
+    const S = { [-70]: ['mixed', 3], [-56]: ['conv', 3], [-42]: ['brick', 3], [-28]: ['office', 4], 14: ['brick', 3], 27: ['conv', 3], 41: ['office', 4] };
+    const [role, n] = S[x0];
+    return [role, storeys(n)];
+  }
+  if (z0 === 28 && z1 === 32) return ['row', l.top];
+  if (x0 === -72) return ['end', storeys(3)];
+  if (x0 === 60 && z0 === -50) return ['tower', storeys(7)];
+  if (x0 === 70) return ['apt', storeys(6)];
+  if (x0 === 54 || (x0 === 66 && z0 >= 22)) return ['apt', storeys(5)];
+  if (x0 === 66) return ['apt', storeys(4)];
+  if (x0 === 44 && z0 === -6) return ['glass', storeys(2) + 1.2];
+  if (z0 === 8 && z1 === 14) return ['station', l.top];
+  if (x0 === 22 && z0 === -8) return ['brick', storeys(2)];
+  if ((x0 === 36 || x0 === 44) && z1 === 32) return ['lobby', storeys(2) + 1.2];
+  return ['low', l.top];
+}
 const LOTS = LOT_RECTS.flatMap((r) => {
   const [top, kind, cap] = r.v.split('|');
   return splitLot(r, kind === 'hanok' ? 10 : 14).map((q) => {
@@ -226,6 +259,8 @@ const LOTS = LOT_RECTS.flatMap((r) => {
     const lot = { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, top: +top, low, kind, type, cap: cap === '' ? null : +cap, rise, sides: sideRuns(q) };
     lot.base = Math.min(low + 1.0, lot.top - 1.4); // the stone plinth's top: yards and floors stand on it
     lot.role = roleOf(lot);
+    lot.h = lot.top;
+    if (lot.role === 'block') [lot.role, lot.h] = streetRole(lot);
     return lot;
   });
 });
@@ -238,6 +273,10 @@ const WALLS = LOTS.flatMap((r, j) => {
       slab(r.x0, r.x1, r.z0, r.z1, BASE, L, { c: K.base, noEdge: true }),
       slab(r.x0, r.x1, r.z0, r.z1, L, T + Math.max(0.35, r.rise * 0.5), HID),
     ];
+  }
+  if (STREET_ROLES.includes(r.role)) {
+    // drawn by the street model from the lot's lowest ground up; the collider reaches its top
+    return [slab(r.x0, r.x1, r.z0, r.z1, BASE, Math.max(T, r.h), HID)];
   }
   if (r.role === 'fort') {
     // stone, crenellated by the model; the collider reaches the merlons' tops
@@ -598,6 +637,17 @@ function village() {
     V('sl_v_awn_r', 0xb5413a), V('sl_v_awn_b', 0x3e4f8a), V('sl_v_awn_y', 0xc9a13a),
     V('sl_v_glass', 0x9fc8dc), V('sl_v_shop', 0x2e2620)];
 }
+// ---- the street: the modern lots' buildings (shops, offices, apartments, the glass office),
+// one model per colour in world coordinates (tools/blender/seoulstreet.py from SEOUL_LOTS)
+function streetBuildings() {
+  const S = (name, c) => look(`sl_s_${name}`, 0, 0, c);
+  return [S('conc', 0xd8d2c6), S('white', 0xecebe6), S('brick', 0x9a5843), S('grey', 0x8c939b), S('cream', 0xe2d4b6),
+    S('stone', 0xb8b0a2), S('curtain', 0x86b4cc), S('win', 0x31475a), S('mull', 0x3b4046), S('trim', 0xf1eee6),
+    S('sill', 0xc9c4b8), S('coping', 0x6e7379), S('roof', 0x7d8186), S('unit', 0xb4b9be), S('slab', 0xd6d3cc), S('rail', 0x4d545b),
+    S('awn_r', 0xb5413a), S('awn_b', 0x3e4f8a), S('awn_y', 0xc9a13a),
+    S('sign_r', 0xd9574a), S('sign_b', 0x4a78c2), S('sign_y', 0xf0c44a), S('sign_g', 0x4f9e6a), S('sign_w', 0xf6f4ee),
+    S('stripe', 0x3f9a62), S('stripe_o', 0xe8772f), S('bill', 0xf2efe6)];
+}
 // the far ridges past the north and west edges (drawn only)
 const FAR = [look('sl_far_mtn', 0, 0, 0x6f8c7a)];
 
@@ -653,7 +703,7 @@ export const SEOUL = {
     prepWalls: PREP, // solid for the defenders during the setup only
     hill: { x: 0, z: 5, r: 7, y0: -0.5, y1: 3 },
     pickups: [{ x: -16, y: 0, z: 12 }, { x: 18, y: 0, z: 12 }],
-    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market(), ...terminal(), ...terrace(), ...village()],
+    boxes: [...SHELL, ...GROUND, ...WALLS, ...STAIRWAYS, ...parapets(), ...OVER, ...SUBWAY_ROOF, ...PONDS_BOXES, ...gate(), ...hanok(), ...street(), ...market(), ...terminal(), ...terrace(), ...village(), ...streetBuildings()],
     spawns: [
       { x: 0, y: 0, z: 45, yaw: 0 },
       { x: 25, y: FH, z: -45, yaw: Math.PI },

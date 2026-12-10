@@ -23,7 +23,7 @@ from hanoklib import *  # noqa: E402,F403
 
 init(sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '.')
 ALL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'seoul_lots.json')))
-HANOK = [l for l in ALL if l['role'] not in ('block', 'capped')]
+HANOK = [l for l in ALL if l['kind'] == 'hanok' and l['role'] != 'capped']
 OH = 0.55  # eave overhang over a path
 VALLEY = 0.3  # eave overhang into a neighbouring roof of the same height or lower
 B = defaultdict(bmesh.new)  # colour -> geometry in world coordinates (everything but the roofs)
@@ -61,7 +61,7 @@ def can_overlap(T, r, side):
         if o['type'] in ('house', 'wall'):
             if o['top'] > T + 0.3:
                 return False
-        elif (o['cap'] if o['type'] == 'capped' else o['top']) > T - 0.4:
+        elif (o['cap'] if o['type'] == 'capped' else o.get('h', o['top'])) > T - 0.4:
             return False
     return True
 
