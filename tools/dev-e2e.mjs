@@ -212,6 +212,23 @@ console.log('knife', JSON.stringify(knife));
 if (!knife.active || knife.hud !== 'KNIFE' || !knife.gunHidden || knife.w !== 'knife') fail('3 / KNIFE should take the knife out instead of the gun');
 if (!(knife.swings >= 1 && knife.hits >= 1 && knife.hp1 < knife.hp0)) fail('a knife slash in reach should hurt the bot (through the host)');
 if (!knife.back) fail('KNIFE again should put it away for the gun');
+// a skin with its own model: not in the main download; worn, it is fetched and swaps in
+const gilded = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const W = e.peek('weapons');
+  const key = () => W.viewmodel.weapons.get('rifle').model.modelKey;
+  const before = key();
+  e.settings.weaponSkins ??= {};
+  e.settings.weaponSkins.rifle = 'gilded';
+  W.setSkin('rifle', 'gilded');
+  const t0 = performance.now();
+  while (performance.now() - t0 < 20000 && key() !== 'rifle@gilded') await new Promise((r) => setTimeout(r, 100));
+  const after = key();
+  delete e.settings.weaponSkins.rifle;
+  W.setSkin('rifle', 'default');
+  return { before, after, back: key() };
+});
+console.log('skin model:', JSON.stringify(gilded));
+if (gilded.before === 'rifle@gilded' || gilded.after !== 'rifle@gilded' || gilded.back === 'rifle@gilded') fail('the GILDED rifle model should download when worn and swap in');
 // the karambit skin brings its own motions (reverse grip, spins on the ring) and still cuts
 const karam = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const M = e.peek('melee');
@@ -262,7 +279,12 @@ if (karam.rInspect !== 'inspect') fail('R should inspect the knife');
 await click('party-kill');
 // health packs in a match: the host decides (solo, offline: I am the host)
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'ffa', map: 'canal', bots: 1 }));
+// a solo match: it starts once the map's files are downloaded (world.prepare), so wait for that map
+const startSolo = async (opts) => {
+  await p.evaluate((o) => window.__ENGINE__.ctx.peek('party').startSolo(o), opts);
+  await p.waitForFunction((map) => { const e = window.__ENGINE__.ctx; return e.peek('party').phase === 'match' && e.peek('world').mapId === map; }, opts.map, { timeout: 120000, polling: 250 });
+};
+await startSolo({ mode: 'ffa', map: 'canal', bots: 1 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 const mp = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const pl = e.peek('player');
@@ -275,7 +297,7 @@ const mp = await p.evaluate(async () => {
 console.log('health pack in a match:', JSON.stringify(mp));
 if (mp.hp < 79 || mp.bar < 79) fail('the host did not heal me from the pack');
 // team deathmatch: a teammate's body takes no bullets (no hit marker, no damage), an enemy's does
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'tdm', map: 'town', bots: 3 }));
+await startSolo({ mode: 'tdm', map: 'town', bots: 3 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 const ff = await p.evaluate(() => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const O = e.peek('opponent');
@@ -290,7 +312,7 @@ if (!ff.some((x) => x.team === 'mate') || ff.some((x) => x.team === 'mate' && x.
 if (ff.some((x) => x.team === 'enemy' && !x.hittable)) fail('an enemy cannot be hit');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
 // SKYBASE: the orbital laser burns a bot; falling off the edge kills me
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'ffa', map: 'skybase', bots: 1 }));
+await startSolo({ mode: 'ffa', map: 'skybase', bots: 1 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 const sky = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const O = e.peek('orbital'); const mv = e.peek('player').movement;
@@ -330,7 +352,7 @@ if (sky.afterBeam.holder != null || sky.afterBeam.beam || sky.afterBeam.mode !==
 if (!sky.fell) fail('falling into the void did not kill me in a match');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
 // BOMB: rounds, no respawns; hold use in a site to plant, the defender's defuse, sides swap
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'town', bots: 1 }));
+await startSolo({ mode: 'bomb', map: 'town', bots: 1 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 const bomb = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const R = P.rules; const B = P._bombPlay;
@@ -383,7 +405,7 @@ if (!bomb.round2 || !bomb.botBack) fail('bomb: no next round with everybody back
 if (!bomb.defuseShown || !bomb.defused) fail('bomb: the defender could not defuse');
 // BOMB setup (SALTWORKS): attackers wait in spawn, defenders move but not past the map's setup line
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'saltworks', bots: 1 }));
+await startSolo({ mode: 'bomb', map: 'saltworks', bots: 1 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').rules?.state === 'prep', null, { timeout: 120000, polling: 250 });
 const setup = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const B = P._bombPlay;
@@ -419,7 +441,10 @@ if (!(setup.heldAt < -9.3 && setup.freeAt > -9)) fail(`bomb setup: the line did 
 if (!setup.liveClear) fail('bomb setup: the line stayed after the round went live');
 // SEOUL has a setup line too (the square's north edge, z -6.5), and its attackers start behind the spawn wall
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'seoul', bots: 1 }));
+// map props are downloaded per map, only when played: SEOUL's are not here until now
+const seoulBefore = await p.evaluate(() => window.__ENGINE__.ctx.peek('world').ready('seoul'));
+if (seoulBefore) fail('SEOUL props were downloaded before anyone picked SEOUL');
+await startSolo({ mode: 'bomb', map: 'seoul', bots: 1 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').rules?.state === 'prep', null, { timeout: 120000, polling: 250 });
 const seoulSetup = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const P = e.peek('party'); const B = P._bombPlay;
@@ -456,7 +481,7 @@ if (!(seoulSetup.attackerFree && seoulSetup.attackerHeldAt > 41.5)) fail(`seoul 
 if (!(seoulSetup.line > 0 && seoulSetup.heldAt < -6.6 && seoulSetup.freeAt > -5)) fail(`seoul setup: the line did not hold a defender (held ${seoulSetup.heldAt}, free ${seoulSetup.freeAt})`);
 // BOMB, out: the combat report and a living teammate's eyes
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'bomb', map: 'town', bots: 3 }));
+await startSolo({ mode: 'bomb', map: 'town', bots: 3 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 const out = await p.evaluate(async () => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -482,7 +507,7 @@ if (!(out.out >= 25 && out.inn > 0)) fail('bomb: the combat report numbers are w
 if (out.mate != null && (out.follow !== out.mate || !out.spec)) fail('bomb: not spectating my living teammate');
 if (!out.toggled) fail('bomb: N did not hide the report');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('party').leave());
-await p.evaluate(() => window.__ENGINE__.ctx.peek('party').startSolo({ mode: 'ffa', map: 'town', bots: 3 }));
+await startSolo({ mode: 'ffa', map: 'town', bots: 3 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
 await click('party-kill');
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party')._scores?.[0]?.[0] === 1, null, { timeout: 15000, polling: 250 }).catch(() => fail('+1 KILL did not count'));
