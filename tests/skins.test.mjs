@@ -31,3 +31,12 @@ test('skins: cleanSkins keeps known guns and well-formed ids only', () => {
   assert.deepEqual(cleanSkins({ rifle: 'neon', knife: 'karambit', laser: 'x', smg: 'BAD ID', pistol: 5 }), { rifle: 'neon', knife: 'karambit' });
   assert.deepEqual(cleanSkins(null), {});
 });
+
+test('skins still in the works are listed only in a dev build', () => {
+  assert.ok(!skinsFor('sniper').some((s) => s.dev));
+  assert.ok(skinsFor('sniper', true).some((s) => s.id === 'gilded' && s.dev));
+  assert.ok(skinsFor('rifle').some((s) => s.id === 'gilded'));
+  globalThis.__DEV__ = true;
+  try { assert.ok(skinsFor('shotgun').some((s) => s.id === 'gilded')); } finally { delete globalThis.__DEV__; }
+  assert.equal(getSkin('sniper', 'gilded').id, 'gilded');   // a dev player's pick still shows for everyone
+});

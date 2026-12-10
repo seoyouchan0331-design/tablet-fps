@@ -22,7 +22,9 @@
  * standard sculpt, same rig. `reticle: { color, shape: 'dot'|'chevron' }` styles
  * the sight's reticle. `bundle` groups skins sold together.
  *
- *   skinsFor('rifle')            every skin of a gun, default first
+ *   skinsFor('rifle')            every skin of a gun, default first (skins still in the
+ *                                works, `dev: true`, only in a dev build: the dev artifact
+ *                                or ?dev=1 - dev builds carry every skin)
  *   getSkin('rifle', id)         that skin, or the default when unknown
  *   slotLook('rifle', id, slot)  [color, roughness, metalness, glow]
  *
@@ -95,12 +97,13 @@ SKINS.get('rifle').push({
   id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
   reticle: { color: 0xffb526, shape: 'chevron' },
 });
+// still being modelled: dev builds only
 SKINS.get('shotgun').push({
   id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
-  reticle: { color: 0xffb526, shape: 'chevron' },
+  reticle: { color: 0xffb526, shape: 'chevron' }, dev: true,
 });
 SKINS.get('sniper').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, dev: true,
 });
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;
@@ -120,8 +123,16 @@ export function registerSkin(gun, skin) {
   return true;
 }
 
-export function skinsFor(gun) {
-  return SKINS.get(gun) ?? [];
+/** A dev build (the dev artifact sets window.__DEV__, or ?dev=1): it lists every skin, finished or not. */
+export function devBuild() {
+  if (globalThis.__DEV__ === true) return true;
+  try { return new URLSearchParams(globalThis.location?.search ?? '').get('dev') === '1'; } catch { return false; }
+}
+
+/** The skins a player can pick for a gun; `all` also lists the ones still in the works. */
+export function skinsFor(gun, all = devBuild()) {
+  const list = SKINS.get(gun) ?? [];
+  return all ? list : list.filter((s) => !s.dev);
 }
 
 export function defaultSkin(gun) {

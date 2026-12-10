@@ -123,7 +123,7 @@ test('sculpted guns: every part has the shading attributes, and code-built extra
 for (const gun of ['rifle', 'shotgun', 'sniper']) {
   test(`a skin with its own model (GILDED EDGE ${gun}) keeps the ${gun} rig and stays within budget`, async () => {
     const { modelOf, skinsFor } = await import('../src/weapons/skins.js');
-    const skin = skinsFor(gun).find((s) => s.model);
+    const skin = skinsFor(gun, true).find((s) => s.model);
     assert.ok(skin, `a ${gun} skin with a model`);
     const key = modelOf(gun, skin.id);
     assert.equal(key, `${gun}@${skin.model}`);
