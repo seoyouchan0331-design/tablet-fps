@@ -153,7 +153,7 @@ for k in range(1, n):
     m = ((ws == k) & (g > 0)).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     m = (cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.5) > 0.5).astype(np.uint8)   # smooth the mask's pixel noise
-    for poly, _ in contours(m, 2.2, 250):
+    for poly, _ in contours(m, 3.0, 250):
         xs = poly[:, 0] + sx0
         area = cv2.contourArea(poly) / CFG['ppm'] ** 2
         per = cv2.arcLength(poly.reshape(-1, 1, 2), True) / CFG['ppm']
@@ -176,7 +176,7 @@ blk = cv2.morphologyEx(blk, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 blk = cv2.morphologyEx(blk, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
 blk = (cv2.GaussianBlur(blk.astype(np.float32), (0, 0), 1.5) > 0.5).astype(np.uint8)
 blacks = []
-for poly, hs in contours(blk, 2.5, 400, holes=True):
+for poly, hs in contours(blk, 3.0, 400, holes=True):
     xs = poly[:, 0] + sx0
     blacks.append({'outline': to_game(poly), 'holes': [to_game(h) for h in hs], 'ridge': ridge(poly),
                    'px': [int(xs.min()), int(xs.max()), int(poly[:, 1].min() + sy0), int(poly[:, 1].max() + sy0)]})
