@@ -1129,6 +1129,78 @@ def lathe(profile, mat, y, seg=24, **kw):
     return tag(mesh_obj('lathe', v, f), mat, **kw)
 
 
+def blade_loft(outline, mat, hw, e=0.0006, step=0.014, ridge=0.5):
+    """Volume for a traced piece: stations across its long axis, each a faceted lens across the piece's
+    height there - knife rims, two shoulder facets and a crest - so the gold reads as cut and swelling,
+    not as a cut-out. Follows the widest span (fins and notches stay on the plate under it).
+    Returns the object and its (verts, faces) for laying channels on it."""
+    P = np.array(outline, float)
+    c = P.mean(0)
+    w_, V_ = np.linalg.eigh(np.cov((P - c).T))
+    u_ax = V_[:, 1]; v_ax = np.array([-u_ax[1], u_ax[0]])
+    U = (P - c) @ u_ax; Vv = (P - c) @ v_ax
+    i0, i1 = int(U.argmin()), int(U.argmax())
+    n = int(np.clip((U[i1] - U[i0]) / step, 7, 20))
+    def spans(u):
+        vs = []
+        for i in range(len(P)):
+            a, b = i - 1, i
+            if (U[a] <= u < U[b]) or (U[b] <= u < U[a]):
+                vs.append(Vv[a] + (u - U[a]) * (Vv[b] - Vv[a]) / (U[b] - U[a]))
+        vs.sort()
+        return [(vs[k], vs[k + 1]) for k in range(0, len(vs) - 1, 2)]
+    st, prev = [], None
+    for i in range(1, n):
+        u = U[i0] + (U[i1] - U[i0]) * i / n
+        sp = spans(u)
+        if not sp:
+            continue
+        if prev is None:
+            s = max(sp, key=lambda q: q[1] - q[0])
+        else:
+            s = max(sp, key=lambda q: min(q[1], prev[1]) - max(q[0], prev[0]) + 0.3 * (q[1] - q[0]))
+        prev = s
+        st.append((u, s[0], s[1]))
+    # ease the stations (a traced outline wobbles; the forms should not)
+    sm = [list(q) for q in st]
+    for i in range(1, len(st) - 1):
+        for j in (1, 2):
+            sm[i][j] = 0.25 * st[i - 1][j] + 0.5 * st[i][j] + 0.25 * st[i + 1][j]
+    st = [tuple(q) for q in sm]
+    hmax = max(b - a for _, a, b in st)
+    to = lambda u, v: c + u * u_ax + v * v_ax
+    verts = [B(0, *to(U[i0], Vv[i0])[::-1])]
+    rings = []
+    for u, a, b in st:
+        h = b - a
+        W = hw * min(1.0, 1.15 * (h / hmax) ** 0.5)
+        vr = a + ridge * h
+        sec = [(b, e), (b - 0.22 * h, 0.72 * W), (vr, W), (a + 0.22 * h, 0.72 * W), (a, e),
+               (a, -e), (a + 0.22 * h, -0.72 * W), (vr, -W), (b - 0.22 * h, -0.72 * W), (b, -e)]
+        rings.append(len(verts))
+        for v, x in sec:
+            zz, yy = to(u, v)
+            verts.append(B(x, yy, zz))
+    verts.append(B(0, *to(U[i1], Vv[i1])[::-1]))
+    k = 10
+    f = [[0, rings[0] + (j + 1) % k, rings[0] + j] for j in range(k)]
+    for r0, r1 in zip(rings, rings[1:]):
+        f += [[r0 + j, r0 + (j + 1) % k, r1 + (j + 1) % k, r1 + j] for j in range(k)]
+    last = len(verts) - 1
+    f += [[rings[-1] + j, rings[-1] + (j + 1) % k, last] for j in range(k)]
+    o = tag(mesh_obj('bloft', verts, f), mat, bevel=0)
+    o['smooth'] = 32
+    return o, (verts, f)
+
+def surface_x(mesh, y, z, x0=0.2):
+    """+x surface of a mesh (verts, faces in blender space) at game (y, z)."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    t = BVHTree.FromPolygons([Vector(v) for v in mesh[0]], mesh[1])
+    hit = t.ray_cast(Vector(B(x0, y, z)), Vector((-1, 0, 0)))
+    return hit[0].x if hit[0] is not None else None
+
+
 def sniper_gilded():
     """GILDED EDGE sniper, from its model sheet (tools/blender/ref/gilded_sniper_sheet.png). gilded_trace.py
     takes every gold piece's outline and top-view thickness and the black chassis outline from the sheet; the
@@ -1156,10 +1228,19 @@ def sniper_gilded():
         if g['minor'] < 0.002 or g['scope']:
             continue
         hw = g['hw']
-        body.append(plate(g['outline'], ACC, hw, 0.007 if g is fe else min(0.85 * hw, 0.009)))
-    # glow channel along the forend's upper lip
+        # a thin chamfered plate carries the exact outline; the faceted loft over it gives the volume
+        body.append(plate(g['outline'], ACC, 0.4 * hw, min(0.3 * hw, 0.004)))
+        if g['minor'] > 0.004:
+            o, m = blade_loft(g['outline'], ACC, hw)
+            body.append(o)
+            if g is fe:
+                fem = m
+    # glow channel along the forend's upper lip, laid on its surface
     for sx in (-1, 1):
-        pts = [(sx * (fe['hw'] + 0.0003), Y(py), Z(px)) for px, py in ((690, 271), (760, 270), (822, 271), (848, 277), (868, 287))]
+        pts = []
+        for px, py in ((690, 271), (725, 270), (760, 270), (792, 270), (822, 271), (848, 277), (868, 287)):
+            x = surface_x(fem, Y(py), Z(px))
+            pts.append((sx * ((x if x is not None else fe['hw']) + 0.0004), Y(py), Z(px)))
         body.append(strip3(pts, 0.0026, GLOW))
     # ---- black: the traced chassis (lower, guard, grip, skeleton stock) ----
     ch = max(T['black'], key=lambda k: k['px'][1] - k['px'][0])
@@ -1195,15 +1276,10 @@ def sniper_gilded():
     # ---- scope: turned tube (objective bell, tube, eyepiece), lens ring, gold jaws ----
     rb, re_ = 0.0195, 0.019
     zl = Z(874)
-    # the cowl's face: a peaked gold frame round the lens, behind the upper jaw's beak
-    hf = front([(-0.0215, YS(206)), (0.0215, YS(206)), (0.0245, sy - 0.004), (0.0215, YS(150)), (0, YS(138)),
-                (-0.0215, YS(150)), (-0.0245, sy - 0.004)], zl - 0.006, Z(905), ACC, bevel=0.0025, segs=1, angle=30)
-    cut(hf, rod('x', rb + 0.0006, zl - 0.02, zl + 0.004, y=sy, seg=24))
-    body.append(hf)
     body.append(lathe([(zl + 0.002, rb - 0.002), (zl + 0.004, rb), (Z(935), rb), (Z(962), st), (Z(1235), st), (Z(1250), re_),
                        (Z(1292), re_), (Z(1294), re_ - 0.0035)], 'lp_body', sy, seg=24, bevel=0.0008, angle=30))
-    body.append(tube(GLOW, rb + 0.0004, rb - 0.0034, zl - 0.0002, zl + 0.0012, y=sy, seg=24, bevel=0))
-    body.append(rod('lp_dark', rb - 0.0034, zl + 0.0008, zl + 0.004, y=sy, seg=24, bevel=0))
+    body.append(tube(GLOW, rb - 0.0006, rb - 0.0028, zl + 0.0012, zl + 0.0024, y=sy, seg=24, bevel=0))
+    body.append(rod('lp_dark', rb - 0.0028, zl + 0.002, zl + 0.004, y=sy, seg=24, bevel=0))
     for px in (1010, 1080):        # turrets
         body.append(rod_y('lp_body', 0.0058, sy + st - 0.002, sy + st + 0.007, z=Z(px), seg=12, bevel=0.0008))
     ax = (sy, st)
