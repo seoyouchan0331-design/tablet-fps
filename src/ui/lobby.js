@@ -174,7 +174,17 @@ const CSS = `
   .mm-rail { width: 52px; } .ow-lobby .mm-rail button { width: 38px; height: 38px; font-size: 16px; }
   .mm-pop { right: 58px; }
 }
-@media (max-width: 760px) { .mm-tabs, .mm-crumb { display: none; } .mm-lv { margin-left: auto; } }
+/* Phones: the page tabs stay (they are the only way to LOADOUT / INVENTORY / STATS / SETTINGS); the rest makes room. */
+@media (max-width: 760px) {
+  .mm-crumb, .mm-xp { display: none; }
+  .mm-logo { font-size: 17px; }
+  .mm-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
+  .mm-tabs::-webkit-scrollbar { display: none; }
+  .ow-lobby .mm-tabs button { flex: none; padding: 0 10px; font-size: 14px; }
+  .mm-lv { padding-left: 6px; }
+  .ow-lobby .mm-top > button { min-width: 0; padding: 0 10px; font-size: 13px; }
+}
+@media (max-width: 520px) { .mm-logo { display: none; } }
 .ow-mm-on .ow-chat-btn, .ow-mm-on .ow-chat-bar, .ow-mm-on .ow-sb-btn, .ow-mm-on .ow-hud, .ow-mm-on .ow-touch, .ow-mm-on .ow-minimap, .ow-mm-on .ow-compass, .ow-mm-on .ow-killfeed, .ow-mm-on .ow-feed { visibility: hidden !important; }
 .ow-toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: 31; padding: 10px 20px; border-left: 4px solid var(--sel);
   background: var(--panel); color: var(--ink); font: 700 var(--fs-m) var(--ff-d); letter-spacing: .06em; text-transform: uppercase; pointer-events: none;
