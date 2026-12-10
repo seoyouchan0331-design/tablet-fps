@@ -29,7 +29,21 @@ CFG = {
         mag_seat=([0, 0.061, -0.058], 0.08),
         fill=[(845, 110, 965, 210, 35)],     # the scope hood round its lens: the lens shows in its bore, not as a notch
     ),
+    'shotgun': dict(
+        side=(20, 860, 1790, 1420), top=(60, 345, 1340, 530),
+        top_map=(89 - 74 * 0.7289, 0.7289),              # top view is drawn smaller: side px -> top px
+        xmap=[(1240, 0.052), (1745, 0.2815)],           # uniform 2200 px/m, the grip's front on the rig's grip
+        bore=1049, ppm=2200,                            # grip top at y .02: the shroud stays under the ADS window (y .105)
+        rods=[(60, 330, 1088, 1124)],                   # barrel (modelled)
+        pump=(295, 650, 1122, 1202),                    # the striped forend: its own moving part (modelled)
+        cuts=[], seams=22, eps=6.0,     # drawn big: 6 px is still under 3 mm
+    ),
 }[gun]
+CFG.setdefault('eps', 3.0)
+CFG.setdefault('scope', dict(x=(0, -1), y=(0, 0), lift=0))
+CFG.setdefault('mag', (0, 0, 0, 0))
+CFG.setdefault('top_map', (0.0, 1.0))
+CFG.setdefault('mag_seat', ([0, 0.061, -0.058], 0.08))
 
 im = cv2.imread(src)
 
@@ -127,7 +141,21 @@ def ridge(poly, conv=None, step=14, keep=0.4):
 # ---- gold pieces: split where they only touch (erode, label, grow back inside the mask) ----
 mx0, mx1, my0, my1 = CFG['mag']
 inmag = np.zeros_like(gold); inmag[my0 - sy0:my1 - sy0, mx0 - sx0:mx1 - sx0] = 1
-g = gold.copy(); g[inmag > 0] = 0
+inpump = np.zeros_like(gold)
+if 'pump' in CFG:
+    px0_, px1_, py0_, py1_ = CFG['pump']
+    inpump[py0_ - sy0:py1_ - sy0, px0_ - sx0:px1_ - sx0] = 1
+g = gold.copy(); g[(inmag > 0) | (inpump > 0)] = 0
+if CFG.get('seams'):
+    # the thin dark lines where gold pieces meet (and only those: long, thin, darker than both sides)
+    x0s, y0s, x1s, y1s = CFG['side']
+    Vs = im[y0s:y1s, x0s:x1s].astype(np.float32).mean(2)
+    bh = cv2.morphologyEx(Vs, cv2.MORPH_BLACKHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    sm = ((bh > CFG['seams']) & (g > 0)).astype(np.uint8)
+    n_, l_, st_, _ = cv2.connectedComponentsWithStats(sm)
+    for i in range(1, n_):
+        if max(st_[i, 2], st_[i, 3]) >= 25:
+            g[cv2.dilate((l_ == i).astype(np.uint8), np.ones((2, 2), np.uint8)) > 0] = 0
 for cl in CFG.get('cuts', []):
     cv2.polylines(g, [np.array([(x - sx0, y - sy0) for x, y in cl], np.int32)], False, 0, 3)
 for fx0, fy0, fx1, fy1, k in CFG.get('fill', []):
@@ -141,19 +169,20 @@ top_hw = {}
 tx0, ty0 = CFG['top'][:2]
 cols = np.where(tobj.any(0))[0]
 mid = np.median([np.mean(np.where(tobj[:, c])[0]) for c in cols])
+ta, tb = CFG['top_map']
 def half_width(px0, px1):
     vals = []
-    for c in range(int(px0) - tx0, int(px1) - tx0):
+    for c in range(int(ta + tb * px0) - tx0, int(ta + tb * px1) - tx0):
         if 0 <= c < tgold.shape[1] and tgold[:, c].any():
             r = np.where(tgold[:, c])[0]
-            vals.append(max(abs(r.min() - mid), abs(r.max() - mid)) / CFG['ppm'])
+            vals.append(max(abs(r.min() - mid), abs(r.max() - mid)) / tb / CFG['ppm'])
     return float(np.median(vals)) if vals else 0.008
 golds = []
 for k in range(1, n):
     m = ((ws == k) & (g > 0)).astype(np.uint8)
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     m = (cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2.5) > 0.5).astype(np.uint8)   # smooth the mask's pixel noise
-    for poly, _ in contours(m, 3.0, 250):
+    for poly, _ in contours(m, CFG['eps'], 250):
         xs = poly[:, 0] + sx0
         area = cv2.contourArea(poly) / CFG['ppm'] ** 2
         per = cv2.arcLength(poly.reshape(-1, 1, 2), True) / CFG['ppm']
@@ -171,12 +200,12 @@ for k in range(1, n):
 blk = ((obj > 0) & (gold == 0)).astype(np.uint8)
 for x0, x1, y0, y1 in CFG['rods']:
     blk[max(y0 - sy0, 0):y1 - sy0, max(x0 - sx0, 0):x1 - sx0] = 0
-blk[inmag > 0] = 0
+blk[(inmag > 0) | (inpump > 0)] = 0
 blk = cv2.morphologyEx(blk, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
 blk = cv2.morphologyEx(blk, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
 blk = (cv2.GaussianBlur(blk.astype(np.float32), (0, 0), 1.5) > 0.5).astype(np.uint8)
 blacks = []
-for poly, hs in contours(blk, 3.0, 400, holes=True):
+for poly, hs in contours(blk, CFG['eps'], 400, holes=True):
     xs = poly[:, 0] + sx0
     blacks.append({'outline': to_game(poly), 'holes': [to_game(h) for h in hs], 'ridge': ridge(poly),
                    'px': [int(xs.min()), int(xs.max()), int(poly[:, 1].min() + sy0), int(poly[:, 1].max() + sy0)]})
@@ -193,6 +222,19 @@ for name, mk in (('gold', gold), ('black', (obj > 0) & (gold == 0))):
     mag[name] = [{'outline': [seat(q) for q in to_game(p)], 'holes': [[seat(q) for q in to_game(h)] for h in hs],
                   'ridge': ridge(p, seat)}
                  for p, hs in contours(mm.astype(np.uint8), 1.5, 80, holes=True)]
+
+# ---- a picture to check the trace against the sheet ----
+ov = im.copy()
+def back(q):   # game -> sheet px (inverse of game())
+    zs = np.array([b for _, b in CFG['xmap']]); xs_ = np.array([a for a, _ in CFG['xmap']])
+    k = (xs_[-1] - xs_[0]) / (zs[-1] - zs[0])
+    return (int(xs_[0] + (q[0] - zs[0]) * k), int(CFG['bore'] - (q[1] - 0.075) * CFG['ppm']))
+for g_ in golds:
+    cv2.polylines(ov, [np.array([back(q) for q in g_['outline']], np.int32)], True, (0, 255, 255), 2)
+for b_ in blacks:
+    cv2.polylines(ov, [np.array([back(q) for q in b_['outline']], np.int32)], True, (255, 0, 255), 2)
+x0_, y0_, x1_, y1_ = CFG['side']
+cv2.imwrite(out.replace('.json', '_overlay.png'), ov[y0_:y1_, x0_:x1_])
 
 json.dump({'map': {k: CFG[k] for k in ('xmap', 'bore', 'ppm', 'scope')}, 'gold': golds, 'black': blacks, 'mag': mag},
           open(out, 'w'), indent=0)

@@ -4,7 +4,8 @@
 A skin's own model ('rifle@gilded') goes to its own file beside it, skins/rifle-gilded.json:
 the game downloads it only when the player wears that skin (weapons/skinpacks.js).
 
-Per gun: { shade: <png data url>, parts: { <part>: { <material>: { p, n, u, s, i } } } }
+Per gun: { shade: <png data url>, parts: { <part>: { <material>: { p, n, u, s, i } } }, nodes?: {...} }
+  nodes: rig nodes a skin model moves (its own proportions: muzzle, pump...), over the gun's own
   p  Int16  x3  position, metres * 20000
   n  Int8   x3  normal * 127
   u  Int16  x2  pattern uv (1 = 10 cm), * 1000
@@ -68,6 +69,9 @@ for gun in guns:
     buf = io.BytesIO()
     im.save(buf, 'PNG', optimize=True)
     entry = {'shade': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode(), 'parts': parts}
+    nf = os.path.join(src, f'{gun}_nodes.json')
+    if os.path.exists(nf):
+        entry['nodes'] = json.load(open(nf))   # rig nodes this model moves (guns.py NODES)
     if '@' in gun:
         os.makedirs(os.path.join(os.path.dirname(dst), 'skins'), exist_ok=True)
         own = os.path.join(os.path.dirname(dst), 'skins', gun.replace('@', '-') + '.json')

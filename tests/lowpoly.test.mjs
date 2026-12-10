@@ -136,7 +136,12 @@ for (const gun of ['rifle', 'shotgun', 'sniper']) {
     const ref = lowpoly(gun);
     const lp = lowpoly(gun, key);
     assert.equal(lp.modelKey, key);
-    assert.deepEqual(lp.nodes, ref.nodes, 'same rig nodes');
+    // same rig; a model drawn to its own proportions may move nodes the rig already has (muzzle, pump...)
+    const { sculptedNodes } = await import('../src/weapons/models/sculpted.js');
+    const moved = sculptedNodes(key) ?? {};
+    for (const k of Object.keys(moved)) assert.ok(k in ref.nodes, `${key} moves ${k}, a node the ${gun} rig has`);
+    assert.deepEqual(Object.keys(lp.nodes).sort(), Object.keys(ref.nodes).sort(), 'same rig nodes');
+    for (const k of Object.keys(ref.nodes)) assert.deepEqual(lp.nodes[k], moved[k] ?? ref.nodes[k], `node ${k}`);
     assert.deepEqual(Object.keys(lp.moving).sort(), Object.keys(ref.moving).sort());
     let tris = 0;
     const keys = new Set();

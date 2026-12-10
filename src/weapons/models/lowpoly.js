@@ -22,7 +22,7 @@ import { Assembly, box, extrude, rodZ, latheZ } from '../geometry.js';
 import { buildRifle } from './rifle.js';
 import { buildSmg } from './smg.js';
 import { buildPistol } from './pistol.js';
-import { hasSculpted, sculptedPart, sculptedParts, withShadeUv } from './sculpted.js';
+import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } from './sculpted.js';
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
@@ -392,7 +392,9 @@ function sculpt(id, model, key = id) {
       : null;
   const moving = {};
   for (const [name, asm] of Object.entries(model.moving)) moving[name] = have.has(name) ? sculptedPart(key, name, extra(name)) : plain(asm);
-  return { ...model, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
+  // a skin model drawn to its own proportions moves the rig nodes that follow its shape
+  const nodes = key !== id && sculptedNodes(key) ? { ...model.nodes, ...sculptedNodes(key) } : model.nodes;
+  return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
 const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody };

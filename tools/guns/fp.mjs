@@ -14,7 +14,16 @@ await p.evaluate(() => document.querySelector('[data-act=practice]').click());
 await p.waitForTimeout(400);
 await p.evaluate((g) => { const c = [...document.querySelectorAll('.ow-loadout .card')].find((c) => c.textContent.toLowerCase().includes(g)); c?.click(); document.querySelector('.ow-loadout .start').click(); }, gun);
 await p.waitForTimeout(2500);
-if (skin) { await p.evaluate(([g, s]) => window.__ENGINE__.ctx.peek('weapons').setSkin(g, s), [gun, skin]); await p.waitForTimeout(800); }
+if (skin) {
+  await p.evaluate(([g, s]) => {   // as the inventory does: the gun wears it (settings), then put it on
+    const c = window.__ENGINE__.ctx;
+    c.settings.weaponSkins = { ...c.settings.weaponSkins, [g]: s };
+    c.peek('weapons').setSkin(g, s);
+  }, [gun, skin]);
+  // a skin with its own model swaps it in once its pack has downloaded
+  await p.waitForFunction((g) => { const w = window.__ENGINE__.ctx.peek('weapons'); return !w.viewmodel.weapons.get(g)?.model.modelKey?.startsWith(`${g}@`) ? null : true; }, gun, { timeout: 8000 }).catch(() => console.log('no skin model'));
+  await p.waitForTimeout(800);
+}
 if (gun === 'pistol') { await p.keyboard.press('KeyZ'); await p.waitForTimeout(1500); }
 await p.screenshot({ path: `${out}-hip.png` });
 await p.evaluate(() => { const e = window.__ENGINE__; const pl = e.ctx.peek('player'); pl.yaw = (pl.yaw ?? 0) + 1.2; });

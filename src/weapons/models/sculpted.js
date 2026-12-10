@@ -76,6 +76,8 @@ function parts(id) {
 
 /** Does this gun have a sculpted model? */
 export const hasSculpted = (id) => !!GUNS[id];
+/** Rig nodes a skin's model moves to fit its own shape (muzzle, pump, the hand on it), or null. */
+export const sculptedNodes = (id) => GUNS[id]?.nodes ?? null;
 /** Which parts it has (body, magazine, ...). */
 export const sculptedParts = (id) => Object.keys(GUNS[id]?.parts ?? {});
 

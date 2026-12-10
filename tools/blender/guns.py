@@ -907,7 +907,7 @@ def gilded_stock(body, ACC, SAT, top=0.104):
     body.append(blade([[0.188, 0.036], [0.236, 0.012], [0.31, -0.036], [0.246, -0.002], [0.198, 0.022]], ACC, t=0.012, e=0.004, d=0.005))
 
 
-def gilded_dot(body, ACC, SAT, GLOW, sy, base):
+def gilded_dot(body, ACC, SAT, GLOW, sy, base, seg=32):
     """GILDED EDGE red-dot: angular black housing round a clean round bore, gold bezels, glow eye
     ring, slim gold wings below the sight line, gold hood fin with glow lines (the rifle's sight)."""
     body.append(side([[0.018, base], [0.018, 0.12], [0.008, 0.1257], [-0.02, 0.1257], [-0.024, 0.12], [-0.024, base]], 0.018, 'lp_body', bevel=0.002))
@@ -915,10 +915,10 @@ def gilded_dot(body, ACC, SAT, GLOW, sy, base):
         body.append(hexbolt(SAT, sx * 0.009, 0.112, -0.003, r=0.0022, side=sx))
     shell = [(-0.011, 0.0205), (0.011, 0.0205), (0.0215, 0.0115), (0.0215, -0.009), (0.012, -0.0195), (-0.012, -0.0195),
              (-0.0215, -0.009), (-0.0215, 0.0115)]
-    body.append(frame_tube('lp_body', shell, 0.0158, -0.037, 0.024, y=sy, seg=32, bevel=0.0012))
-    body.append(tube(ACC, 0.0181, 0.0158, 0.0235, 0.0272, y=sy, seg=32, bevel=0.0006))
-    body.append(tube(GLOW, 0.01635, 0.0158, 0.0270, 0.0282, y=sy, seg=32, bevel=0))
-    body.append(tube(ACC, 0.0198, 0.0158, -0.045, -0.0365, y=sy, seg=32, bevel=0.0008))
+    body.append(frame_tube('lp_body', shell, 0.0158, -0.037, 0.024, y=sy, seg=seg, bevel=0.0012))
+    body.append(tube(ACC, 0.0181, 0.0158, 0.0235, 0.0272, y=sy, seg=seg, bevel=0.0006))
+    body.append(tube(GLOW, 0.01635, 0.0158, 0.0270, 0.0282, y=sy, seg=seg, bevel=0))
+    body.append(tube(ACC, 0.0198, 0.0158, -0.045, -0.0365, y=sy, seg=seg, bevel=0.0008))
     for sx in (-1, 1):
         body.append(blade([[-0.034, sx * 0.0212], [-0.004, sx * 0.0212], [0.016, sx * 0.0286], [-0.002, sx * 0.0252], [-0.03, sx * 0.0234]],
                           ACC, cx=sy - 0.0045, t=0.0011, e=0.0004, d=0.0012, axis='y'))
@@ -926,93 +926,6 @@ def gilded_dot(body, ACC, SAT, GLOW, sy, base):
     for sx in (-1, 1):
         body.append(ribbon([[0.014, 0.1648], [-0.032, 0.1688]], 0.0018, GLOW, cx=sx * 0.0062, th=0.0006))
     body.append(rod_x(SAT, 0.0042, 0.021, 0.0255, y=sy + 0.0062, z=-0.008, seg=6, bevel=0.0006))
-
-
-def shotgun_gilded():
-    """GILDED EDGE shotgun: black pump gun, gold axe-head plates on the receiver, a pump
-    wrapped in gold scales, twin gold fangs at the muzzle, the rifle's gilded red-dot.
-    Same rig as the shotgun. Rules: nothing forward of the sight rises above y 0.105;
-    the pump (pumpRest, slides back PUMP_TRAVEL 0.075) keeps its sleeve free (x +-0.025,
-    y 0.04..0.085); the fangs flank the muzzle, never cover it."""
-    ACC = 'lp_accent_shotgun'
-    SAT = 'lp_metal'
-    GLOW = 'lp_glow'
-    by = 0.088          # barrel axis
-    body = []
-    gilded_lower(body, ACC, SAT)
-    # ---- receiver: black, top sloping down toward the front, port on the right ----
-    rc = side([[0.055, 0.056], [0.055, 0.1], [0.046, 0.108], [-0.02, 0.108], [-0.165, 0.1], [-0.172, 0.094], [-0.172, 0.056]],
-              0.038, 'lp_body', bevel=0.003)
-    cut(rc, box('x', 0.012, 0.018, 0.05, x=0.021, y=0.08, z=-0.06))
-    body.append(rc)
-    body.append(box('lp_dark', 0.004, 0.017, 0.048, x=0.0158, y=0.08, z=-0.06, bevel=0))
-    body.append(box('lp_dark', 0.022, 0.003, 0.06, y=0.0545, z=-0.05, bevel=0))
-    for sx in (-1, 1):
-        body.append(ribbon([[0.05, 0.1015], [-0.02, 0.1015], [-0.16, 0.0945]], 0.0022, SAT, cx=sx * 0.0193, th=0.0008))
-        for z in (0.03, -0.13):
-            body.append(hexbolt(SAT, sx * 0.019, 0.093 if z > 0 else 0.088, z, side=sx))
-        # axe head: a gold crescent wrapping the receiver's lower side, its edge sweeping up behind
-        # the port and forward into a hook above the pump
-        body.append(blade([[0.056, 0.058], [0.062, 0.084], [0.05, 0.1035], [0.026, 0.0985], [0.004, 0.0705], [-0.1, 0.0675],
-                           [-0.162, 0.0745], [-0.192, 0.0965], [-0.222, 0.1012], [-0.18, 0.0862], [-0.168, 0.0575],
-                           [-0.1, 0.0535], [0.0, 0.0535]], ACC, cx=sx * 0.0207, t=0.0028, e=0.0006, d=0.0035))
-        body.append(blade([[0.044, 0.064], [0.048, 0.082], [0.04, 0.0955], [0.024, 0.0905], [0.01, 0.068]],
-                          SAT, cx=sx * 0.0241, t=0.0011, e=0.0004, d=0.0016))
-        body.append(ribbon([[-0.15, 0.0625], [-0.06, 0.0605], [0.008, 0.0625]], 0.0018, GLOW, cx=sx * 0.0237, th=0.0008))
-    # ---- barrel and magazine tube (black), barrel band with a satin cap ----
-    body.append(rod('lp_dark', 0.0118, -0.165, -0.535, y=by, seg=14, bevel=0.0008))
-    body.append(rod('lp_dark', 0.0125, -0.165, -0.465, y=0.058, seg=12, bevel=0.0008))
-    body.append(rod(SAT, 0.0132, -0.462, -0.472, y=0.058, seg=12, flat=True, bevel=0.0008))
-    body.append(box('lp_body', 0.034, 0.052, 0.02, y=0.073, z=-0.478, bevel=0.003))
-    body.append(box(SAT, 0.036, 0.004, 0.012, y=0.073, z=-0.478, bevel=0.001))
-    # vent rib: black, on satin posts
-    body.append(box('lp_body', 0.009, 0.003, 0.36, y=0.1032, z=-0.345, bevel=0.0008))
-    for i in range(6):
-        body.append(box(SAT, 0.005, 0.004, 0.006, y=0.1003, z=-0.19 - i * 0.065, bevel=0))
-    # ---- side blades along the barrel, above the pump; a gold layer and a glow line over them ----
-    for sx in (-1, 1):
-        body.append(blade([[-0.168, 0.0875], [-0.2, 0.1008], [-0.36, 0.1028], [-0.46, 0.1002], [-0.505, 0.0925],
-                           [-0.45, 0.0868], [-0.36, 0.0872], [-0.2, 0.0868]], ACC, cx=sx * 0.0205, t=0.0032, e=0.0008, d=0.004))
-        body.append(blade([[-0.21, 0.0975], [-0.26, 0.1012], [-0.40, 0.1005], [-0.30, 0.0962], [-0.23, 0.0948]],
-                          SAT, cx=sx * 0.0241, t=0.0011, e=0.0004, d=0.0015))
-        body.append(ribbon([[-0.2, 0.0905], [-0.36, 0.091], [-0.47, 0.0918]], 0.0022, GLOW, cx=sx * 0.0239))
-    # ---- muzzle: ported black brake, gold crown, twin fangs flanking it ----
-    br = rod('lp_dark', 0.0142, -0.527, -0.562, y=by, seg=8, flat=True, bevel=0.0018)
-    for i in range(3):
-        cut(br, box('x', 0.04, 0.007, 0.006, y=by + 0.001, z=-0.534 - i * 0.0095, bevel=0))
-    body.append(br)
-    body.append(rod(ACC, 0.0128, -0.56, -0.566, y=by, seg=8, flat=True, bevel=0.001))
-    body.append(rod(SAT, 0.0148, -0.522, -0.527, y=by, seg=8, flat=True, bevel=0.0006))
-    for sx in (-1, 1):
-        body.append(blade([[-0.495, 0.1032], [-0.548, 0.1005], [-0.585, 0.093], [-0.632, 0.0745], [-0.592, 0.0775],
-                           [-0.556, 0.0735], [-0.52, 0.0715], [-0.498, 0.08]], ACC, cx=sx * 0.0178, t=0.0034, e=0.0008, d=0.0038))
-        body.append(ribbon([[-0.505, 0.0915], [-0.55, 0.0895], [-0.585, 0.083]], 0.0018, GLOW, cx=sx * 0.0215, th=0.0008))
-    # keel under the barrel band
-    body.append(blade([[-0.44, 0.048], [-0.48, 0.047], [-0.54, 0.054], [-0.5, 0.036], [-0.468, 0.022], [-0.452, 0.034]],
-                      ACC, t=0.006, e=0.002, d=0.0032))
-    gilded_stock(body, ACC, SAT, top=0.106)
-    gilded_dot(body, ACC, SAT, GLOW, 0.142, 0.106)
-    parts = {'body': assemble('body', body)}
-
-    # pump (frame: pumpRest): black sleeve wrapped in gold scales, glow line below, satin action bar
-    pump = [front(octagon(0.046, 0.042, -0.012), -0.085, 0.085, 'lp_body', bevel=0.003)]
-    for i in range(4):
-        z = 0.062 - i * 0.04
-        for sx in (-1, 1):
-            pump.append(blade([[z + 0.018, 0.0045], [z - 0.008, 0.0045], [z - 0.026, -0.009], [z - 0.008, -0.0245],
-                               [z + 0.018, -0.0245], [z + 0.004, -0.009]], ACC, cx=sx * 0.0235, t=0.0022, e=0.0006, d=0.0028))
-    for sx in (-1, 1):
-        pump.append(ribbon([[0.08, -0.0285], [-0.08, -0.0285]], 0.0018, GLOW, cx=sx * 0.0206, th=0.0008))
-    pump.append(front(octagon(0.05, 0.046, -0.012), 0.078, 0.086, SAT, bevel=0.001))
-    pump.append(front(octagon(0.05, 0.046, -0.012), -0.086, -0.078, SAT, bevel=0.001))
-    pump.append(box(SAT, 0.006, 0.006, 0.12, x=0.022, y=0.0, z=-0.01, bevel=0.001))
-    parts['pump'] = assemble('pump', pump)
-    # shell (frame: magSeat): black hull, glow band, satin-gold base
-    parts['magazine'] = assemble('magazine', [rod_y('lp_dark', 0.0105, 0.0, -0.055, seg=12, bevel=0.0008),
-                                              rod_y(GLOW, 0.0108, -0.014, -0.02, seg=12, bevel=0),
-                                              rod_y(SAT, 0.0115, -0.054, -0.069, seg=12, bevel=0.0008)])
-    parts.update(ar_moving(charging=False))
-    return parts
 
 
 def _inside(pt, poly):
@@ -1313,6 +1226,131 @@ def sniper_gilded():
     return parts
 
 
+def helix_band(mat, r, th, w, z0, pitch, a0, turns, y, seg=20):
+    """A flat band wound round a cylinder along game z (radius r, raised th, w wide along z): starts at angle a0
+    (0 = +x, pi/2 = up) at z0 and climbs `pitch` per turn."""
+    v, n = [], int(seg * turns) + 1
+    for i in range(n):
+        t = turns * i / (n - 1)
+        a, z = a0 + 2 * math.pi * t, z0 + pitch * t
+        for rr, dz in ((r, -w / 2), (r + th, -w / 2), (r + th, w / 2), (r, w / 2)):
+            v.append(B(rr * math.cos(a), y + rr * math.sin(a), z + dz))
+    f = [[0, 1, 2, 3], [4 * (n - 1) + 3, 4 * (n - 1) + 2, 4 * (n - 1) + 1, 4 * (n - 1)]]
+    for i in range(n - 1):
+        a, b = 4 * i, 4 * (i + 1)
+        f += [[a + k, b + k, b + (k + 1) % 4, a + (k + 1) % 4] for k in range(4)]
+    o = tag(mesh_obj('helix', v, f), mat, bevel=0)
+    o['smooth'] = 40
+    return o
+
+
+# rig nodes a skin model moves (its own proportions): written next to the model, guns2json puts them in its entry
+NODES = {}
+
+
+def shotgun_gilded():
+    """GILDED EDGE shotgun, from its model sheet (tools/blender/ref/gilded_shotgun_sheet.png). gilded_trace.py
+    splits the gold into its pieces (on the dark seams between them) and traces the black chassis; the builder
+    makes each piece a chamfered plate with a faceted loft for volume. The sheet is drawn at one scale (2200
+    px/m) with its grip on the rig's grip, so its forend sits further forward and lower than the standard
+    shotgun's: the skin moves the rig nodes that follow it (muzzle, pump and the hand on it, trigger).
+    Modelled, not traced: barrel and muzzle, magazine tube, turned receiver, the red-dot (the rifle's gilded
+    sight, on the rig's sight line), the pump - a black sleeve with gold caps and four gold bands wound round it.
+    Nothing ahead of the sight rises into the ADS window (y .1045 forward of z -.085)."""
+    ACC = 'lp_accent_shotgun'
+    SAT = 'lp_metal'
+    GLOW = 'lp_glow'
+    T = json.load(open(os.path.join(HERE, 'ref', 'gilded_shotgun.json')))
+    M = T['map']
+    (x0_, z0_), (x1_, z1_) = M['xmap'][0], M['xmap'][-1]
+    Z = lambda px: z0_ + (px - x0_) * (z1_ - z0_) / (x1_ - x0_)
+    Y = lambda py: 0.075 + (M['bore'] - py) / M['ppm']
+    body = []
+    GRIP = lambda k: k['px'][0] >= 1185 and k['px'][2] >= 1150 and k['px'][1] <= 1380   # modelled whole, below
+    # ---- gold: every traced piece (the sheet's sight fin is replaced by the red-dot) ----
+    for g in T['gold']:
+        x0, x1, y0, y1 = g['px']
+        if g['minor'] < 0.002 or (x0 > 840 and x1 < 960 and y0 < 945) or GRIP(g):
+            continue
+        hw = max(g['hw'], 0.0125) if g['minor'] > 0.006 else g['hw']
+        # small pieces: a plain cut plate (the chamfer would not show at their size)
+        body.append(plate(g['outline'], ACC, 0.4 * hw, min(0.3 * hw, 0.004) if g['minor'] > 0.006 else 0))
+        if g['minor'] > 0.0105:           # the small pieces stay plates: the budget goes to the big blades
+            o, _ = blade_loft(g['outline'], ACC, hw, step=0.03)
+            body.append(o)
+    # ---- black: the traced chassis (receiver line, rail, lower, guard, grip, skeleton stock) ----
+    for k in T['black']:
+        if k['px'][1] - k['px'][0] < 200 or GRIP(k):
+            continue
+        o = side(k['outline'], 0.022, 'lp_body', bevel=0.003, segs=1, angle=25)
+        for h in k['holes']:
+            cut(o, side(h, 0.06, 'x'))
+        body.append(o)
+    # ---- grip (the seams cut the sheet's into slivers): a black core, one gold back-strap with its spur ----
+    P = lambda pts: [[Z(px), Y(py)] for px, py in pts]
+    body.append(side(P(((1186, 1248), (1215, 1238), (1268, 1256), (1294, 1300), (1288, 1345), (1262, 1372), (1238, 1378),
+                        (1232, 1345), (1218, 1295), (1200, 1265))), 0.024, 'lp_body', bevel=0.003, segs=1, angle=25))
+    body.append(plate(P(((1285, 1160), (1278, 1190), (1285, 1225), (1310, 1265), (1335, 1302), (1378, 1305), (1350, 1345),
+                         (1300, 1385), (1250, 1398), (1225, 1388), (1262, 1372), (1290, 1345), (1296, 1300), (1270, 1258),
+                         (1235, 1238), (1205, 1240), (1240, 1205), (1262, 1178))), ACC, 0.0135, 0.0035))
+    for sx in (-1, 1):   # grip panels
+        body.append(side(P(((1222, 1268), (1262, 1258), (1272, 1330), (1250, 1366), (1230, 1330))),
+                         0.0015, 'lp_dark', cx=sx * 0.0125, bevel=0.0005))
+    # ---- barrel, muzzle, magazine tube ----
+    by, mz = Y(1105), Z(104)
+    body.append(rod('lp_dark', 0.0078, mz + 0.004, Z(905), y=by, seg=12, bevel=0.0006))
+    body.append(tube('lp_body', 0.0102, 0.0062, mz, mz + 0.014, y=by, seg=12, bevel=0.0008))
+    body.append(tube(SAT, 0.0106, 0.0098, mz + 0.016, mz + 0.019, y=by, seg=12, bevel=0))
+    py_ = Y(1162)
+    body.append(rod('lp_dark', 0.0092, Z(290), Z(905), y=py_, seg=10, bevel=0.0006))
+    # ---- receiver: a turned black action with a front ring, ejection port on the right ----
+    ry = Y(1060)
+    body.append(lathe([(Z(893), 0.0165), (Z(905), 0.0172), (Z(907), 0.0158), (Z(1062), 0.0158), (Z(1066), 0.0135)], 'lp_body', ry,
+                      seg=14, bevel=0.0008, angle=35))
+    body.append(box('lp_dark', 0.004, 0.009, Z(1040) - Z(960), x=0.0146, y=ry + 0.002, z=(Z(960) + Z(1040)) / 2, bevel=0.0005))
+    # ---- the red-dot on the rig's sight line, on a black riser ----
+    gilded_dot(body, ACC, SAT, GLOW, 0.142, 0.1, seg=24)
+    # ---- glow: the lit edge along the blade over the trigger ----
+    gb = next(g for g in T['gold'] if g['px'][:2] == [862, 1045])
+    for sx in (-1, 1):
+        body.append(ribbon([[Z(px), Y(py)] for px, py in ((884, 1098), (950, 1089), (1010, 1082), (1040, 1080))], 0.0018, GLOW,
+                           cx=sx * (0.4 * gb['hw'] + 0.0004), th=0.0006))
+    # nothing ahead of the sight in the ADS window
+    for o in body:
+        for v in o.data.vertices:
+            if v.co.y > 0.085 and v.co.z > 0.1035:      # blender y = -game z, z = game y
+                v.co.z = 0.1035
+    parts = {'body': assemble('body', body)}
+
+    # ---- pump (frame: pumpRest, moved to the sheet's forend): black sleeve, gold caps, four wound bands ----
+    pz, L, r = Z(472), (645 - 300) / M['ppm'], 0.0148
+    pump = [lathe([(-L / 2 + 0.012, r - 0.002), (-L / 2 + 0.014, r), (L / 2 - 0.014, r), (L / 2 - 0.012, r - 0.002)],
+                  'lp_body', 0.0, seg=14, bevel=0.0006)]
+    for za, zb in ((-L / 2, -L / 2 + 0.013), (L / 2 - 0.013, L / 2)):
+        pump.append(lathe([(za, r - 0.001), (za + 0.002, r + 0.0016), (zb - 0.002, r + 0.0016), (zb, r - 0.001)], ACC, 0.0,
+                          seg=14, bevel=0.0005))
+    for i in range(4):
+        pump.append(helix_band(ACC, r - 0.0004, 0.0022, 0.0075, -0.05 + i * 0.027, 0.052, -math.pi / 2, 1.0, 0.0, seg=12))
+    parts['pump'] = assemble('pump', pump)
+    # shell (frame: magSeat): black hull, glow band, satin-gold base
+    parts['magazine'] = assemble('magazine', [rod_y('lp_dark', 0.0105, 0.0, -0.055, seg=12, bevel=0.0008),
+                                              rod_y(GLOW, 0.0108, -0.014, -0.02, seg=12, bevel=0),
+                                              rod_y(SAT, 0.0115, -0.054, -0.069, seg=12, bevel=0.0008)])
+    parts.update(ar_moving(charging=False))
+    # the rig nodes that follow the sheet
+    rn = RIG['shotgun']['nodes']
+    rest = rn.get('pumpRest', {}).get('pos', [0, 0.075, -0.27])
+    gl = rn['gripL']
+    NODES['shotgun@gilded'] = {
+        'muzzle': [0, round(by, 4), round(mz, 4)],
+        'pumpRest': {'pos': [0, round(py_, 4), round(pz, 4)], 'rot': [0, 0, 0]},
+        # the support hand moves with the pump
+        'gripL': {**gl, 'pos': [gl['pos'][0], round(gl['pos'][1] + py_ - rest[1], 4), round(gl['pos'][2] + pz - rest[2], 4)]},
+        'triggerPivot': {'pos': [0, round(Y(1186), 4), round(Z(1160), 4)], 'rot': [0, 0, 0]},
+    }
+    return parts
+
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded}
 
@@ -1537,6 +1575,11 @@ for gun in only:
     uv_shade(objs)
     bake(gun, objs)
     export(gun, objs)
+    nodes_file = os.path.join(out, f'{gun}_nodes.json')
+    if gun in NODES:
+        json.dump(NODES[gun], open(nodes_file, 'w'))
+    elif os.path.exists(nodes_file):
+        os.remove(nodes_file)
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs)
     print(f'[guns] {gun}: {tris} tris', {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs})
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, f'{gun}.blend'))
