@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { slotOf, slotLook, SLOTS } from './skins.js';
+import { shadeMaterial } from './models/sculpted.js';
 
 /**
  * The weapon material set.
@@ -933,6 +934,7 @@ export class WeaponMaterials {
     if (m) return m;
     m = new THREE.MeshStandardMaterial();
     m.name = `skin-${ck}`;
+    shadeMaterial(m, gun);
     this.cache.set(ck, m);
     this.owned.push(m);
     paintSlot(m, gun, 'default', slot);

@@ -25,7 +25,8 @@ for (const [id, build] of [['rifle', buildRifle], ['smg', buildSmg], ['pistol', 
     const ref = stats(build().body.build());
     const lp = lowpoly(id);
     const s = stats(lp.body.build());
-    assert.ok(s.tris < 3000, `${s.tris} tris`);
+    // the Blender-sculpted guns (models/sculpted.js) carry chamfers: a bigger, still tablet-sized budget
+    assert.ok(s.tris < (lp.sculpted ? 6000 : 3000), `${s.tris} tris`);
     assert.ok(s.tris > 300, `${s.tris} tris: too crude to read as a gun`);
     for (const k of s.keys) assert.ok(k.startsWith('lp_') || k === 'glass', k);
     assert.ok(Math.abs(s.b.min.z - ref.b.min.z) < 0.012, `muzzle ${s.b.min.z} vs ${ref.b.min.z}`);
@@ -96,8 +97,25 @@ for (const id of ['shotgun', 'sniper']) {
     assert.deepEqual(lp.nodes.sight, ref.nodes.sight);
     assert.deepEqual(lp.nodes.gripR, ref.nodes.gripR);
     const s = stats(lp.body.build());
-    assert.ok(s.tris > 300 && s.tris < 3500, `${s.tris} tris`);
+    assert.ok(s.tris > 300 && s.tris < (lp.sculpted ? 6000 : 3500), `${s.tris} tris`);
     for (const k of s.keys) assert.ok(k.startsWith('lp_'), k);
     assert.ok(Math.abs(s.b.min.z - lp.nodes.muzzle[2]) < 0.012, `muzzle node ${lp.nodes.muzzle[2]} vs body ${s.b.min.z}`);
   });
 }
+
+test('sculpted guns: every part has the shading attributes, and code-built extras are unshaded', async () => {
+  const { hasSculpted } = await import('../src/weapons/models/sculpted.js');
+  for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper']) {
+    assert.ok(hasSculpted(id), id);
+    const lp = lowpoly(id);
+    assert.ok(lp.sculpted, id);
+    for (const asm of [lp.body, ...Object.values(lp.moving)]) {
+      for (const [k, g] of asm.build()) {
+        for (const a of ['position', 'normal', 'uv', 'shadeUv', 'edge']) assert.ok(g.getAttribute(a), `${id} ${asm.name} ${k} ${a}`);
+        const su = g.getAttribute('shadeUv').array;
+        if (k === 'lp_reticle') assert.equal(su[0], -1, 'the reticle stays unshaded');
+        else assert.ok(su.every((v) => v >= 0 && v <= 1), `${id} ${asm.name} ${k}: shade uv in the atlas`);
+      }
+    }
+  }
+});

@@ -19,6 +19,7 @@ next" — then list options first.
 | area | files |
 |---|---|
 | map data | `src/arena/layout.js` (`MAPS`, small maps, TOWN), `canal.js`, `town.js` (kit: `flight`, `parapet`, `arcade`, `bridge`, `tower`), `shapes.js` (`building`, `prop`, `stairRails`, `mirrorPiece`, `insideXZ`, `topAt`) |
+| sculpted guns | `tools/blender/guns.py` (one builder per gun, rig from `tools/guns/rig.json`; `node tools/guns/rig-dump.mjs` remakes it) → `tools/blender/guns2json.py` → `src/weapons/models/guns.json`, loaded by `models/sculpted.js` in place of the code-built `lowpoly.js` parts. Look at them with `tools/guns/view.html` (`node tools/guns/shot.mjs`, vite dev on 5174) and in first person with `node tools/guns/fp.mjs`. Optic tubes must stay hollow (ADS looks through them) |
 | sculpted props | `tools/blender/kit.py` (town), `skykit.py` (SKYBASE), `props.py` → GLBs → `tools/blender/glb2json.py` → merge into `src/arena/props.json` (glb2json writes a whole file: convert to a temp json and merge keys) |
 | map gadgets | `src/world/gadgets.js` (jump pads, lifts), `src/weapons/orbital.js` + party `_hostPower` (orbital laser) |
 | bots / walk graph | `src/party/bots.js` (`buildNav`, `findPath`, `BOT_LEVELS`) |

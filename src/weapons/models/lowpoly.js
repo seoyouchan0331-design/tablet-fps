@@ -22,6 +22,7 @@ import { Assembly, box, extrude, rodZ, latheZ } from '../geometry.js';
 import { buildRifle } from './rifle.js';
 import { buildSmg } from './smg.js';
 import { buildPistol } from './pistol.js';
+import { hasSculpted, sculptedPart, sculptedParts, withShadeUv } from './sculpted.js';
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
@@ -355,6 +356,44 @@ function sniperBoltHandle() {
   return a;
 }
 
+/** Red-dot reticle of each sculpted gun's optic (the Blender model has the optic, not the dot): part and position. */
+const RETICLE = {
+  rifle: ['body', [0, 0.142, -0.04]],
+  smg: ['body', [0, 0.123, -0.018]],
+  shotgun: ['body', [0, 0.142, -0.024]],
+  pistol: ['slide', [0, 0.026, 0.006]],
+};
+
+/** A code-built part on a sculpted gun: same attributes as the sculpted ones, unshaded. */
+function plain(asm) {
+  return {
+    name: asm.name,
+    buckets: asm.buckets,
+    build() {
+      const map = asm.build();
+      for (const g of map.values()) withShadeUv(g);
+      return map;
+    },
+  };
+}
+
+/** Swap in the Blender model's body and moving parts where it has them. */
+function sculpt(id, model) {
+  const have = new Set(sculptedParts(id));
+  const [retPart, retPos] = RETICLE[id] ?? [];
+  const extra = (part) =>
+    part === retPart
+      ? () => {
+          const a = new Assembly('ret');
+          reticle(a, ...retPos);
+          return a.build();
+        }
+      : null;
+  const moving = {};
+  for (const [name, asm] of Object.entries(model.moving)) moving[name] = have.has(name) ? sculptedPart(id, name, extra(name)) : plain(asm);
+  return { ...model, body: sculptedPart(id, 'body', extra('body')), moving, sculpted: true };
+}
+
 const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody };
 export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a };
 
@@ -394,5 +433,6 @@ export function lowpoly(id) {
   }
   const extra = id === 'shotgun' || id === 'sniper' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
-  return { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
+  const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
+  return hasSculpted(id) && !globalThis.__noSculpt ? sculpt(id, model) : model;
 }

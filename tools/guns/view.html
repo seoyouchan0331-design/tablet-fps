@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>gun view</title>
+<style>html,body{margin:0;background:#2a3038;overflow:hidden}canvas{display:block}</style></head>
+<body><script type="module">
+// Dev view of the third-person/thumbnail guns: /tools/guns/view.html?g=rifle&old=1&yaw=0.6&skin=default
+import * as THREE from 'three';
+const q = new URLSearchParams(location.search);
+globalThis.__noSculpt = q.get('old') === '1';
+const { buildGun, skinGun } = await import('../../src/opponent/gun.js');
+const W = +(q.get('w') ?? 1200), H = +(q.get('h') ?? 600);
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(W, H); r.setPixelRatio(1); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3038);
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a3530, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(0.6, 1, 0.8); scene.add(sun);
+const rim = new THREE.DirectionalLight(0x9fc4ff, 1.0); rim.position.set(-1, 0.4, -0.6); scene.add(rim);
+const g = buildGun(q.get('g') ?? 'rifle');
+if (q.get('noshade')) g.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.onBeforeCompile = () => {}; o.material.customProgramCacheKey = () => 'x'; } });
+if (q.get('skin')) skinGun(g, q.get('g') ?? 'rifle', q.get('skin'));
+const box = new THREE.Box3().setFromObject(g); const c = box.getCenter(new THREE.Vector3()); g.position.sub(c);
+const holder = new THREE.Group(); holder.add(g); scene.add(holder);
+holder.rotation.y = +(q.get('yaw') ?? Math.PI / 2 - 0.35); holder.rotation.x = +(q.get('pitch') ?? 0.12);
+const size = box.getSize(new THREE.Vector3());
+const zoom = +(q.get('zoom') ?? 1);
+const cam = new THREE.PerspectiveCamera(22, W / H, 0.01, 10);
+cam.position.set(0, 0, Math.max(Math.max(size.z, size.x) * 0.62 / (W / H), size.y * 0.75) / Math.tan(THREE.MathUtils.degToRad(11)) / zoom);
+cam.position.x = +(q.get('cx') ?? 0); cam.position.y = +(q.get('cy') ?? 0);
+const frame = () => { r.render(scene, cam); requestAnimationFrame(frame); };
+frame();
+let tris = 0; g.traverse((o) => { if (o.isMesh) tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3; });
+setTimeout(() => (window.__ready = tris), 600);
+</script></body></html>

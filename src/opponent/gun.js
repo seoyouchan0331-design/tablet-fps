@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { lowpoly } from '../weapons/models/lowpoly.js';
 import { LOWPOLY_PALETTE, paintSlot } from '../weapons/materials.js';
 import { slotOf } from '../weapons/skins.js';
+import { shadeMaterial, withShadeUv } from '../weapons/models/sculpted.js';
 
 export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
 
@@ -32,6 +33,7 @@ function mat(key) {
   return _mats.get(key);
 }
 
+const KEEP = ['position', 'normal', 'uv', 'shadeUv', 'edge'];
 function place(geoMap, node, out) {
   const m4 = new THREE.Matrix4();
   if (node) {
@@ -40,8 +42,9 @@ function place(geoMap, node, out) {
   }
   for (const [k, g] of geoMap) {
     if (node) g.applyMatrix4(m4);
-    // merge needs matching attribute sets: keep position/normal only
-    for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+    // merge needs matching attribute sets: position, normal, uv, shadeUv
+    withShadeUv(g);
+    for (const a of Object.keys(g.attributes)) if (!KEEP.includes(a)) g.deleteAttribute(a);
     const key = k.startsWith('lp_') ? k : 'lp_dark';
     if (!out.has(key)) out.set(key, []);
     out.get(key).push(g.index ? g.toNonIndexed() : g);
@@ -57,6 +60,7 @@ function skinMat(key, gun, skin) {
     const m = new THREE.MeshStandardMaterial();
     m.name = `tp_${ck}`;
     paintSlot(m, gun, skin, slot);
+    shadeMaterial(m, gun);
     _mats.set(ck, m);
   }
   return _mats.get(ck);
