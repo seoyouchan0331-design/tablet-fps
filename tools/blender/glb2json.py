@@ -1,9 +1,10 @@
 """
-GLB props -> src/arena/props.json: per prop, flat positions (mm-rounded) and
+GLB props -> a props json: per prop, flat positions (mm-rounded) and
 triangle indices, plus its bounds. The map code merges these into the one
-arena mesh like any other piece (no extra draw calls, no file loads, and it
-works on hosts that refuse .glb).
-  python3 tools/blender/glb2json.py <dir with *.glb> src/arena/props.json
+arena mesh like any other piece (no extra draw calls, and it works on hosts
+that refuse .glb).
+  python3 tools/blender/glb2json.py <dir with *.glb> <tmp.json>
+  node tools/props-merge.mjs <tmp.json>     # into src/arena/props/<group>.json + meta.json
 """
 import json, struct, sys, os, glob
 

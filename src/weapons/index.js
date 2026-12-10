@@ -13,6 +13,7 @@ import { Loadout } from './loadout.js';
 import { HAND_DETAIL } from './hands.js';
 import { pelletOffsets } from './pellets.js';
 import { getSkin, modelOf } from './skins.js';
+import { loadSkinPack, skinReady } from './skinpacks.js';
 
 const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
 
@@ -173,6 +174,7 @@ export class WeaponSystem {
       const skin = this._skinOf(id);
       const model = ctx.config.q?.lite || !builders[id] || skin !== 'default' ? lowpoly(id, modelOf(id, skin)) : builders[id]();
       model.reticle = getSkin(id, skin).reticle ?? null;
+      this._fetchSkin(id, skin); // its own model, when it has one, swaps in once downloaded
       const entry = this.viewmodel.addWeapon(model, def);
       tris += entry.tris;
       this.states.set(id, {
@@ -324,6 +326,7 @@ export class WeaponSystem {
     const entry = this.viewmodel?.weapons.get(id);
     if (!entry) return;
     const skin = getSkin(id, skinId).id;
+    this._fetchSkin(id, skin);
     const key = modelOf(id, skin);
     const lowNow = entry.model.accent !== undefined;
     const wantLow = this.ctx.config.q?.lite || !this._builders?.[id] || skin !== 'default';
@@ -334,6 +337,14 @@ export class WeaponSystem {
     const now = this.viewmodel.weapons.get(id);
     if (now) now.model.reticle = getSkin(id, skin).reticle ?? null;
     this.mats.paint?.(id, skin);
+  }
+
+  /** Download a skin's pack (skinpacks.js) and put it on once it is here, if the gun still wears that skin. */
+  _fetchSkin(id, skin) {
+    if (skinReady(id, skin)) return;
+    loadSkinPack(id, skin).then((ok) => {
+      if (ok && this._skinOf(id) === skin) this.setSkin(id, skin);
+    });
   }
 
   setWeapon(id) {

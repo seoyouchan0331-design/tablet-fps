@@ -345,6 +345,7 @@ export class MatchSystem {
   changeSettings(s) {
     if (this.role !== 'host') return;
     this.settings = { aimAssist: s.aimAssist, winTarget: s.winTarget, map: MAPS[s.map] ? s.map : 'grid' };
+    this._prefetchMap();
     this._send(MSG.SETTINGS, this.settings);
     this._renderLobby();
   }
@@ -355,6 +356,13 @@ export class MatchSystem {
     this._send(MSG.READY, { primary });
     this._renderLobby();
     this._maybeStart();
+  }
+
+  /** Fetch the chosen map in the background (arena prepare), so the start need not wait. */
+  _prefetchMap() {
+    const w = this.ctx.peek('world');
+    const map = this.settings?.map;
+    if (w?.prepare && map && !w.ready(map)) w.prepare(map);
   }
 
   _maybeStart() {
@@ -427,6 +435,17 @@ export class MatchSystem {
   // ----------------------------------------------------------------- match --
   _startMatch() {
     const ctx = this.ctx;
+    // the map's files first (usually fetched already, when it was picked: _prefetchMap)
+    const w = ctx.peek('world');
+    const map = this.settings.map ?? 'grid';
+    if (w?.ready && !w.ready(map)) {
+      this.lobby.toast('LOADING MAP…', 4);
+      const tok = (this._startTok = (this._startTok ?? 0) + 1);
+      w.prepare(map).then(() => {
+        if (tok === this._startTok && (this.phase === 'lobby' || this.phase === 'results')) this._startMatch();
+      });
+      return;
+    }
     this.phase = 'match';
     ctx.events.emit('match:start', {}); // kill counters / banners reset
     this.rematch = { host: false, guest: false };
@@ -884,6 +903,7 @@ export class MatchSystem {
         if (Number.isInteger(m.lv)) this.oppLv = m.lv;
         if (this.role === 'guest') {
           this.settings = { aimAssist: m.aimAssist, winTarget: m.winTarget, map: MAPS[m.map] ? m.map : 'grid' };
+          this._prefetchMap();
           this._renderLobby();
         }
         break;

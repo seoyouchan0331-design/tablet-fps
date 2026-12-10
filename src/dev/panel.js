@@ -116,9 +116,11 @@ export class DevPanel {
     for (const id of MAP_IDS) {
       this._b(mr, MAPS[id].label, () => {
         this._ensurePractice();
-        world.load(id);
-        this._spawn(0);
-        this._dummyInFront();
+        world.prepare(id).then(() => { // the map's prop files first
+          world.load(id);
+          this._spawn(0);
+          this._dummyInFront();
+        });
       }, world?.mapId === id, `map-${id}`);
     }
 

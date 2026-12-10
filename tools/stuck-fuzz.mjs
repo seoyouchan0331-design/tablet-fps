@@ -25,6 +25,7 @@ let bad = 0;
 for (const map of MAPS) {
   const res = await p.evaluate(async ([map, seconds]) => {
     const e = window.__ENGINE__.ctx;
+    await e.peek('world').prepare(map);
     e.peek('world').load(map);
     e.peek('practice')?.setActive(false);
     await new Promise((r) => setTimeout(r, 500));

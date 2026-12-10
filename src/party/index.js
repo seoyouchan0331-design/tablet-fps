@@ -634,6 +634,7 @@ export class PartySystem {
       coop: !!s.coop, // BOTS: every human on team 0 against the bots
     };
     for (const p of this.players.values()) p.ready = !!p.bot;
+    this._prefetchMap();
     this._broadcastRoster();
   }
 
@@ -652,6 +653,7 @@ export class PartySystem {
     if (!this.host || this.phase !== 'lobby' || this.players.size < 2) return;
     if (![...this.players.values()].every((p) => p.ready)) return;
     if (isTeamMode(this.settings.mode) && new Set([...this.players.values()].map((p) => p.team)).size < 2) return;
+    if (!this._mapReady(this.settings.map, () => this._maybeStart())) return;
     this._cands = this._spawnCands();
     this.rules = this._makeRules();
     const roster = this._roster();
@@ -680,6 +682,7 @@ export class PartySystem {
     this.link?.broadcast(m);
     this._applyRoom();
     for (const p of this.players.values()) p.ready = !!p.bot;
+    this._prefetchMap();
     this._broadcastRoster();
   }
 
@@ -1085,6 +1088,7 @@ export class PartySystem {
       if (Number.isInteger(m.hostId)) this.hostId = m.hostId;
       this.players = new Map(m.players.map((p) => [p.id, { ...p, name: cleanName(p.name), sk: cleanSkins(p.sk) }]));
       if (m.settings) this.settings = m.settings;
+      this._prefetchMap();
     }
     this.ctx.peek('chat')?.setTeam(isTeamMode(this.settings.mode));
     names.clear();
@@ -1115,8 +1119,29 @@ export class PartySystem {
     }
   }
 
+  /**
+   * Is map `id` downloaded and ready to build (arena prepare)? If not, fetch it,
+   * then call `again` (the start it held back). Usually it already is: the map is
+   * fetched when it is picked (_prefetchMap).
+   */
+  _mapReady(id, again) {
+    const w = this.ctx.peek('world');
+    if (!w?.ready || w.ready(id)) return true;
+    this.ctx.peek('match')?.lobby?.toast?.('LOADING MAP…', 4);
+    w.prepare(id).then(again);
+    return false;
+  }
+
+  /** Fetch the room's map in the background as soon as it is picked. */
+  _prefetchMap() {
+    const w = this.ctx.peek('world');
+    if (w?.prepare && this.settings?.map && !w.ready(this.settings.map)) w.prepare(this.settings.map);
+  }
+
   _applyStart(m) {
     const ctx = this.ctx;
+    const map = (m.settings ?? this.settings).map;
+    if (!this._mapReady(map, () => this.phase !== 'off' && this.phase !== 'match' && this._applyStart(m))) return;
     this.settings = m.settings ?? this.settings;
     if (!this.host) this.players = new Map(m.players.map((p) => [p.id, { ...p }]));
     this.phase = 'match';

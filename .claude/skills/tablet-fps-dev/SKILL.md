@@ -21,7 +21,7 @@ next" — then list options first.
 | map data | `src/arena/layout.js` (`MAPS`, small maps, TOWN), `canal.js`, `town.js` (kit: `flight`, `parapet`, `arcade`, `bridge`, `tower`), `shapes.js` (`building`, `prop`, `stairRails`, `mirrorPiece`, `insideXZ`, `topAt`) |
 | sculpted guns | `tools/blender/guns.py` (one builder per gun, rig from `tools/guns/rig.json`; `node tools/guns/rig-dump.mjs` remakes it) → `tools/blender/guns2json.py` → `src/weapons/models/guns.json`, loaded by `models/sculpted.js` in place of the code-built `lowpoly.js` parts. Look at them with `tools/guns/view.html` (`node tools/guns/shot.mjs`, vite dev on 5174) and in first person with `node tools/guns/fp.mjs`. Optic tubes must stay hollow (ADS looks through them) |
 | skins with their own model | a skin with `model: 'x'` in `src/weapons/skins.js` builds from guns.json key `<gun>@x` (builder `'<gun>@x'` in guns.py, same rig). Slots add `lp_glow` (emissive channels); a slot's `edge` sets its bevel highlight (keep it low on black parts). Blades: `blade()` / `ribbon()` in guns.py. Rules: nothing ahead of the optic above y 0.105, keep the support-hand zone of the handguard clear, blades flank the muzzle. `node tools/guns/fp.mjs <out> rifle - gilded` shows it in first person |
-| sculpted props | `tools/blender/kit.py` (town), `skykit.py` (SKYBASE), `props.py` → GLBs → `tools/blender/glb2json.py` → merge into `src/arena/props.json` (glb2json writes a whole file: convert to a temp json and merge keys) |
+| sculpted props | `tools/blender/kit.py` (town), `skykit.py` (SKYBASE), `props.py` → GLBs → `tools/blender/glb2json.py <dir> tmp.json` → `node tools/props-merge.mjs tmp.json` (into `src/arena/props/<group>.json` by name prefix `sl_`/`pz_`/`sw_`/else kit, + `meta.json` bounds). A map downloads only its groups: `world.prepare(id)` before `world.load(id)` |
 | map gadgets | `src/world/gadgets.js` (jump pads, lifts), `src/weapons/orbital.js` + party `_hostPower` (orbital laser) |
 | bots / walk graph | `src/party/bots.js` (`buildNav`, `findPath`, `BOT_LEVELS`) |
 | party (2–8 players) | `src/party/index.js`, `rules.js` (ffa/tdm/koth/gun, `canHit`), `wire.js`, `src/net/party.js` |
@@ -29,6 +29,7 @@ next" — then list options first.
 | pickups | `src/world/healthpacks.js` (host decides in a match) |
 | weapons | `src/weapons/` (grenades in `grenades.js`) |
 | dev panel | `src/dev/panel.js` (`?dev=1`) |
+| skins | `src/weapons/skins.js` (registry, `dev: true` = dev builds only), `skinpacks.js` (a skin's extras — own model now; kill banner/sound/fx/finisher later — downloaded only for the player's own skins and the inventory; other players see the standard model in the skin's paint). A skin model: `guns2json.py ... 'rifle@x'` writes `src/weapons/models/skins/rifle-x.json` |
 
 ## Maps
 
@@ -38,7 +39,7 @@ registered in `MAPS` with `label`, `note`, optional `roundTime`.
 
 A piece is an axis box `{x, y, z, w, h, d}` (y is the centre) plus flags:
 `ry` (turn), `ramp: '+x'|'-x'|'+z'|'-z'` (rises toward that side), `prop: name`
-(mesh from props.json, collider = its box), `deco` (drawn, no collision),
+(mesh from props/*.json; its size is in props/meta.json), `deco` (drawn, no collision),
 `hidden` (collision, not drawn), `floor` (a walkable slab; nav treats it as a
 level), `wall` (perimeter), `noEdge` (no neon edge lines — use on slabs that
 are carved into pieces, or seams glow), `sym` (its own twin), `shear` /`rail`

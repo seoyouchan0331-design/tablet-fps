@@ -11,8 +11,9 @@ const p = await (await b.newContext(ipad())).newPage();
 await p.goto(gameUrl(`http://127.0.0.1:${PORT}/`), { waitUntil: 'commit' });
 await p.waitForFunction(() => window.__READY__ === true, null, { timeout: 600000, polling: 2000 });
 for (const id of ['grid', 'lanes', 'blocks', 'town', 'field']) {
-  const url = await p.evaluate((id) => {
+  const url = await p.evaluate(async (id) => {
     const e = window.__ENGINE__.ctx; const r = e.peek('render').renderer;
+    await e.peek('world').prepare(id);
     e.peek('world').load(id);
     const cam = e.camera.clone(); cam.fov = 60; cam.aspect = 4 / 3; cam.updateProjectionMatrix();
     const k = e.peek('world').layout.size / 30;

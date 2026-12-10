@@ -1,6 +1,8 @@
 """
 <out_dir>/<gun>.glb + <gun>_shade.png -> src/weapons/models/guns.json (merged: other guns already there are kept).
   python3 tools/blender/guns2json.py <out_dir> src/weapons/models/guns.json [gun ...]
+A skin's own model ('rifle@gilded') goes to its own file beside it, skins/rifle-gilded.json:
+the game downloads it only when the player wears that skin (weapons/skinpacks.js).
 
 Per gun: { shade: <png data url>, parts: { <part>: { <material>: { p, n, u, s, i } } } }
   p  Int16  x3  position, metres * 20000
@@ -65,7 +67,14 @@ for gun in guns:
     im = Image.open(os.path.join(src, f'{gun}_shade.png')).convert('RGB').getchannel('R')
     buf = io.BytesIO()
     im.save(buf, 'PNG', optimize=True)
-    out[gun] = {'shade': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode(), 'parts': parts}
+    entry = {'shade': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode(), 'parts': parts}
+    if '@' in gun:
+        os.makedirs(os.path.join(os.path.dirname(dst), 'skins'), exist_ok=True)
+        own = os.path.join(os.path.dirname(dst), 'skins', gun.replace('@', '-') + '.json')
+        json.dump({gun: entry}, open(own, 'w'), separators=(',', ':'))
+        out.pop(gun, None)
+    else:
+        out[gun] = entry
     print(gun, tris, 'tris', {k: list(v) for k, v in parts.items()}, f'png {len(buf.getvalue()) // 1024} KB')
 
 json.dump(out, open(dst, 'w'), separators=(',', ':'))

@@ -11,7 +11,10 @@
  *   c: 0xrrggbb                      surface colour (default grey)
  *   e: 0xrrggbb                      edge-line colour (default neon cyan)
  *   prop: 'arch' | 'fountain'        a sculpted mesh made in Blender
- *                                    (tools/blender/props.py -> props.json)
+ *                                    (tools/blender/props.py -> glb2json ->
+ *                                    tools/props-merge.mjs -> props/*.json;
+ *                                    a map's files are downloaded before it is
+ *                                    built: loadProps)
  * and helpers that expand into several pieces (windowWall).
  *
  * Everything here is pure: geometry builders return BufferGeometries with a
@@ -20,7 +23,69 @@
  * spawns, the practice dummy and the minimap use.
  */
 import * as THREE from 'three';
-import PROPS from './props.json' with { type: 'json' };
+import META from './props/meta.json' with { type: 'json' };
+
+/*
+ * Props: their bounds are always here (props/meta.json: layouts place props by
+ * size), their meshes come in files per group (props/seoul.json, kit.json...),
+ * fetched for the map about to be built: loadProps(layout) before building it.
+ */
+const PROPS = {};
+const _files = new Map(); // file -> Promise
+const _have = new Set();
+// the build makes each file its own chunk; node (tests, tools) has no bundler and imports the file itself
+let GLOB = null;
+try {
+  GLOB = import.meta.glob(['./props/*.json', '!./props/meta.json'], { import: 'default' });
+} catch {
+  GLOB = null;
+}
+function fetchProps(f) {
+  if (GLOB) {
+    const get = GLOB[`./props/${f}.json`];
+    return get ? get() : Promise.reject(new Error(`no props file ${f}`));
+  }
+  const spec = './props/' + f + '.json';
+  return import(spec, { with: { type: 'json' } }).then((m) => m.default);
+}
+
+/** The prop files a layout's pieces need. */
+export function propFiles(layout) {
+  const out = new Set();
+  for (const b of layout.far ? [...layout.boxes, ...layout.far] : layout.boxes) if (b.prop) out.add(META[b.prop].f);
+  return [...out];
+}
+/** Are a layout's prop meshes all here? */
+export const propsReady = (layout) => propFiles(layout).every((f) => _have.has(f));
+/** Download what a layout's props need (each file once). */
+export function loadProps(layout) {
+  return Promise.all(
+    propFiles(layout).map((f) => {
+      if (!_files.has(f)) {
+        _files.set(
+          f,
+          fetchProps(f).then(
+            (d) => {
+              Object.assign(PROPS, d);
+              _have.add(f);
+            },
+            (e) => {
+              _files.delete(f); // a later try may work
+              throw e;
+            }
+          )
+        );
+      }
+      return _files.get(f);
+    })
+  ).then(() => true);
+}
+/** A prop's mesh data; loadProps must have fetched its file. */
+function propData(name) {
+  const p = PROPS[name];
+  if (!p) throw new Error(`prop "${name}" not loaded (arena/shapes.js loadProps)`);
+  return p;
+}
 
 export const DEFAULT_COLOR = 0x8a8f96;
 export const DEFAULT_EDGE = 0x00c7ff;
@@ -90,7 +155,7 @@ export function stairFlight(x, z, dir = '+z', y0 = 0) {
  * The piece's x/y/z/w/h/d are its bounding box, as for any other piece.
  */
 export function prop(name, x, z, ry = 0, y0 = 0, opts = {}) {
-  const p = PROPS[name];
+  const p = META[name];
   if (!p) throw new Error(`unknown prop "${name}"`);
   const sx = opts.sx ?? 1;
   const w = (p.max[0] - p.min[0]) * sx, h = p.max[1] - p.min[1], d = p.max[2] - p.min[2];
@@ -119,13 +184,13 @@ function rawGeometry(src, sx, p, smooth = false) {
 }
 
 function propGeometry(b) {
-  const p = PROPS[b.prop];
+  const p = propData(b.prop);
   return rawGeometry(p, b.sx ?? 1, p, SMOOTH.has(b.prop));
 }
 
 /** The prop's own neon strips, placed like its body (null when it has none). */
 function propNeon(b) {
-  const p = PROPS[b.prop];
+  const p = propData(b.prop);
   if (!p.neon) return null;
   const g = rawGeometry(p.neon, b.sx ?? 1, p);
   if (b.ry) g.rotateY(b.ry);
@@ -446,7 +511,7 @@ function bar(p, q, t) {
 /** Edge bars along the piece's hard edges (any shape, turned or not). */
 export function edgeGeometries(b, t, fallback = DEFAULT_EDGE) {
   if (b.noEdge || b.roof) return [];
-  if (b.prop && PROPS[b.prop].neon) {
+  if (b.prop && propData(b.prop).neon) {
     const g = propNeon(b);
     if (g.attributes.uv) g.deleteAttribute('uv');
     return [paint(g, b.e ?? fallback)];

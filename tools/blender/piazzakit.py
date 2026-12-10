@@ -5,8 +5,8 @@ wooden bridge, cypress, barrel, floating rock). Each prop is ONE colour in
 the game (the map paints it), so a prop that needs two materials is split:
 pz_tower (brick) + pz_towertrim (stone), pz_fountain (stone) + pz_water.
 Run:   blender -b -P tools/blender/piazzakit.py -- <out_dir>
-then   python3 tools/blender/glb2json.py <out_dir> <tmp.json>  and merge its keys
-       into src/arena/props.json.
+then   python3 tools/blender/glb2json.py <out_dir> <tmp.json>
+       node tools/props-merge.mjs <tmp.json>   (into src/arena/props/)
 Conventions as kit.py: +Y up after export, origin at the footprint centre on
 the floor; f = distance toward Blender -Y (the game's +Z).
 """

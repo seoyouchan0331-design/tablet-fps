@@ -125,6 +125,11 @@ for (const gun of ['rifle', 'shotgun', 'sniper']) {
     const { modelOf, skinsFor } = await import('../src/weapons/skins.js');
     const skin = skinsFor(gun, true).find((s) => s.model);
     assert.ok(skin, `a ${gun} skin with a model`);
+    // the skin's model is its own download: the standard one until it has arrived
+    assert.equal(modelOf(gun, skin.id), gun);
+    const { loadSkinPack, skinReady } = await import('../src/weapons/skinpacks.js');
+    assert.equal(await loadSkinPack(gun, skin.id), true);
+    assert.ok(skinReady(gun, skin.id));
     const key = modelOf(gun, skin.id);
     assert.equal(key, `${gun}@${skin.model}`);
     assert.equal(modelOf(gun, 'default'), gun);

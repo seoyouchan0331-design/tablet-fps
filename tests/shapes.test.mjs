@@ -57,10 +57,15 @@ test('geometry carries vertex colours and edges come out as bars', () => {
 });
 
 import { prop } from '../src/arena/shapes.js';
-test('Blender props become pieces with their real size, and build geometry', () => {
+test('Blender props become pieces with their real size, and build geometry once loaded', async () => {
   const a = prop('arch', 5, 0, Math.PI / 2);
   assert.ok(a.w > 6 && a.w < 6.5 && a.h > 4 && a.h < 4.5, JSON.stringify(a));
   assert.ok(near(a.y, a.h / 2));
+  const layout = { boxes: [a, prop('fountain', 0, 0)] };
+  assert.deepEqual(propFiles(layout), ['kit']);
+  assert.throws(() => pieceGeometry(a), /not loaded/); // sizes are bundled, meshes come with the map
+  await loadProps(layout);
+  assert.ok(propsReady(layout));
   const g = pieceGeometry(a);
   g.computeBoundingBox();
   // turned 90 degrees: its 6 m length now runs along z
@@ -70,7 +75,7 @@ test('Blender props become pieces with their real size, and build geometry', () 
   assert.throws(() => prop('nope', 0, 0));
 });
 
-import { building, wallWithOpenings } from '../src/arena/shapes.js';
+import { building, wallWithOpenings, loadProps, propsReady, propFiles } from '../src/arena/shapes.js';
 const solidAt = (pieces, x, y, z) => pieces.some((b) => !b.ramp && insideXZ(b, x, z) && y > b.y - b.h / 2 + 1e-6 && y < b.y + b.h / 2 - 1e-6);
 
 test('wall with a door and a window: holes where asked, solid elsewhere', () => {

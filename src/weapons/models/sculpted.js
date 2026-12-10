@@ -10,7 +10,14 @@
  *   edge     1 on convex chamfer faces: lifted toward white, the stylized edge highlight
  */
 import * as THREE from 'three';
-import GUNS from './guns.json' with { type: 'json' };
+import BASE from './guns.json' with { type: 'json' };
+
+/** The base guns (always here) plus the skin models downloaded so far (weapons/skinpacks.js addModel). */
+const GUNS = { ...BASE };
+/** Register a skin's own model ({ 'rifle@gilded': {...} }, models/skins/*.json) once it has arrived. */
+export function addSculpted(models) {
+  Object.assign(GUNS, models);
+}
 
 /** How dark full occlusion gets, and how far a convex bevel lightens toward white (skins set their own). */
 const AO_FLOOR = 0.4;

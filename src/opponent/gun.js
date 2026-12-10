@@ -55,7 +55,7 @@ function place(geoMap, node, out) {
 function skinMat(key, gun, skin) {
   const slot = slotOf(key);
   if (!slot) return mat(key);
-  const ck = `${gun}:${skin}:${slot}`;
+  const ck = `${gun}:${skin}:${slot}:${modelOf(gun, skin)}`; // its shading atlas follows the model drawn
   if (!_mats.has(ck)) {
     const m = new THREE.MeshStandardMaterial();
     m.name = `tp_${ck}`;

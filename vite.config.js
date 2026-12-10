@@ -18,12 +18,11 @@ export default defineConfig({
   preview: { host: '127.0.0.1' },
   build: {
     target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 4096,
-    // The big model tables ship as their own chunks: the claude.ai artifacts take at most 16 MB a file.
+    // The base guns ship as their own chunk; map props and skin models are already one chunk per file, fetched on demand (claude.ai artifacts take at most 16 MB a file).
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.endsWith('/weapons/models/guns.json')) return 'guns';
-          if (id.endsWith('/arena/props.json')) return 'props';
         },
       },
     },

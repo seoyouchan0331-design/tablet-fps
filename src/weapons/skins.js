@@ -18,8 +18,10 @@
  * standard look itself.
  *
  * A premium skin can also bring its own model: `model: 'gilded'` builds the gun
- * from guns.json key 'rifle@gilded' (tools/blender/guns.py) instead of the
- * standard sculpt, same rig. `reticle: { color, shape: 'dot'|'chevron' }` styles
+ * from 'rifle@gilded' (tools/blender/guns.py -> models/skins/rifle-gilded.json)
+ * instead of the standard sculpt, same rig. That file is downloaded only for the
+ * player's own skins and the inventory (weapons/skinpacks.js); other players'
+ * guns keep the standard model in the skin's paint. `reticle: { color, shape: 'dot'|'chevron' }` styles
  * the sight's reticle. `bundle` groups skins sold together.
  *
  *   skinsFor('rifle')            every skin of a gun, default first (skins still in the
@@ -144,10 +146,25 @@ export function getSkin(gun, id) {
   return list.find((s) => s.id === id) ?? list[0] ?? DEFAULT;
 }
 
-/** The guns.json model a gun wears with this skin: 'rifle', or 'rifle@gilded' for a skin with its own model. */
-export function modelOf(gun, id) {
+/** The skin's own model key ('rifle@gilded'), or null when it has none. */
+export function packModel(gun, id) {
   const m = getSkin(gun, id).model;
-  return m ? `${gun}@${m}` : gun;
+  return m ? `${gun}@${m}` : null;
+}
+
+/** Skin models downloaded so far (weapons/skinpacks.js marks them). */
+const LOADED = new Set();
+export function markModelLoaded(key) {
+  LOADED.add(key);
+}
+
+/**
+ * The model a gun wears with this skin right now: 'rifle@gilded' once that skin's
+ * own model has been downloaded (skinpacks.js), the standard 'rifle' until then.
+ */
+export function modelOf(gun, id) {
+  const key = packModel(gun, id);
+  return key && LOADED.has(key) ? key : gun;
 }
 
 /** The slot a low-poly material key belongs to, or null (hands, reticle...). */

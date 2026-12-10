@@ -16,7 +16,7 @@ await p.evaluate(() => document.querySelector('[data-act=practice]').click());
 await p.waitForTimeout(400);
 await p.evaluate(() => document.querySelector('.ow-loadout .start')?.click());
 await p.waitForTimeout(1200);
-const loadMap = (id) => p.evaluate((id) => window.__ENGINE__.ctx.peek('world').load(id), id);
+const loadMap = (id) => p.evaluate(async (id) => { const w = window.__ENGINE__.ctx.peek('world'); await w.prepare(id); return w.load(id); }, id);
 await loadMap('town');
 await p.waitForTimeout(500);
 

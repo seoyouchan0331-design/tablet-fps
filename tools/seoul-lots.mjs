@@ -1,6 +1,6 @@
 // Writes SEOUL's building lots (with their roles) for the village model:
 //   node tools/seoul-lots.mjs   ->  tools/blender/seoul_lots.json
-// then: blender -b -P tools/blender/seoulvillage.py -- <out_dir>  (and glb2json, merge into props.json)
+// then: blender -b -P tools/blender/seoulvillage.py -- <out_dir>  (then glb2json, tools/props-merge.mjs)
 import { writeFileSync } from 'node:fs';
 import { SEOUL_LOTS } from '../src/arena/seoul.js';
 

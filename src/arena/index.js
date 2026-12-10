@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MAPS } from './layout.js';
-import { pieceGeometry, edgeGeometries, topAt, insideXZ } from './shapes.js';
+import { pieceGeometry, edgeGeometries, topAt, insideXZ, loadProps, propsReady } from './shapes.js';
 
 const GREY = 0x8a8f96;
 /** Floor is darker than the boxes so the ground plane never washes out to white under the sun. */
@@ -62,15 +62,39 @@ export class ArenaSystem {
     this._spawnIndex = 0;
   }
 
+  /** Is map `id` ready to build (its prop meshes downloaded)? */
+  ready(id) {
+    return propsReady((MAPS[id] ?? MAPS.grid).layout);
+  }
+
+  /**
+   * Download what map `id` needs before load() (its prop files: only the maps
+   * played are ever fetched). Resolves true when ready, false if it failed.
+   */
+  prepare(id) {
+    return loadProps((MAPS[id] ?? MAPS.grid).layout).catch((e) => {
+      console.warn(`[arena] map ${id}: props not loaded`, e);
+      return false;
+    });
+  }
+
   /**
    * Build map `id` (layout.js MAPS), replacing the current one: meshes,
    * physics statics, spawns, bounds. Cheap (a few ms); done between matches.
+   * The map must be ready (prepare); when it is not, the current map stays and
+   * `id` is built once its files are here.
    * @returns {boolean} whether the map changed
    */
   load(id) {
     const map = MAPS[id] ?? MAPS.grid;
     const key = MAPS[id] ? id : 'grid';
+    this._want = key;
     if (key === this.mapId) return false;
+    if (!this.ready(key)) {
+      console.warn(`[arena] map ${key} loaded before prepare(): building it once its props arrive`);
+      this.prepare(key).then((ok) => ok && this._want === key && this.load(key));
+      return false;
+    }
     const ctx = this.ctx;
     const physics = ctx.get('physics');
     if (this.mesh) {
