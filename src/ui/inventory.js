@@ -6,6 +6,8 @@
  *   renderInventory(parent, api, state)
  *     api.get(gun)          -> the skin id it wears
  *     api.set(gun, skinId)  -> wear it (saved, shown in hand, sent to the party)
+ *     api.owns(gun, skinId) -> bought (or free); a skin not owned shows its price and opens the SHOP
+ *     api.price(gun, skinId), api.toShop()
  *     state.sel             the weapon whose skins are open (kept across redraws)
  */
 import { CATEGORIES, RARITY, getSkin, skinsFor } from '../weapons/skins.js';
@@ -39,6 +41,9 @@ const CSS = `
 .inv-skin .nm { position: absolute; left: 10px; bottom: 5px; right: 8px; font: 700 12px var(--ff-d); letter-spacing: .1em; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inv-skin .eq { position: absolute; right: 0; top: 0; padding: 2px 6px; font: 800 10px var(--ff-d); letter-spacing: .14em; background: var(--go); color: var(--go-ink); }
+.ow-lobby .inv-skin.lock { opacity: .72; }
+.inv-skin.lock img { filter: grayscale(.85) brightness(.75); }
+.inv-skin .lk { position: absolute; right: 0; top: 0; padding: 2px 6px; font: 800 10px var(--ff-d); letter-spacing: .1em; background: rgba(0,0,0,.6); color: var(--gold); }
 .inv-note { font: 600 12px var(--ff-b); color: var(--mute); }
 @media (max-height: 560px) {
   .inv { gap: 8px; } .inv-cols { gap: 6px 8px; } .inv-cat h4 { font-size: 11px; margin-bottom: 3px; }
@@ -116,8 +121,14 @@ export function renderInventory(parent, api, state) {
       img.alt = '';
       gunThumb(gun, s.id).then((u) => { if (u) img.src = u; });
       el('span', 'nm', b, s.label);
+      const own = api.owns?.(gun, s.id) ?? true;
       if (s.id === cur.id) el('span', 'eq', b, 'EQUIPPED');
+      else if (!own) {
+        b.classList.add('lock');
+        el('span', 'lk', b, `◆ ${(api.price?.(gun, s.id) ?? 0).toLocaleString('en-US')}`);
+      }
       b.addEventListener('click', () => {
+        if (!own) { api.toShop?.(); return; }
         if (s.id === getSkin(gun, api.get(gun)).id) return;
         api.set(gun, s.id);
         const card = cards.get(gun);

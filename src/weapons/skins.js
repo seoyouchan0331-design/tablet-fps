@@ -88,8 +88,21 @@ const KNIVES = [
 ];
 SKINS.set('knife', KNIVES);
 
-/** Bundles: id -> label. Their skins carry `bundle: id`. */
-export const BUNDLES = { 'gilded-edge': 'GILDED EDGE' };
+/**
+ * Bundles: skins sold together in the SHOP (shop/index.js), for `discount` off
+ * their own prices. Their skins also carry `bundle: id`. `items` lists every
+ * skin of the set: a bundle goes on sale (outside dev builds) only once all of
+ * them are finished.
+ */
+export const BUNDLES = {
+  'gilded-edge': {
+    label: 'GILDED EDGE',
+    tagline: 'Black steel, mirror-gold blades.',
+    color: '#ffb330',
+    discount: 0.2,
+    items: [['rifle', 'gilded'], ['shotgun', 'gilded'], ['sniper', 'gilded'], ['knife', 'gilded']],
+  },
+};
 
 // GILDED EDGE: mirror gold blades on a black gun, white-gold energy channels.
 const GILDED = {

@@ -14,6 +14,7 @@ import { OpponentSystem } from './opponent/index.js';
 import { MatchSystem } from './match/index.js';
 import { PartySystem } from './party/index.js';
 import { StatsSystem } from './stats/index.js';
+import { ShopSystem } from './shop/index.js';
 import { ChatSystem } from './ui/chat.js';
 import { UnstuckSystem } from './player/unstuck.js';
 import { PickupSystem } from './world/healthpacks.js';
@@ -150,6 +151,7 @@ engine
   .add(UiSystem)
   .add(DuelAudioSystem)
   .add(StatsSystem)
+  .add(ShopSystem)
   .add(ChatSystem)
   .add(UnstuckSystem)
   .add(PickupSystem)

@@ -530,6 +530,28 @@ await p.waitForSelector('[data-act="result"]', { timeout: 30000 }).catch(() => f
 await click('party-leave');
 // the menu's VS BOTS: an offline room with 3 bots, no network
 await p.waitForSelector('[data-act="mm-mode-bots"]', { timeout: 15000 });
+// SHOP as a player (a dev build owns every skin): BUY + CONFIRM pays and owns; the inventory locks what is not owned
+const shop = await p.evaluate(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const S = window.__ENGINE__.ctx.peek('shop');
+  const saved = { all: S.wallet.all, credits: S.wallet.credits, owned: [...S.wallet.owned] };
+  S.wallet.all = false; S.wallet.owned.clear(); S.wallet.credits = 1500;
+  document.querySelector('[data-act="tab-inventory"]').click(); await wait(200);
+  document.querySelector('[data-act="inv-rifle"]').click(); await wait(200);
+  const locked = !!document.querySelector('[data-act="inv-skin-gilded"].lock');
+  document.querySelector('[data-act="tab-shop"]').click(); await wait(300);
+  const page = !!document.querySelector('[data-act="shop"]') && !!document.querySelector('[data-act="shop-bundle"]');
+  document.querySelector('[data-act="shop-rifle-gilded"]').click(); await wait(100);
+  const one = S.wallet.credits; // one tap only arms it
+  document.querySelector('[data-act="shop-rifle-gilded"]').click(); await wait(300);
+  const res = { locked, page, one, after: S.wallet.credits, owns: S.owns('rifle', 'gilded'), shown: document.querySelector('[data-act="shop-credits"]')?.textContent };
+  Object.assign(S.wallet, { all: saved.all, credits: saved.credits }); S.wallet.owned = new Set(saved.owned); S.wallet.save();
+  document.querySelector('[data-act="tab-play"]').click(); await wait(300);
+  return res;
+});
+console.log('shop:', JSON.stringify(shop));
+if (!shop.locked || !shop.page || shop.one !== 1500 || shop.after !== 300 || !shop.owns || shop.shown !== '300') fail('SHOP: buying the GILDED rifle (BUY, CONFIRM) should cost 1,200 and own it; the inventory should lock it before');
+await p.waitForSelector('[data-act="mm-mode-bots"]', { timeout: 15000 });
 await p.evaluate(() => document.querySelector('[data-act="mm-mode-bots"]').click());
 await p.evaluate(() => document.querySelector('[data-act="start"]').click());
 await p.waitForFunction(() => { const P = window.__ENGINE__.ctx.peek('party'); return P.phase === 'match' && P.offline && [...P.players.values()].filter((x) => x.bot).length >= 1; }, null, { timeout: 15000, polling: 250 })

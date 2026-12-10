@@ -198,6 +198,20 @@ export class DevPanel {
       }, pack === id);
     }
 
+    // SHOP: a dev build owns every skin; AS PLAYER owns only what was bought, to try buying
+    const shop = c.peek('shop');
+    if (shop) {
+      const sr = this._row(`SHOP · ◆ ${shop.wallet.credits.toLocaleString('en-US')}`);
+      this._b(sr, '+1000 CR', () => { shop.wallet.earn(1000); }, false, 'shop-credits');
+      this._b(sr, shop.wallet.all ? 'OWN ALL' : 'AS PLAYER', () => { shop.wallet.all = !shop.wallet.all; shop.keepOwned(); }, !shop.wallet.all, 'shop-player');
+      this._b(sr, 'RESET WALLET', () => {
+        shop.wallet.credits = 1000;
+        shop.wallet.owned.clear();
+        shop.wallet.save();
+        shop.keepOwned();
+      }, false, 'shop-reset');
+    }
+
     const party = c.peek('party');
     const pa = this._row('PARTY (OFFLINE, BOTS)');
     for (const [mode, label] of [['ffa', 'SOLO FFA'], ['tdm', 'SOLO TDM'], ['koth', 'SOLO HILL'], ['gun', 'SOLO GUN']]) {

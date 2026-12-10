@@ -39,6 +39,8 @@ import { cleanName } from '../ui/party.js';
 import { PowerHost } from '../weapons/orbital-host.js';
 import { RobotCard } from '../ui/robotcard.js';
 import { saveSettings } from '../core/settings.js';
+import { priceOf } from '../shop/index.js';
+import { defaultSkin } from '../weapons/skins.js';
 import { Scoreboard, scoreRows } from '../ui/scoreboard.js';
 import { PARTY_MODES, isTeamMode } from '../party/rules.js';
 import { playerName, levels } from '../ui/party.js';
@@ -125,9 +127,12 @@ export class MatchSystem {
       },
       inventory: () => ({
         get: (gun) => (gun === 'knife' ? this.ctx.settings?.knifeSkin : this.ctx.settings?.weaponSkins?.[gun]),
+        owns: (gun, id) => this.ctx.peek('shop')?.owns(gun, id) ?? true,
+        price: (gun, id) => priceOf(gun, id),
         set: (gun, id) => {
           const s = this.ctx.settings;
           if (!s) return;
+          if (this.ctx.peek('shop') && !this.ctx.peek('shop').owns(gun, id)) return;
           if (gun === 'knife') {
             s.knifeSkin = id;
             this.ctx.peek('melee')?.setSkin?.(id);
@@ -141,6 +146,17 @@ export class MatchSystem {
           this.ctx.peek('party')?.skinsChanged?.();
         },
       }),
+      shop: () => {
+        const shop = this.ctx.peek('shop');
+        const inv = this.lobby.on.inventory();
+        return {
+          wallet: shop.wallet,
+          buy: (gun, id) => shop.wallet.buy(gun, id),
+          buyBundle: (bid) => shop.wallet.buyBundle(bid),
+          equip: (gun, id) => inv.set(gun, id),
+          worn: (gun) => inv.get(gun) ?? defaultSkin(gun),
+        };
+      },
       menuShown: (on) => {
         this._menuOn = on;
         // the arena shows through: no HUD and no gun in hand behind the menu

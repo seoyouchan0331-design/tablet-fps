@@ -13,6 +13,7 @@ import { Loadout } from '../weapons/loadout.js';
 import { MAPS, MAP_IDS } from '../arena/layout.js';
 import { el } from './util.js';
 import { renderInventory } from './inventory.js';
+import { renderShop } from './shop.js';
 import { PARTY_MODES } from '../party/rules.js';
 import { BOT_LEVELS } from '../party/bots.js';
 import { installTheme, enter, curtainIn, curtainOut } from './theme.js';
@@ -315,12 +316,13 @@ export class Lobby {
     el('div', 'mm-logo', top, 'TABLET FPS');
     const crumb = el('div', 'mm-crumb', top, party ? 'PARTY' : 'MENU');
     const page = this._page ?? 'play';
-    el('b', null, crumb, party ? `/ ${party.players.length}/8` : `/ ${{ play: 'LOBBY', loadout: 'LOADOUT', inventory: 'INVENTORY', stats: 'STATS' }[page]}`);
+    el('b', null, crumb, party ? `/ ${party.players.length}/8` : `/ ${{ play: 'LOBBY', loadout: 'LOADOUT', inventory: 'INVENTORY', shop: 'SHOP', stats: 'STATS' }[page]}`);
     const tabs = el('div', 'mm-tabs', top);
     const tab = (id, label, fn) => this._btn(tabs, label, `tab-${id}`, fn).classList.toggle('on', page === id);
     tab('play', 'PLAY', () => { this._page = 'play'; this.showMenu(); });
     tab('loadout', 'LOADOUT', () => { this._page = 'loadout'; this.showMenu(); });
     tab('inventory', 'INVENTORY', () => { this._page = 'inventory'; this.showMenu(); });
+    if (this.on.shop) tab('shop', 'SHOP', () => { this._page = 'shop'; this.showMenu(); });
     tab('stats', 'STATS', () => { this._page = 'stats'; this.showMenu(); });
     tab('settings', 'SETTINGS', () => this.on.openSettings?.());
     const lv = el('div', 'mm-lv', top);
@@ -338,7 +340,17 @@ export class Lobby {
     const body = el('div', 'mm-body', R);
     if (page === 'loadout') this._mmLoadout(body);
     else if (page === 'stats') this._mmStats(body, st);
-    else if (page === 'inventory' && this.on.inventory) renderInventory(body, this.on.inventory(), (this._inv ??= {}));
+    else if (page === 'inventory' && this.on.inventory) {
+      const api = this.on.inventory();
+      api.toShop = () => { this._page = 'shop'; this.showMenu(); };
+      renderInventory(body, api, (this._inv ??= {}));
+    } else if (page === 'shop' && this.on.shop) {
+      renderShop(body, { ...this.on.shop(), msg: this._shopMsg }, (msg) => {
+        this._shopMsg = msg;
+        this.showMenu();
+        this._shopMsg = null;
+      });
+    }
     else this._mmPlay(body, st, party);
     this._mmRail(body, party);
     el('div', 'err', body, error);
