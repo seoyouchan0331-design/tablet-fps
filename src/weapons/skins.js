@@ -85,7 +85,7 @@ export const BUNDLES = { 'gilded-edge': 'GILDED EDGE' };
 // GILDED EDGE: mirror gold blades on a black gun, white-gold energy channels.
 const GILDED = {
   body: { color: 0x1a1c21, rough: 0.42, metal: 0.55, edge: 0.05 },
-  accent: { color: 0xf7c84e, rough: 0.24, metal: 0.88, edge: 0.3 },
+  accent: { color: 0xf2c25a, rough: 0.27, metal: 0.95, edge: 0.3 },
   metal: { color: 0xc99a45, rough: 0.34, metal: 1.0, edge: 0.18 },
   dark: { color: 0x0f1013, rough: 0.5, metal: 0.3, edge: 0.04 },
   grip: { color: 0x141518, rough: 0.8, metal: 0.0, edge: 0.03 },

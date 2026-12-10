@@ -194,37 +194,65 @@ def ribbon(points, w, mat, cx, th=0.0012):
         up.append(tuple(p + nrm)); dn.append(tuple(p - nrm))
     return side(up + dn[::-1], th, mat, cx=cx, bevel=0)
 
-def loft(stations, mat, kt=0.18, kb=0.5, rm=0.5, ridge=True):
-    """A faceted solid along game z (the sculpted gold forms of the skins): each station is
-    (z, y_top, y_bottom, half_width[, cx[, rm]]) and its cross-section a hexagon - a narrow flat
-    top kt*hw wide, the widest ridge at rm of the height, a bottom kb*hw wide. A station with
-    tiny width and height ends the form in a point. The top flats are flagged for the edge
-    highlight (the bright ridge of a polished blade)."""
-    rings = []
+def loft(stations, mat, kt=0.18, kb=0.5, rm=0.5, ridge=True, sub=3, bulge=0.05):
+    """A sculpted gold form along game z: each station is (z, y_top, y_bottom, half_width[, cx[, rm]]).
+    Its cross-section is a hexagon - a narrow top kt*hw wide, the widest ridge at rm of the height,
+    a bottom kb*hw wide - whose six panels bulge out a little (bulge x their width), so a panel
+    shades as a soft curve while the ridges between panels stay knife-sharp. The stations are
+    smoothed through a spline (sub rings per span) so the form flows instead of kinking.
+    A station with tiny width and height ends the form in a point. The top panels are flagged
+    for the edge highlight (the bright ridge of a polished blade)."""
+    S = []
     for st in stations:
         z, yt, yb, hw = st[:4]
-        cx = st[4] if len(st) > 4 else 0.0
-        r = st[5] if len(st) > 5 else rm
+        S.append(np.array([z, yt, yb, max(hw, 0.0004), st[4] if len(st) > 4 else 0.0, st[5] if len(st) > 5 else rm], float))
+    D = []
+    for i in range(len(S) - 1):
+        p0, p1, p2, p3 = S[max(i - 1, 0)], S[i], S[i + 1], S[min(i + 2, len(S) - 1)]
+        for k in range(sub):
+            t = k / sub
+            q = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3)
+            if k:   # keep the spline's widths and heights inside the neighbours' range (no overshoot)
+                for j in (1, 2, 3):
+                    q[j] = min(max(q[j], min(p1[j], p2[j])), max(p1[j], p2[j]))
+            D.append(q)
+    D.append(S[-1])
+    rings = []
+    for z, yt, yb, hw, cx, r in D:
         hw = max(hw, 0.0004)
         if yt - yb < 0.0004:
             yb = yt - 0.0004
         ym = yb + r * (yt - yb)
-        rings.append([B(cx - kt * hw, yt, z), B(cx + kt * hw, yt, z), B(cx + hw, ym, z),
-                      B(cx + kb * hw, yb, z), B(cx - kb * hw, yb, z), B(cx - hw, ym, z)])
+        base = [(cx - kt * hw, yt), (cx + kt * hw, yt), (cx + hw, ym), (cx + kb * hw, yb), (cx - kb * hw, yb), (cx - hw, ym)]
+        c = np.array([cx, ym])
+        ring = []
+        for k in range(6):
+            a, b = np.array(base[k]), np.array(base[(k + 1) % 6])
+            m = (a + b) / 2
+            n = m - c
+            e = b - a
+            nn = np.array([e[1], -e[0]])
+            if np.dot(nn, n) < 0:
+                nn = -nn
+            L = np.linalg.norm(e)
+            m = m + (nn / max(np.linalg.norm(nn), 1e-9)) * L * bulge if L > 1e-6 else m
+            ring += [B(a[0], a[1], z), B(m[0], m[1], z)]
+        rings.append(ring)
+    N = 12
     v = [p for r in rings for p in r]
     f, flag = [], []
     for i in range(len(rings) - 1):
-        a, b = 6 * i, 6 * (i + 1)
-        for k in range(6):
-            j = (k + 1) % 6
-            if k == 0 and ridge:
+        a, b = N * i, N * (i + 1)
+        for k in range(N):
+            j = (k + 1) % N
+            if k in (0, 1) and ridge:
                 flag.append(len(f))
             f.append([a + k, a + j, b + j, b + k])
-    f.append(list(range(6))[::-1])
-    f.append([6 * (len(rings) - 1) + k for k in range(6)])
+    f.append(list(range(N))[::-1])
+    f.append([N * (len(rings) - 1) + k for k in range(N)])
     o = tag(mesh_obj('loft', v, f), mat, bevel=0)
     o['flag'] = flag
-    o['smooth'] = 10     # every facet reads: the light breaks across them like cut metal
+    o['smooth'] = 22     # panels and their run along the form shade smooth; the ridges (~50 deg) stay hard
     return o
 
 def strip3(points, w, mat, th=0.0008):
@@ -987,142 +1015,144 @@ def shotgun_gilded():
     return parts
 
 
+def _inside(pt, poly):
+    z, y = pt; c = False
+    for i in range(len(poly)):
+        (z0, y0), (z1, y1) = poly[i - 1], poly[i]
+        if (y0 > y) != (y1 > y) and z < z0 + (y - y0) * (z1 - z0) / (y1 - y0):
+            c = not c
+    return c
+
+def _seg_dist(p, a, b):
+    p, a, b = np.array(p), np.array(a), np.array(b)
+    t = np.clip(np.dot(p - a, b - a) / max(np.dot(b - a, b - a), 1e-12), 0, 1)
+    return float(np.linalg.norm(p - a - t * (b - a)))
+
+def roof(outline, ridge, mat, hw, e=0.0007, cx=0.0, cores=(), smooth=14):
+    """A traced gold piece as a cut-gold plate: the [z, y] outline is its knife rim (half-thickness e),
+    the ridge points (z, y, distance to the rim) its spine, raised to half-thickness hw at the widest
+    point and in proportion elsewhere - every face is a plane from the rim to the spine, so the piece
+    reads as faceted gold with creases running into its corners. `cores` are round parts the piece
+    wraps ((y, r, z0, z1) along z): its surface stays outside them."""
+    from mathutils import geometry as G, Vector
+    n = len(outline)
+    pts = [tuple(p) for p in outline]
+    hs = [e] * n
+    dmax = max([r[2] for r in ridge] or [1e-3])
+    for z, y, d in ridge:
+        if _inside((z, y), outline) and min(_seg_dist((z, y), outline[i - 1], outline[i]) for i in range(n)) > 0.0012:
+            pts.append((z, y)); hs.append(e + (hw - e) * d / dmax)
+    for i, (z, y) in enumerate(pts):
+        for cy, r, z0, z1 in cores:
+            if z0 <= z <= z1 and abs(y - cy) < r:
+                hs[i] = max(hs[i], math.sqrt(r * r - (y - cy) ** 2))
+    vs, _, fs, vo, _, _ = G.delaunay_2d_cdt([Vector(p) for p in pts], [], [list(range(n))], 1, 1e-6, True)
+    H = [hs[o[0]] if o else e for o in vo]
+    m = len(vs)
+    v = [B(cx + h, p[1], p[0]) for p, h in zip(vs, H)] + [B(cx - h, p[1], p[0]) for p, h in zip(vs, H)]
+    f = [list(t) for t in fs] + [[m + i for i in t][::-1] for t in fs]
+    o2n = {}
+    for i, o in enumerate(vo):
+        for k in o:
+            if k < n:
+                o2n[k] = i
+    for i in range(n):           # the rim
+        a, b = o2n.get(i), o2n.get((i + 1) % n)
+        if a is not None and b is not None and a != b:
+            f.append([a, b, m + b, m + a])
+    o = tag(mesh_obj('roof', v, f), mat, bevel=0)
+    o['smooth'] = smooth
+    return o
+
 def sniper_gilded():
-    """GILDED EDGE sniper, traced from its model sheet (side, top, 3/4, close-ups): a black bolt
-    gun carried by sculpted gold forms - a long faceted shroud over the barrel, a swooping forend
-    with a glow channel and a fin below, split spear heads at the muzzle, a beaked gold scope
-    hood over a glowing lens, gold crests and a blade under the skeleton stock, a gold pommel.
-    Same rig as the sniper. Sheet pixels -> game: ZF (front of the magazine), ZR (rear),
-    Y (heights, bore = sheet y 258), SZ/SY (the scope, centred on the sight line)."""
+    """GILDED EDGE sniper, traced from its model sheet (tools/blender/ref/gilded_sniper_sheet.png) by
+    gilded_trace.py: every gold piece is the sheet's own outline raised along its medial axis into a
+    faceted cut-gold plate (roof), its thickness taken from the sheet's top view; the black body is the
+    sheet's outline extruded with its cut-outs; barrel, receiver and scope tube are rods on the rig's
+    bore and sight lines; the magazine is traced in its magSeat frame. Same rig as the sniper."""
     ACC = 'lp_accent_sniper'
     SAT = 'lp_metal'
     GLOW = 'lp_glow'
-    ZF = lambda px: -0.74 + (px - 200) / 1300
-    ZR = lambda px: -0.022 + (px - 1240) / 1505
-    Y = lambda py: 0.075 + (258 - py) / 1400
-    SZ = lambda px: -0.2 + (px - 880) / 1400
-    SY = lambda py: 0.142 + (175 - py) / 1400
-    bore = 0.075
-    sy = 0.142
+    T = json.load(open(os.path.join(HERE, 'ref', 'gilded_sniper.json')))
+    M = T['map']
+    xa = [a for a, _ in M['xmap']]; za = [b for _, b in M['xmap']]
+    Z = lambda px: float(np.interp(px, xa, za)) if xa[0] <= px <= xa[-1] else \
+        (za[0] + (px - xa[0]) * (za[1] - za[0]) / (xa[1] - xa[0]) if px < xa[0] else za[-1] + (px - xa[-1]) * (za[-1] - za[-2]) / (xa[-1] - xa[-2]))
+    Y = lambda py: 0.075 + (M['bore'] - py) / M['ppm']
+    bore, sy = 0.075, 0.142
+    rr = 0.0138                                  # receiver
+    ry = Y(241)
+    st = 0.0145                                  # scope tube radius
     body = []
-    # ---- lower: black lower receiver, guard and grip, gold pommel ----
-    body.append(side([[0.052, 0.059], [0.052, 0.036], [0.034, 0.030], [-0.016, 0.030], [-0.022, 0.006], [-0.128, 0.006],
-                      [-0.134, 0.040], [-0.140, 0.059]], 0.029, 'lp_body', bevel=0.003))
-    body.append(side([[-0.018, 0.016], [-0.016, 0.002], [-0.132, 0.002], [-0.13, 0.016]], 0.034, 'lp_body', bevel=0.003))
-    tg = side([[0.050, 0.032], [0.050, 0.010], [0.040, 0.002], [-0.014, 0.002], [-0.022, 0.006], [-0.022, 0.032]], 0.011, 'lp_body', bevel=0.002)
-    cut(tg, side([[0.042, 0.04], [0.038, 0.012], [0.030, 0.009], [-0.008, 0.009], [-0.014, 0.014], [-0.014, 0.04]], 0.03, 'x'))
-    body.append(tg)
-    body.append(side([[0.050, 0.032], [0.088, 0.036], [0.124, -0.062], [0.12, -0.072], [0.084, -0.072],
-                      [0.07, -0.04], [0.064, -0.02], [0.054, -0.012], [0.05, 0.004]], 0.027, 'lp_grip', bevel=0.005, segs=3, angle=30))
-    for sx in (-1, 1):   # textured side panels
-        body.append(side([[0.068, 0.014], [0.086, 0.018], [0.11, -0.044], [0.1, -0.058], [0.082, -0.056], [0.072, -0.026]],
-                         0.0014, 'lp_dark', cx=sx * 0.0137, bevel=0.0005))
-    body.append(blade([[0.078, -0.064], [0.122, -0.064], [0.162, -0.042], [0.134, -0.076], [0.094, -0.09], [0.078, -0.08]],
-                      ACC, t=0.0145, e=0.005, d=0.004))
-    # ---- action: black round receiver, dark collars, bolt port on the right; rail with gold inlays ----
-    rc = rod('lp_body', 0.0165, 0.055, -0.19, y=bore + 0.004, seg=16, bevel=0.0015)
-    cut(rc, box('x', 0.012, 0.014, 0.05, x=0.018, y=bore + 0.008, z=-0.04))
-    body.append(rc)
-    body.append(box('lp_dark', 0.004, 0.012, 0.048, x=0.0135, y=bore + 0.008, z=-0.04, bevel=0))
-    for z0, z1 in ((-0.19, -0.176), (0.04, 0.055)):
-        body.append(rod('lp_dark', 0.0176, z0, z1, y=bore + 0.004, seg=16, bevel=0.001))
-    body.append(box('lp_body', 0.03, 0.014, 0.2, y=0.062, z=-0.05, bevel=0.003))
-    body.append(box('lp_body', 0.02, 0.006, 0.19, y=0.0985, z=-0.065, bevel=0.0012))
-    for z in (-0.112, -0.012):
-        body.append(box(ACC, 0.0215, 0.0022, 0.03, y=0.1018, z=z, bevel=0.0006, segs=1))
-    # ---- barrel: black, a collar near the front, short muzzle between the spear heads ----
-    body.append(rod('lp_dark', 0.0072, -0.71, -0.19, y=bore, seg=12, bevel=0.0006))
-    body.append(rod('lp_dark', 0.0088, ZF(332), ZF(346), y=bore, seg=12, bevel=0.0008))
-    body.append(rod('lp_dark', 0.0092, ZF(195), ZF(248), y=bore, seg=8, flat=True, bevel=0.0012))
-    # ---- spear heads at the muzzle: one above, a split pair below (flanking the bore) ----
-    body.append(loft([(ZF(100), 0.0832, 0.0828, 0.0005), (ZF(245), Y(236), 0.0815, 0.014),
-                      (ZF(336), 0.1007, 0.0818, 0.009), (ZF(342), 0.0995, 0.0822, 0.006)], ACC, kt=0.15, rm=0.4, kb=0.3))
+    # ---- gold: every traced piece; the scope's housings are thick cowls round the tube ----
+    for g in T['gold']:
+        if g['minor'] < 0.002:
+            continue
+        e = 0.62 * g['hw'] if g['scope'] and g['minor'] > 0.008 else max(0.0007, 0.1 * g['hw'])
+        o = roof(g['outline'], g['ridge'], ACC, g['hw'], e=e)
+        body.append(o)
+    # ---- black: the traced chassis (stock, grip, guard, lower) with its cut-outs, and the small mounts ----
+    for k in T['black']:
+        x0, x1, y0, y1 = k['px']
+        cxp, cyp = (x0 + x1) / 2, (y0 + y1) / 2
+        if (cxp < 800 and cyp < 235) or cyp < 128:          # shadowed gold facets, not parts
+            continue
+        if x1 - x0 > 300:                                   # the chassis: chamfered panels rising to its spine
+            o = roof(k['outline'], k['ridge'], 'lp_body', 0.0145, e=0.0105, smooth=20)
+            cut(o, side([[Z(1440), Y(301)], [Z(1590), Y(301)], [Z(1590), Y(343)]], 0.06, 'x'))   # the stock's window
+        else:
+            o = side(k['outline'], 0.02, 'lp_body', bevel=0.0015)
+        for h in k['holes']:
+            cut(o, side(h, 0.06, 'x'))
+        body.append(o)
+    # the channel strip under the barrel that carries the glow line, and the scope rail
+    body.append(side([[Z(680), Y(264)], [Z(860), Y(264)], [Z(880), Y(292)], [Z(860), Y(296)], [Z(680), Y(284)]], 0.02, 'lp_body', bevel=0.0015))
     for sx in (-1, 1):
-        c = sx * 0.0068
-        body.append(loft([(ZF(100), 0.0672, 0.0668, 0.0005, c), (ZF(245), 0.0688, 0.0593, 0.0075, c * 1.2),
-                          (ZF(336), 0.0682, 0.0493, 0.0058, c * 1.6), (ZF(342), 0.0678, 0.0505, 0.004, c * 1.6)],
-                         ACC, kt=0.3, rm=0.55, kb=0.12))
-    # ---- upper shroud: a long faceted blade over the barrel, widest in front of the scope ----
-    body.append(loft([(ZF(245), 0.0835, 0.0829, 0.0005), (ZF(400), Y(238), 0.0828, 0.0107), (ZF(550), Y(232), 0.083, 0.018),
-                      (ZF(700), Y(225), 0.0835, 0.021), (ZF(820), Y(212), 0.087, 0.024), (ZF(870), Y(205), 0.096, 0.02),
-                      (ZF(896), Y(209) + 0.0004, Y(209), 0.0006)], ACC, kt=0.12, rm=0.3, kb=0.85))
-    # ---- forend: the swooping gold body under the action, glow channel along its ridge, fin below ----
-    FE = [(ZF(440), Y(280) + 0.0004, Y(280), 0.0006), (ZF(520), Y(272), Y(286), 0.008), (ZF(600), Y(268), Y(300), 0.014),
-          (ZF(700), Y(262), Y(305), 0.019), (ZF(800), Y(258), Y(315), 0.021), (ZF(900), Y(255), Y(328), 0.022),
-          (ZF(960), Y(253), Y(345), 0.022), (ZF(1000), Y(252), Y(336), 0.021), (ZF(1040), Y(251), Y(310), 0.019)]
-    FK = dict(kt=0.55, rm=0.6, kb=0.35)
-    body.append(loft(FE, ACC, **FK))
-
-    def surf_x(st, z, y, k):
-        """x of the loft's side face at (z, y), for laying a channel on it."""
-        for a, b in zip(st, st[1:]):
-            if b[0] <= z <= a[0] or a[0] <= z <= b[0]:
-                u = (z - a[0]) / (b[0] - a[0])
-                yt, yb, hw = (a[i] + u * (b[i] - a[i]) for i in (1, 2, 3))
-                ym = yb + k['rm'] * (yt - yb)
-                if y >= ym:
-                    return hw - hw * (1 - k['kt']) * (y - ym) / max(yt - ym, 1e-6)
-                return hw - hw * (1 - k['kb']) * (ym - y) / max(ym - yb, 1e-6)
-        return 0.0
-    for sx in (-1, 1):
-        path = [(ZF(640), Y(266)), (ZF(700), Y(266)), (ZF(765), Y(266)), (ZF(790), Y(275)), (ZF(820), Y(286)),
-                (ZF(880), Y(290)), (ZF(940), Y(290))]
-        pts = [(sx * (surf_x(FE, z, y, FK) + 0.0006), y, z) for z, y in path]
+        pts = [(sx * 0.0104, Y(py), Z(px)) for px, py in ((688, 270), (760, 269), (820, 270), (846, 276), (866, 287))]
         body.append(strip3(pts, 0.0026, GLOW))
-        # a thin gold blade running back along the action from the forend
-        body.append(blade([[-0.24, 0.0742], [-0.17, 0.0806], [-0.04, 0.0818], [-0.008, 0.0832], [-0.06, 0.0768], [-0.17, 0.0738]],
-                          ACC, cx=sx * 0.0192, t=0.0026, e=0.0006, d=0.003))
-    body.append(blade([[ZF(512), Y(292)], [ZF(618), Y(300)], [ZF(601), Y(349)]], ACC, t=0.005, e=0.0012, d=0.003))
-    body.append(box('lp_body', 0.024, 0.016, 0.034, y=Y(278), z=ZF(567), bevel=0.002))
-    for sx in (-1, 1):
-        body.append(hexbolt(SAT, sx * 0.012, Y(278), ZF(567), r=0.0024, side=sx))
-    # ---- stock: black skeleton (beam, brace, concave butt), gold crests on top, a blade under the butt ----
-    st = side([[0.035, 0.0705], [0.228, 0.0705], [0.252, 0.0775], [0.24, 0.032], [0.262, -0.044], [0.24, -0.041], [0.222, 0.0],
-               [0.206, 0.025], [0.12, 0.033], [0.095, 0.028], [0.075, 0.04], [0.052, 0.05], [0.035, 0.05]], 0.028, 'lp_body', bevel=0.0025)
-    cut(st, side([[0.112, 0.058], [0.214, 0.058], [0.206, 0.034], [0.125, 0.041]], 0.05, 'x'))
-    body.append(st)
-    body.append(loft([(ZR(1475), 0.0712, 0.0702, 0.003), (0.16, 0.088, 0.0705, 0.014), (0.19, 0.0965, 0.071, 0.018),
-                      (0.23, 0.093, 0.076, 0.012), (ZR(1655), 0.0895, 0.0885, 0.0008)], ACC, kt=0.12, rm=0.35, kb=0.9))
-    body.append(loft([(0.18, 0.0745, 0.0705, 0.004), (0.215, 0.0885, 0.0705, 0.017), (0.255, 0.0925, 0.072, 0.016),
-                      (ZR(1705), 0.0938, 0.0928, 0.0008)], ACC, kt=0.12, rm=0.35, kb=0.9))
-    body.append(loft([(0.168, 0.0075, 0.0035, 0.004), (0.205, 0.0005, -0.009, 0.012), (0.245, -0.018, -0.028, 0.011),
-                      (ZR(1705), Y(425) + 0.0004, Y(425), 0.0008)], ACC, kt=0.2, rm=0.55, kb=0.2))
-    # ---- scope: black tube, a beaked gold hood and jaw round a glowing lens, gold fins at the eyepiece ----
-    for z in (-0.09, -0.025):
-        body.append(side([[z + 0.009, 0.1015], [z + 0.009, 0.122], [z + 0.004, 0.128], [z - 0.008, 0.128], [z - 0.011, 0.122],
-                          [z - 0.011, 0.1015]], 0.014, 'lp_body', bevel=0.0018))
-        for sx in (-1, 1):
-            body.append(hexbolt(SAT, sx * 0.007, 0.112, z - 0.001, r=0.0019, side=sx))
-    body.append(rod('lp_body', 0.0165, SZ(900), SZ(1215), y=sy, seg=20, bevel=0.001))
-    body.append(rod('lp_body', 0.0195, -0.203, -0.17, y=sy, seg=24, bevel=0.0012))
-    body.append(tube(ACC, 0.0207, 0.018, -0.2058, -0.1995, y=sy, seg=24, bevel=0.0006))
-    body.append(tube(GLOW, 0.0182, 0.0150, -0.2048, -0.2028, y=sy, seg=24, bevel=0))
-    body.append(rod('lp_dark', 0.0152, -0.2035, -0.2005, y=sy, seg=24, bevel=0))
-    body.append(rod('lp_body', 0.0185, 0.035, 0.066, y=sy, seg=20, bevel=0.0012))
-    body.append(rod('lp_dark', 0.0172, 0.066, 0.07, y=sy, seg=20, bevel=0.0008))
-    body.append(rod_x(SAT, 0.0065, 0.016, 0.026, y=sy, z=-0.06, seg=10, bevel=0.0008))
-    body.append(loft([(SZ(845), SY(120), SY(120) - 0.003, 0.025), (-0.205, 0.1805, 0.1475, 0.0262), (-0.15, 0.1792, 0.1475, 0.0255),
-                      (-0.09, 0.1775, 0.151, 0.0215), (-0.035, 0.1765, 0.16, 0.013), (SZ(1150), 0.1757, 0.1749, 0.0008)],
-                     ACC, kt=0.14, rm=0.38, kb=0.8))
-    body.append(loft([(-0.2045, 0.13, 0.1225, 0.019), (-0.18, 0.1335, 0.1215, 0.0205), (-0.14, 0.1395, 0.124, 0.019),
-                      (SZ(1012), 0.1478, 0.147, 0.0008)], ACC, kt=0.4, rm=0.75, kb=0.2))
-    for sx in (-1, 1):
-        body.append(loft([(SZ(1112), 0.1455, 0.1435, 0.0006, sx * 0.017), (0.015, 0.162, 0.13, 0.0045, sx * 0.0195),
-                          (SZ(1255), SY(136), SY(198), 0.005, sx * 0.0205)], ACC, kt=0.5, rm=0.5, kb=0.5))
+    # ---- rods: barrel, receiver, scope ----
+    body.append(rod('lp_dark', 0.0068, -0.742, Z(905), y=bore, seg=12, bevel=0.0006))
+    body.append(tube('lp_dark', 0.0085, 0.0045, -0.746, -0.728, y=bore, seg=12, bevel=0.0004))
+    for px in (330, 560):
+        body.append(rod('lp_dark', 0.0082, Z(px), Z(px + 14), y=bore, seg=12, bevel=0.0006))
+    rc = rod('lp_body', rr, Z(905), Z(1262), y=ry, seg=16, bevel=0.0015)
+    cut(rc, box('x', 0.012, 0.009, Z(1130) - Z(1010), x=rr, y=ry + 0.002, z=(Z(1010) + Z(1130)) / 2))
+    body.append(rc)
+    body.append(box('lp_dark', 0.004, 0.008, Z(1130) - Z(1010), x=rr - 0.004, y=ry + 0.002, z=(Z(1010) + Z(1130)) / 2, bevel=0))
+    for px in (905, 1250):
+        body.append(rod('lp_dark', rr + 0.0012, Z(px), Z(px + 14), y=ry, seg=16, bevel=0.001))
+    mt0, mt1 = Y(205), sy - st + 0.002               # scope rings: rail top to the tube
+    for px in (965, 1110):
+        body.append(box('lp_body', 0.017, mt1 - mt0, 0.012, y=(mt0 + mt1) / 2, z=Z(px), bevel=0.0015))
+    body.append(rod('lp_body', st, Z(880), Z(1262), y=sy, seg=20, bevel=0.001))
+    body.append(tube('lp_dark', st + 0.0008, st - 0.004, Z(1262), Z(1262) + 0.006, y=sy, seg=20, bevel=0.0005))
+    zl = Z(851) + 0.004                                # the lens, set into the hood's face
+    # the hood's face: a peaked gold frame round the lens (the traced side shape gives its swept back)
+    hf = front([(-0.021, sy - 0.0165), (0.021, sy - 0.0165), (0.0245, sy + 0.006), (0.011, sy + 0.027), (0, sy + 0.036),
+                (-0.011, sy + 0.027), (-0.0245, sy + 0.006)], Z(851), Z(892), ACC, bevel=0.0028, segs=1, angle=30)
+    cut(hf, rod('x', st + 0.0012, Z(840), zl + 0.0005, y=sy, seg=24))
+    body.append(hf)
+    body.append(tube(GLOW, st + 0.0004, st - 0.0026, zl - 0.0025, zl + 0.001, y=sy, seg=24, bevel=0))
+    body.append(rod('lp_dark', st - 0.0024, zl - 0.0012, zl + 0.004, y=sy, seg=24, bevel=0))
     parts = {'body': assemble('body', body)}
     # bolt handle (frame: boltHandlePivot): black bolt and arm, gold ball knob
     parts['boltHandle'] = assemble('boltHandle', [rod('lp_dark', 0.0085, -0.013, 0.037, seg=12, bevel=0.001),
                                                   box('lp_body', 0.034, 0.006, 0.008, x=0.03, y=-0.008, rz=-0.5, bevel=0.001),
                                                   ball(ACC, 0.0088, x=0.046, y=-0.018)])
-    # magazine (frame: magSeat): black core, gold frame round a window, thick gold base
-    mag = [side([[0.022, 0.006], [0.022, -0.084], [-0.032, -0.084], [-0.032, 0.006]], 0.021, 'lp_dark', bevel=0.002)]
-    fr = side([[0.026, 0.008], [0.026, -0.086], [-0.036, -0.086], [-0.036, 0.008]], 0.025, ACC, bevel=0.002)
-    cut(fr, side([[0.014, -0.012], [0.014, -0.072], [-0.02, -0.072], [-0.03, -0.03], [-0.03, -0.012]], 0.05, 'x'))
-    mag.append(fr)
-    mag.append(side([[0.03, -0.082], [0.03, -0.098], [0.026, -0.102], [-0.038, -0.102], [-0.042, -0.098], [-0.042, -0.082]],
-                    0.029, ACC, bevel=0.002))
+    # magazine (frame: magSeat): the traced black body and gold frame
+    mag = []
+    for k in T['mag']['black']:
+        o = side(k['outline'], 0.021, 'lp_body', bevel=0.0015)
+        for h in k['holes']:
+            cut(o, side(h, 0.05, 'x'))
+        mag.append(o)
+    for g in T['mag']['gold']:
+        mag.append(roof(g['outline'], g['ridge'], ACC, 0.0135, e=0.009))
     parts['magazine'] = assemble('magazine', mag)
     parts.update(ar_moving(charging=False))
+    # the bolt rides inside the raised receiver (it only shows when it cycles out the back)
+    bpy.data.objects.remove(parts['bolt'])
+    parts['bolt'] = assemble('bolt', [rod('lp_dark', 0.0085, -0.1, 0.0, y=ry - bore, seg=12, bevel=0.001)])
     return parts
 
 
