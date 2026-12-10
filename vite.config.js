@@ -16,7 +16,18 @@ export default defineConfig({
     hmr: process.env.OW_NO_HMR ? false : undefined,
   },
   preview: { host: '127.0.0.1' },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 4096 },
+  build: {
+    target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 4096,
+    // The big model tables ship as their own chunks: the claude.ai artifacts take at most 16 MB a file.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.endsWith('/weapons/models/guns.json')) return 'guns';
+          if (id.endsWith('/arena/props.json')) return 'props';
+        },
+      },
+    },
+  },
   // Large binary game assets served verbatim.
   assetsInclude: ['**/*.ktx2', '**/*.hdr', '**/*.exr', '**/*.bin', '**/*.glb'],
 });
