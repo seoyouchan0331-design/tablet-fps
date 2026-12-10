@@ -30,6 +30,8 @@ export class ArenaSystem {
     this.buildings = [];
     this.root = new THREE.Group();
     this.root.name = 'arena';
+    this.root.userData.staticShadow = true; // the lite renderer bakes its shadow once per map
+    this._chunks = [];
     // Materials live for the whole session: swapping maps only swaps geometry,
     // so no shader program is ever compiled after boot.
     // one vertex-coloured material per layer: maps paint their own colours
@@ -80,6 +82,11 @@ export class ArenaSystem {
         this.root.remove(o);
         o.geometry.dispose();
       }
+      for (const m of this._chunks) {
+        this.root.remove(m);
+        m.geometry.dispose();
+      }
+      this._chunks.length = 0;
       this.deco = this.over = this.clip = this.halo = null;
     }
     const layout = map.layout;
@@ -109,7 +116,8 @@ export class ArenaSystem {
     this.mesh = new THREE.Mesh(mergeGeometries(boxGeos), this.material);
     this.mesh.name = 'arena-boxes';
     this.mesh.userData.surface = 'concrete';
-    this.mesh.castShadow = this.mesh.receiveShadow = true; // lite renderer's shadow map
+    // drawn as chunks (below), so what is off screen is culled; this whole one is physics' copy
+    this.mesh.visible = false;
     const floorGeo = floorGeos.length > 1 ? mergeGeometries(floorGeos) : floorGeos[0];
     this.floor = new THREE.Mesh(floorGeo, this.floorMaterial);
     this.floor.name = 'arena-floor';
@@ -130,18 +138,9 @@ export class ArenaSystem {
       for (const g of haloGeos) g.dispose();
     }
     this._setSky(layout);
-    if (decoGeos.length) {
-      this.deco = new THREE.Mesh(mergeGeometries(decoGeos), this.material);
-      this.deco.name = 'arena-deco';
-      this.deco.castShadow = this.deco.receiveShadow = true;
-      this.root.add(this.deco);
-    }
-    if (overGeos.length) {
-      this.over = new THREE.Mesh(mergeGeometries(overGeos), this.overMaterial);
-      this.over.name = 'arena-over';
-      this.over.castShadow = this.over.receiveShadow = true;
-      this.root.add(this.over);
-    }
+    // solid and deco pieces share a material: one set of chunks draws both
+    this._addChunks(decoGeos.length ? mergeGeometries([this.mesh.geometry, ...decoGeos]) : this.mesh.geometry, this.material, 'arena-boxes', decoGeos.length > 0);
+    if (overGeos.length) this._addChunks(mergeGeometries(overGeos), this.overMaterial, 'arena-over', true);
     if (clipGeos.length) {
       this.clip = new THREE.Mesh(mergeGeometries(clipGeos), this.material);
       this.clip.name = 'arena-clip';
@@ -169,7 +168,7 @@ export class ArenaSystem {
       staticTris: (this.mesh.geometry.attributes.position.count + this.floor.geometry.attributes.position.count) / 3,
       instTris: 0,
       instances: 0,
-      drawCalls: 4,
+      drawCalls: 3 + this._chunks.length,
     };
     // shadows cover the whole map (and redraw once if the shadow map is frozen)
     const render = ctx.peek?.('render');
@@ -184,6 +183,24 @@ export class ArenaSystem {
     ctx.events?.emit?.('world:map', { id: key });
     console.info(`[arena] map ${key}: ${layout.boxes.length} boxes · ${this.stats.staticTris} tris`);
     return true;
+  }
+
+  /**
+   * Draw a merged geometry as CHUNK x CHUNK m pieces: the camera culls each one, so a map's
+   * far side (and the half behind you) costs nothing. Every triangle goes to the cell of its
+   * centre; a piece's bounds come from its own vertices, so culling stays exact.
+   */
+  _addChunks(geo, material, name, dispose = false) {
+    const L = this.layout;
+    for (const g of splitCells(geo, CHUNK, L.size / 2 + 2, (L.depth ?? L.size) / 2 + 2)) {
+      const m = new THREE.Mesh(g, material);
+      m.name = name;
+      m.castShadow = m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      this.root.add(m);
+      this._chunks.push(m);
+    }
+    if (dispose) geo.dispose();
   }
 
   async prewarmMaterials(ctx = this.ctx) {
@@ -286,6 +303,7 @@ export class ArenaSystem {
   dispose() {
     this.ctx.scene.remove(this.root);
     this.mesh.geometry.dispose();
+    for (const m of this._chunks) m.geometry.dispose();
     this.floor.geometry.dispose();
     this.floorMaterial.dispose();
     this.edges.geometry.dispose();
@@ -295,6 +313,58 @@ export class ArenaSystem {
     this.lineMaterial.dispose();
     this.gridMaterial.dispose();
   }
+}
+
+const CHUNK = 32;
+
+/**
+ * An indexed geometry cut into one geometry per CELL x CELL m column (by triangle centre);
+ * what lies outside the map (|x| > hx or |z| > hz: far hills, clouds) is one piece of its own.
+ */
+function splitCells(geo, cell, hx, hz) {
+  const index = geo.index?.array;
+  const pos = geo.attributes.position.array;
+  const tris = index ? index.length / 3 : pos.length / 9;
+  const vi = (t, k) => (index ? index[t * 3 + k] : t * 3 + k);
+  const cells = new Map();
+  for (let t = 0; t < tris; t++) {
+    const a = vi(t, 0) * 3, b = vi(t, 1) * 3, c = vi(t, 2) * 3;
+    const x = (pos[a] + pos[b] + pos[c]) / 3, z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
+    const key = Math.abs(x) > hx || Math.abs(z) > hz ? -1 : (Math.floor(x / cell) + 512) * 1024 + (Math.floor(z / cell) + 512);
+    let list = cells.get(key);
+    if (!list) cells.set(key, (list = []));
+    list.push(t);
+  }
+  const names = Object.keys(geo.attributes);
+  const remap = new Int32Array(geo.attributes.position.count).fill(-1);
+  const out = [];
+  for (const list of cells.values()) {
+    const used = [];
+    const idx = new Uint32Array(list.length * 3);
+    for (let i = 0; i < list.length; i++) {
+      for (let k = 0; k < 3; k++) {
+        const v = vi(list[i], k);
+        if (remap[v] < 0) {
+          remap[v] = used.length;
+          used.push(v);
+        }
+        idx[i * 3 + k] = remap[v];
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    for (const n of names) {
+      const src = geo.attributes[n], size = src.itemSize, arr = src.array;
+      const dst = new arr.constructor(used.length * size);
+      for (let j = 0; j < used.length; j++) for (let q = 0; q < size; q++) dst[j * size + q] = arr[used[j] * size + q];
+      g.setAttribute(n, new THREE.BufferAttribute(dst, size, src.normalized));
+    }
+    g.setIndex(new THREE.BufferAttribute(used.length > 65535 ? idx : new Uint16Array(idx), 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    out.push(g);
+    for (const v of used) remap[v] = -1;
+  }
+  return out;
 }
 
 function gridGeometry(size, step, depth = size) {

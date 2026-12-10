@@ -70,6 +70,11 @@ export class LiteRenderSystem {
     this.sun.shadow.mapSize.set(q.shadowMapSize ?? 1024, q.shadowMapSize ?? 1024);
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
+    // The map doesn't move: its shadow is drawn once per map (fitShadow asks for it), not every
+    // frame, and only the map casts into it (characters still receive). Redrawing a whole map
+    // into the shadow map each frame cost as much as drawing the view itself.
+    this.sun.shadow.autoUpdate = false;
+    this._unshadowed = [];
     scene.add(this.hemi, this.sun, this.sun.target);
 
     // ---- viewmodel lighting (drawn in its own scene) --------------------
@@ -186,6 +191,7 @@ export class LiteRenderSystem {
       await r.compileAsync(viewScene, viewCamera);
       r.setRenderTarget(rt);
       r.clear();
+      this.sun.shadow.needsUpdate = true; // (the shadow map is drawn on demand: draw it here too)
       r.render(scene, camera); // also builds the shadow-pass programs
       r.render(viewScene, viewCamera);
     } catch {
@@ -195,6 +201,7 @@ export class LiteRenderSystem {
       rt.dispose();
       for (const o of shown) o.visible = false;
       for (const o of unculled) o.frustumCulled = true;
+      this.sun.shadow.needsUpdate = true; // the real bake, next frame, with only the map casting
     }
     return { ok: true, forced: shown.length };
   }
@@ -223,21 +230,33 @@ export class LiteRenderSystem {
         this._scale = this.dynres.scale;
         this.resize(this._cssW, this._cssH);
       }
-      // Last resort when even the lowest resolution can't hold 60: stop
-      // re-rendering the shadow map. NOT castShadow = false — that changes
-      // every lit material's program key and recompiles them all mid-match
-      // (a multi-hundred-ms freeze on an iPad).
-      if (this.dynres.starved && this.sun.shadow.autoUpdate) {
-        this.sun.shadow.autoUpdate = false;
-        console.info('[render-lite] starved at minimum scale: shadow map frozen');
-      }
     }
     r.info.reset();
     r.setRenderTarget(null);
     r.clear(true, true, false);
+    const bake = this.sun.shadow.needsUpdate;
+    if (bake) this._onlyStaticCasters(ctx.scene);
     r.render(ctx.scene, ctx.camera);
+    if (bake) {
+      for (const o of this._unshadowed) o.castShadow = true;
+      this._unshadowed.length = 0;
+    }
     r.clearDepth();
     r.render(ctx.viewScene, ctx.viewCamera);
+  }
+
+  /** For the shadow bake: everything that casts and isn't under a staticShadow root stops casting. */
+  _onlyStaticCasters(scene) {
+    const off = this._unshadowed;
+    const walk = (o, isStatic) => {
+      const st = isStatic || !!o.userData.staticShadow;
+      if (o.castShadow && !st) {
+        o.castShadow = false;
+        off.push(o);
+      }
+      for (const c of o.children) walk(c, st);
+    };
+    walk(scene, false);
   }
 
   dispose() {
