@@ -40,7 +40,9 @@ export class LiteRenderSystem {
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
-      stencil: false,
+      // with a stencil, Safari's canvas gets a 24-bit depth buffer; without one it can get a
+      // 16-bit one, which can't separate a window from its wall at street range (striped flicker)
+      stencil: true,
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;

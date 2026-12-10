@@ -35,6 +35,10 @@ export class ArenaSystem {
     // one vertex-coloured material per layer: maps paint their own colours
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0 });
     this.floorMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95, metalness: 0 });
+    // b.over (windows, frames, signs laid on a wall): the same look, pulled toward the camera
+    // in depth so it always wins over the wall behind it. A tablet's depth buffer can't tell
+    // apart faces a few cm apart at 20 m; without this they flicker in stripes.
+    this.overMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
     const lite = !!ctx.config.q?.lite;
     // edge colours come per piece (vertex colours); the full renderer pushes them into HDR
     this.lineMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1).multiplyScalar(lite ? 1 : 3), vertexColors: true, toneMapped: false });
@@ -45,6 +49,7 @@ export class ArenaSystem {
     this._panels = { value: 0 };
     this._surface = { value: 0 };
     panelShader(this.material, this._panels, this._surface);
+    panelShader(this.overMaterial, this._panels, this._surface);
     floorShader(this.floorMaterial, this._surface);
     ctx.scene.add(this.root);
     this.mapId = null;
@@ -70,12 +75,12 @@ export class ArenaSystem {
       physics.removeStatic(this.mesh);
       physics.removeStatic(this.floor);
       if (this.clip) physics.removeStatic(this.clip);
-      for (const o of [this.mesh, this.floor, this.edges, this.grid, this.deco, this.clip, this.halo]) {
+      for (const o of [this.mesh, this.floor, this.edges, this.grid, this.deco, this.over, this.clip, this.halo]) {
         if (!o) continue;
         this.root.remove(o);
         o.geometry.dispose();
       }
-      this.deco = this.clip = this.halo = null;
+      this.deco = this.over = this.clip = this.halo = null;
     }
     const layout = map.layout;
     this.layout = layout;
@@ -86,6 +91,7 @@ export class ArenaSystem {
     // collide (the smooth ramp under a flight of drawn steps)
     const boxGeos = [];
     const decoGeos = [];
+    const overGeos = [];
     const clipGeos = [];
     const edgeGeos = [];
     const floorGeos = []; // usually one slab; a map with a sunken canal has several
@@ -94,7 +100,7 @@ export class ArenaSystem {
     for (const b of layout.far ? [...layout.boxes, ...layout.far] : layout.boxes) {
       if (b.floor && !b.hidden) floorGeos.push(pieceGeometry(b, layout.floorColor ?? FLOOR)); // a hidden floor (under a model) only collides
       else if (b.hidden) clipGeos.push(pieceGeometry(b, GREY));
-      else (b.deco ? decoGeos : boxGeos).push(plain(contactShade(pieceGeometry(b, layout.color ?? GREY), b), b));
+      else (b.over ? overGeos : b.deco ? decoGeos : boxGeos).push(plain(contactShade(pieceGeometry(b, layout.color ?? GREY), b), b));
       if (!b.hidden) edgeGeos.push(...edgeGeometries(b, b.floor ? 0.08 : 0.045, layout.edgeColor));
       if (!b.hidden && !b.prop && !b.floor && layout.halo) haloGeos.push(...edgeGeometries(b, 0.13, layout.edgeColor));
     }
@@ -130,13 +136,19 @@ export class ArenaSystem {
       this.deco.castShadow = this.deco.receiveShadow = true;
       this.root.add(this.deco);
     }
+    if (overGeos.length) {
+      this.over = new THREE.Mesh(mergeGeometries(overGeos), this.overMaterial);
+      this.over.name = 'arena-over';
+      this.over.castShadow = this.over.receiveShadow = true;
+      this.root.add(this.over);
+    }
     if (clipGeos.length) {
       this.clip = new THREE.Mesh(mergeGeometries(clipGeos), this.material);
       this.clip.name = 'arena-clip';
       this.clip.visible = false;
       this.root.add(this.clip);
     }
-    for (const g of [...decoGeos, ...clipGeos]) g.dispose();
+    for (const g of [...decoGeos, ...overGeos, ...clipGeos]) g.dispose();
     for (const g of boxGeos) g.dispose();
     for (const g of edgeGeos) g.dispose();
     this.root.updateMatrixWorld(true);
@@ -279,6 +291,7 @@ export class ArenaSystem {
     this.edges.geometry.dispose();
     this.grid.geometry.dispose();
     this.material.dispose();
+    this.overMaterial.dispose();
     this.lineMaterial.dispose();
     this.gridMaterial.dispose();
   }

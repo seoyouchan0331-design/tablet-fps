@@ -640,7 +640,10 @@ function village() {
 // ---- the street: the modern lots' buildings (shops, offices, apartments, the glass office),
 // one model per colour in world coordinates (tools/blender/seoulstreet.py from SEOUL_LOTS)
 function streetBuildings() {
-  const S = (name, c) => look(`sl_s_${name}`, 0, 0, c);
+  // the walls and roofs; everything laid on them (glass, frames, sills, signs, copings) is
+  // drawn with a depth offset (b.over) so it never flickers against the wall behind
+  const BODY = ['conc', 'white', 'brick', 'grey', 'cream', 'stone', 'roof', 'unit'];
+  const S = (name, c) => ({ ...look(`sl_s_${name}`, 0, 0, c), over: !BODY.includes(name) });
   return [S('conc', 0xd8d2c6), S('white', 0xecebe6), S('brick', 0x9a5843), S('grey', 0x8c939b), S('cream', 0xe2d4b6),
     S('stone', 0xb8b0a2), S('curtain', 0x86b4cc), S('win', 0x31475a), S('mull', 0x3b4046), S('trim', 0xf1eee6),
     S('sill', 0xc9c4b8), S('coping', 0x6e7379), S('roof', 0x7d8186), S('unit', 0xb4b9be), S('slab', 0xd6d3cc), S('rail', 0x4d545b),
