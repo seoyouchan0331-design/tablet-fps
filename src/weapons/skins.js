@@ -95,6 +95,13 @@ SKINS.get('rifle').push({
   id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
   reticle: { color: 0xffb526, shape: 'chevron' },
 });
+SKINS.get('shotgun').push({
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
+  reticle: { color: 0xffb526, shape: 'chevron' },
+});
+SKINS.get('sniper').push({
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
+});
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;
 
