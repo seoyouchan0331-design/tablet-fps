@@ -39,6 +39,7 @@ import { insideXZ } from '../arena/shapes.js';
 import { MAPS } from '../arena/layout.js';
 import { curtainOut } from '../ui/theme.js';
 import { PartyUI, playerName, names, levels, cleanName } from '../ui/party.js';
+import { cleanSkins } from '../weapons/skins.js';
 import { cleanChat } from '../ui/chat.js';
 import { CombatReport } from '../ui/combatreport.js';
 import { ResultsScreen, combatScore, pickCards } from '../ui/results.js';
@@ -101,7 +102,7 @@ export class PartySystem {
       secondary: (id) => { const w = this.ctx.peek('weapons'); if (w) w.secondaryPick = id; },
       name: (n) => {
         saveName(n);
-        this._send({ type: 'p.name', name: n, lv: this._myLv() }, true);
+        this._send({ type: 'p.name', name: n, lv: this._myLv(), sk: this._mySkins() }, true);
       },
       again: () => this._backToRoom(),
       leave: () => this.leave(),
@@ -117,6 +118,25 @@ export class PartySystem {
 
   _myLv() {
     return this.ctx.peek('stats')?.level ?? 1;
+  }
+
+  /** My skins as the others see them: { gun: id, knife: id }. */
+  _mySkins() {
+    const s = this.ctx.settings;
+    return cleanSkins({ ...(s?.weaponSkins ?? {}), knife: s?.knifeSkin });
+  }
+
+  /** The inventory changed a skin: tell the party (the host updates its own entry). */
+  skinsChanged() {
+    if (this.phase === 'off' || this.offline) return;
+    this._send({ type: 'p.name', name: loadName(), lv: this._myLv(), sk: this._mySkins() }, true);
+  }
+
+  /** Every party player's robot wears their skins. */
+  _applySkins() {
+    const opp = this.ctx.peek('opponent');
+    if (!opp) return;
+    for (const p of this.players.values()) if (p.id !== this.me) opp.get(p.id)?.avatar?.setSkins?.(p.sk);
   }
 
   get active() {
@@ -148,7 +168,7 @@ export class PartySystem {
     this.hostId = 0;
     this._wireHub(this.link);
     this._attachChat();
-    this.players.set(0, { id: 0, team: 0, ready: false, primary: 'rifle', name: loadName(), lv: this._myLv() });
+    this.players.set(0, { id: 0, team: 0, ready: false, primary: 'rifle', name: loadName(), lv: this._myLv(), sk: this._mySkins() });
     this.phase = 'lobby';
     this._broadcastRoster();
   }
@@ -167,7 +187,7 @@ export class PartySystem {
     this.hostId = 0;
     this._wireHub(this.link);
     this._attachChat();
-    this.players.set(0, { id: 0, team: 0, ready: false, primary: 'rifle', name: loadName(), lv: this._myLv() });
+    this.players.set(0, { id: 0, team: 0, ready: false, primary: 'rifle', name: loadName(), lv: this._myLv(), sk: this._mySkins() });
     this.phase = 'lobby';
     this._addBot();
     this._addBot();
@@ -617,7 +637,7 @@ export class PartySystem {
   }
 
   _roster() {
-    return [...this.players.values()].map(({ id, team, ready, primary, name, bot, lv }) => ({ id, team, ready, primary, name: name ?? '', bot: !!bot, lv: lv ?? 1 }));
+    return [...this.players.values()].map(({ id, team, ready, primary, name, bot, lv, sk }) => ({ id, team, ready, primary, name: name ?? '', bot: !!bot, lv: lv ?? 1, sk: sk ?? {} }));
   }
 
   _broadcastRoster(start = true) {
@@ -686,6 +706,7 @@ export class PartySystem {
         if (p) {
           p.name = cleanName(m.name);
           if (Number.isInteger(m.lv) && m.lv > 0 && m.lv < 1000) p.lv = m.lv;
+          if (m.sk) p.sk = cleanSkins(m.sk);
           this._broadcastRoster(false);
         }
         break;
@@ -992,7 +1013,7 @@ export class PartySystem {
     switch (m.type) {
       case 'p.welcome':
         if (Number.isInteger(m.you)) this.me = m.you;
-        this.link?.send({ type: 'p.name', name: loadName(), lv: this._myLv() });
+        this.link?.send({ type: 'p.name', name: loadName(), lv: this._myLv(), sk: this._mySkins() });
         this.link?.send({ type: 'p.loadout', primary: this._myPrimary() });
         break;
       case 'p.full':
@@ -1060,7 +1081,7 @@ export class PartySystem {
     if (!Array.isArray(m.players)) return;
     if (!this.host) {
       if (Number.isInteger(m.hostId)) this.hostId = m.hostId;
-      this.players = new Map(m.players.map((p) => [p.id, { ...p, name: cleanName(p.name) }]));
+      this.players = new Map(m.players.map((p) => [p.id, { ...p, name: cleanName(p.name), sk: cleanSkins(p.sk) }]));
       if (m.settings) this.settings = m.settings;
     }
     this.ctx.peek('chat')?.setTeam(isTeamMode(this.settings.mode));
@@ -1084,6 +1105,7 @@ export class PartySystem {
         this.hp[p.id] ??= MAX_HP;
       }
     }
+    this._applySkins();
     if (this.phase === 'lobby' && !this.offline) this._menuRefresh();
     else if (this.phase === 'lobby') {
       const net = this.host ? '' : this.rtt != null ? `${Math.round(this.rtt)} ms` : '';
@@ -1136,6 +1158,7 @@ export class PartySystem {
       if (p.id === this.me) continue;
       opp.add(p.id, { name: playerName(p.id), enemy: !tdm || p.team !== me?.team });
     }
+    this._applySkins();
     this._clocks.clear();
     this._latest.clear();
     this._fresh.clear();

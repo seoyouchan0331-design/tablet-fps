@@ -4,6 +4,7 @@
  * validated and every storage access is guarded: private mode, a full quota or
  * hand-edited garbage all fall back to defaults instead of breaking boot.
  */
+import { cleanSkins } from '../weapons/skins.js';
 export const STORAGE_KEY = 'tfps.settings.v1';
 
 /** Actions a player can rebind, in the order the Controls screen lists them. */
@@ -65,6 +66,8 @@ export function defaultSettings() {
     touch: { scale: 1, layout: {}, lookSens: 1 },
     killSound: 'neon',
     knifeSkin: 'combat',
+    /** gun -> skin id (weapons/skins.js); a gun left out wears its default */
+    weaponSkins: {},
     // touch: tap to lean (holding a button while aiming is awkward); keys: hold, as on PC
     lean: { touch: 'toggle', keys: 'hold' },
   };
@@ -112,6 +115,8 @@ function sanitize(raw) {
   }
   if (KILL_SOUNDS.includes(raw.killSound)) s.killSound = raw.killSound;
   if (KNIFE_SKIN_IDS.includes(raw.knifeSkin)) s.knifeSkin = raw.knifeSkin;
+  s.weaponSkins = cleanSkins(raw.weaponSkins);
+  delete s.weaponSkins.knife; // the knife's look is knifeSkin
   const t = raw.touch;
   if (t && typeof t === 'object') {
     s.touch.scale = clamp(t.scale, TOUCH_SCALE.min, TOUCH_SCALE.max, 1);

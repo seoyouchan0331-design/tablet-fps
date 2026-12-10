@@ -154,6 +154,7 @@ export class ControlsPanel {
         s.knifeSkin = id;
         saveSettings(s);
         this.ctx.peek?.('melee')?.setSkin?.(id);
+        this.ctx.peek?.('party')?.skinsChanged?.();
         this.render();
       });
     }

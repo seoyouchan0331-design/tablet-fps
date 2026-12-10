@@ -40,6 +40,7 @@ addEventListener('contextmenu', (e) => {
   if (!/^(INPUT|TEXTAREA)$/.test(e.target?.tagName ?? '')) e.preventDefault();
 }, { capture: true });
 import { prewarm } from './core/prewarm.js';
+import { registerSkin, skinsFor } from './weapons/skins.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -222,6 +223,8 @@ if (lockstep) {
 }
 
 window.__ENGINE__ = engine;
+// the skin registry, for tests and skin authoring in the console (looks only)
+engine.skins = { registerSkin, skinsFor };
 
 if (import.meta.hot) {
   import.meta.hot.dispose(() => engine.dispose());

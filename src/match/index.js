@@ -123,6 +123,24 @@ export class MatchSystem {
         }
         return s?.knifeSkin ?? 'combat';
       },
+      inventory: () => ({
+        get: (gun) => (gun === 'knife' ? this.ctx.settings?.knifeSkin : this.ctx.settings?.weaponSkins?.[gun]),
+        set: (gun, id) => {
+          const s = this.ctx.settings;
+          if (!s) return;
+          if (gun === 'knife') {
+            s.knifeSkin = id;
+            this.ctx.peek('melee')?.setSkin?.(id);
+          } else {
+            s.weaponSkins ??= {};
+            if (id === 'default') delete s.weaponSkins[gun];
+            else s.weaponSkins[gun] = id;
+            this.ctx.peek('weapons')?.setSkin?.(gun, id);
+          }
+          saveSettings(s);
+          this.ctx.peek('party')?.skinsChanged?.();
+        },
+      }),
       menuShown: (on) => {
         this._menuOn = on;
         // the arena shows through: no HUD and no gun in hand behind the menu

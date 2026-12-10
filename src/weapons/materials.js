@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { slotOf, slotLook, SLOTS } from './skins.js';
 
 /**
  * The weapon material set.
@@ -883,6 +884,16 @@ export const LOWPOLY_PALETTE = {
   lp_accent_sniper: [0x6fd36a, 0.45, 0.05],
 };
 
+/** Set one slot's look (weapons/skins.js) on a material. */
+export function paintSlot(m, gun, skinId, slot) {
+  const [color, roughness, metalness, glow] = slotLook(gun, skinId, slot);
+  m.color.setHex(color);
+  m.roughness = roughness;
+  m.metalness = metalness;
+  m.emissive.setHex(glow > 0 ? color : 0x000000);
+  m.emissiveIntensity = glow;
+}
+
 export class WeaponMaterials {
   constructor(ctx) {
     this.ctx = ctx;
@@ -907,6 +918,33 @@ export class WeaponMaterials {
     this.cache.set(key, m);
     this.owned.push(m);
     return m;
+  }
+
+  /**
+   * This gun's own copy of a low-poly material (body, accent, metal, dark, grip),
+   * so a skin can recolour one gun without touching the others. Other keys
+   * (hands, reticle, detailed-model surfaces) are the shared ones.
+   */
+  forGun(key, gun) {
+    const slot = slotOf(key);
+    if (!slot) return this.get(key);
+    const ck = `${gun}:${slot}`;
+    let m = this.cache.get(ck);
+    if (m) return m;
+    m = new THREE.MeshStandardMaterial();
+    m.name = `skin-${ck}`;
+    this.cache.set(ck, m);
+    this.owned.push(m);
+    paintSlot(m, gun, 'default', slot);
+    return m;
+  }
+
+  /** Put a skin on a gun's own materials (those forGun made). */
+  paint(gun, skinId) {
+    for (const slot of SLOTS) {
+      const m = this.cache.get(`${gun}:${slot}`);
+      if (m) paintSlot(m, gun, skinId, slot);
+    }
   }
 
   /** @returns {THREE.Material} */

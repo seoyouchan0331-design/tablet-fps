@@ -378,7 +378,9 @@ export class Viewmodel {
             aoExp: 1.15,
           });
         }
-        const mesh = new THREE.Mesh(geo, this.mats.get(matKey));
+        // low-poly guns: each gun has its own slot materials, so a skin recolours that gun only
+        const mat = model.accent !== undefined && this.mats.forGun ? this.mats.forGun(matKey, model.id) : this.mats.get(matKey);
+        const mesh = new THREE.Mesh(geo, mat);
         mesh.name = `${asm.name}-${matKey}`;
         // The viewmodel does not cast into the cascades (it is not in the world
         // scene), but it absolutely must RECEIVE the sun shadow: without this the
@@ -565,6 +567,24 @@ export class Viewmodel {
       }
       col.needsUpdate = true;
     }
+  }
+
+  /**
+   * Swap a gun's model for another (a skin on a PC, whose detailed models take no
+   * skin: the skinned gun is the low-poly one). Keeps it in hand if it was.
+   */
+  replaceWeapon(model, def) {
+    const old = this.weapons.get(model.id);
+    const wasActive = old && old === this.active;
+    if (old) {
+      old.group.removeFromParent();
+      for (const m of old.meshes) m.geometry.dispose();
+      this.weapons.delete(model.id);
+      if (wasActive) this.active = null;
+    }
+    const entry = this.addWeapon(model, def);
+    if (wasActive) this.setActive(model.id);
+    return entry;
   }
 
   setActive(id) {

@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lowpoly } from '../weapons/models/lowpoly.js';
-import { LOWPOLY_PALETTE } from '../weapons/materials.js';
+import { LOWPOLY_PALETTE, paintSlot } from '../weapons/materials.js';
+import { slotOf } from '../weapons/skins.js';
 
 export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
 
@@ -47,6 +48,25 @@ function place(geoMap, node, out) {
   }
 }
 
+/** A gun's slot material wearing a skin: shared by every player wearing it. */
+function skinMat(key, gun, skin) {
+  const slot = slotOf(key);
+  if (!slot) return mat(key);
+  const ck = `${gun}:${skin}:${slot}`;
+  if (!_mats.has(ck)) {
+    const m = new THREE.MeshStandardMaterial();
+    m.name = `tp_${ck}`;
+    paintSlot(m, gun, skin, slot);
+    _mats.set(ck, m);
+  }
+  return _mats.get(ck);
+}
+
+/** Put a skin on a gun buildGun made (its meshes take that skin's materials). */
+export function skinGun(g, gun, skin) {
+  for (const mesh of g.children) if (mesh.userData.key) mesh.material = skinMat(mesh.userData.key, gun, skin);
+}
+
 /** One gun as a THREE.Group (body + magazine + slide), shadows on. */
 export function buildGun(id) {
   const m = lowpoly(id);
@@ -60,7 +80,8 @@ export function buildGun(id) {
   const g = new THREE.Group();
   g.name = `tp-${id}`;
   for (const [key, list] of by) {
-    const mesh = new THREE.Mesh(mergeGeometries(list, false), mat(key));
+    const mesh = new THREE.Mesh(mergeGeometries(list, false), skinMat(key, id, 'default'));
+    mesh.userData.key = key;
     mesh.castShadow = true;
     g.add(mesh);
     for (const x of list) x.dispose();

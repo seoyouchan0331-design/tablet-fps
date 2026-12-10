@@ -12,6 +12,7 @@ import { clamp, clamp01, lerp, damp, DEG } from './mathx.js';
 import { Loadout } from './loadout.js';
 import { HAND_DETAIL } from './hands.js';
 import { pelletOffsets } from './pellets.js';
+import { getSkin } from './skins.js';
 
 const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
 
@@ -168,7 +169,9 @@ export class WeaponSystem {
       def.cycleTime = 60 / def.rpm;
       // Tablet build: low-poly guns with the same rig contract (see lowpoly.js).
       // Shotgun and sniper only exist as low-poly models.
-      const model = ctx.config.q?.lite || !builders[id] ? lowpoly(id) : builders[id]();
+      // A skinned gun is always the low-poly one (skins recolour its slots).
+      const skin = this._skinOf(id);
+      const model = ctx.config.q?.lite || !builders[id] || skin !== 'default' ? lowpoly(id) : builders[id]();
       const entry = this.viewmodel.addWeapon(model, def);
       tris += entry.tris;
       this.states.set(id, {
@@ -181,6 +184,8 @@ export class WeaponSystem {
         modeIndex: 0,
       });
     }
+    for (const id of WEAPON_IDS) this.mats.paint?.(id, this._skinOf(id));
+    this._builders = builders;
     this.viewmodel.setActive(this.activeId);
     this.viewmodel.play('draw');
 
@@ -303,6 +308,28 @@ export class WeaponSystem {
   /* ====================================================================== */
   /*  weapon management                                                     */
   /* ====================================================================== */
+
+  /** The skin a gun wears (settings.weaponSkins), 'default' when none or unknown. */
+  _skinOf(id) {
+    return getSkin(id, this.ctx.settings?.weaponSkins?.[id]).id;
+  }
+
+  /**
+   * Put a skin on a gun now (the inventory calls this). On a PC a gun leaving or
+   * taking its default look changes model: detailed by default, low-poly skinned.
+   */
+  setSkin(id, skinId) {
+    const entry = this.viewmodel?.weapons.get(id);
+    if (!entry) return;
+    const skin = getSkin(id, skinId).id;
+    const lowNow = entry.model.accent !== undefined;
+    const wantLow = this.ctx.config.q?.lite || !this._builders?.[id] || skin !== 'default';
+    if (lowNow !== wantLow) {
+      const model = wantLow ? lowpoly(id) : this._builders[id]();
+      this.viewmodel.replaceWeapon(model, entry.def);
+    }
+    this.mats.paint?.(id, skin);
+  }
 
   setWeapon(id) {
     if (!this.states.has(id) || id === this.activeId || this._switchTo) return false;

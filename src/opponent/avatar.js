@@ -19,7 +19,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HITBOX, HITBOX_CROUCH, hitboxAt } from './hitbox.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pickClip } from './gait.js';
-import { buildGun, GUN_IDS, HOLD } from './gun.js';
+import { buildGun, skinGun, GUN_IDS, HOLD } from './gun.js';
+import { getSkin } from '../weapons/skins.js';
 import { buildKnife } from '../weapons/knife.js';
 import { solveElbow, aimBone } from './armik.js';
 
@@ -396,6 +397,35 @@ export class Avatar {
     this._swapDir = 0;
     this._low = 0; // sprint low-carry blend
     this._v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  }
+
+  /**
+   * Their skins: { gun: skinId, knife: knifeSkin } (weapons/skins.js). Guns left
+   * out wear their default.
+   */
+  setSkins(map) {
+    if (!this.guns) return;
+    const m = map && typeof map === 'object' ? map : {};
+    this._skins ??= {};
+    for (const id of GUN_IDS) {
+      const want = getSkin(id, m[id]).id;
+      if (this._skins[id] === want) continue;
+      this._skins[id] = want;
+      skinGun(this.guns[id], id, want);
+    }
+    const knife = getSkin('knife', m.knife).id;
+    if ((this._skins.knife ?? 'combat') !== knife) {
+      this._skins.knife = knife;
+      const old = this.guns.knife;
+      const kn = buildKnife({ shadows: true, skin: knife });
+      kn.visible = old.visible;
+      kn.scale.multiplyScalar(1.5); // as _buildGuns: reads at a distance
+      kn.position.copy(old.position);
+      kn.quaternion.copy(old.quaternion);
+      old.parent.add(kn);
+      old.removeFromParent(); // (its geometry may be shared: not disposed)
+      this.guns.knife = kn;
+    }
   }
 
   /** Which gun they hold. A change plays the swap dip. */
