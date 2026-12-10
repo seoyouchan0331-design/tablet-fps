@@ -164,11 +164,18 @@ export class DevPanel {
     const audio = c.peek('audio');
     const pack = c.settings?.killSound ?? 'neon';
     for (let l = 1; l <= 5; l++) {
-      this._b(fr, `KILL ${l}`, () => {
-        audio?.confirm?.('kill', { level: l, pack });
-        ui?.killBanner?.show(l, l === 5, KILL_PACKS[pack].color);
-      }, false, `kill-${l}`);
+      // the gun in hand decides: its skin's own kill sound and banner, else the pack's
+      this._b(fr, `KILL ${l}`, () => ui?.killFeedback?.(l, l === 5), false, `kill-${l}`);
     }
+    // the skin's finisher on the practice dummy (a GILDED gun in hand)
+    this._b(fr, 'FINISHER', () => {
+      const ex = ui?.killExtras?.();
+      const pr = c.peek('practice');
+      if (!ex?.finisher || !pr?.avatar?.alive) return ui?.banner?.show('FINISHER', ex ? 'practice dummy not up' : 'no finisher on this gun');
+      pr.avatar.setAlive(false);
+      pr._deadUntil = c.time.elapsed + 2;
+      ui.finish(ex, pr.avatar);
+    }, false, 'finisher');
     this._b(fr, 'HIT', () => audio?.confirm?.('hit'));
     this._b(fr, 'HEADSHOT', () => audio?.confirm?.('head'));
     this._b(fr, 'RECAP', () => {

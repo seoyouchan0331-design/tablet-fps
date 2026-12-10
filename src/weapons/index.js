@@ -13,7 +13,8 @@ import { Loadout } from './loadout.js';
 import { HAND_DETAIL } from './hands.js';
 import { pelletOffsets } from './pellets.js';
 import { getSkin, modelOf } from './skins.js';
-import { loadSkinPack, skinReady } from './skinpacks.js';
+import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
+import { shotStyle } from '../fx/skinfx.js';
 
 const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
 
@@ -175,6 +176,8 @@ export class WeaponSystem {
       const model = ctx.config.q?.lite || !builders[id] || skin !== 'default' ? lowpoly(id, modelOf(id, skin)) : builders[id]();
       model.reticle = getSkin(id, skin).reticle ?? null;
       this._fetchSkin(id, skin); // its own model, when it has one, swaps in once downloaded
+      const ex = skinExtras(id, skin);
+      if (ex?.sound) ctx.peek('audio')?.addSounds?.(ex.sound);
       const entry = this.viewmodel.addWeapon(model, def);
       tris += entry.tris;
       this.states.set(id, {
@@ -327,6 +330,9 @@ export class WeaponSystem {
     if (!entry) return;
     const skin = getSkin(id, skinId).id;
     this._fetchSkin(id, skin);
+    // its kill sounds, ready for the first kill (weapons/extras)
+    const ex = skinExtras(id, skin);
+    if (ex?.sound) this.ctx.peek('audio')?.addSounds?.(ex.sound);
     const key = modelOf(id, skin);
     const lowNow = entry.model.accent !== undefined;
     const wantLow = this.ctx.config.q?.lite || !this._builders?.[id] || skin !== 'default';
@@ -337,6 +343,11 @@ export class WeaponSystem {
     const now = this.viewmodel.weapons.get(id);
     if (now) now.model.reticle = getSkin(id, skin).reticle ?? null;
     this.mats.paint?.(id, skin);
+  }
+
+  /** The effects of the skin a gun wears (skins.js `fx`), as fx/skinfx.js takes them; null for the standard look. */
+  _shotFx(id) {
+    return shotStyle(getSkin(id, this.ctx.settings?.weaponSkins?.[id]).fx);
   }
 
   /** Download a skin's pack (skinpacks.js) and put it on once it is here, if the gun still wears that skin. */
@@ -489,6 +500,7 @@ export class WeaponSystem {
       maxRange: def.maxRange,
       weapon: def,
       tracer: this.stats.fired % def.tracerEvery === 0,
+      skinFx: this._shotFx(def.id),
     };
     if (def.pellets > 1) {
       // Shotgun: the aimed direction is the centre of a pellet cone.
@@ -850,6 +862,7 @@ export class WeaponSystem {
       vm.muzzleWorld(this._firePayload.origin);
       vm.boreDir(this._firePayload.dir);
       this._firePayload.weapon = def;
+      this._firePayload.skinFx = this._shotFx(def.id);
       this._firePayload.seed = this._fireSeed >>> 0;
       for (let i = 0; i < this._pendingShots; i++) {
         ctx.events.emit('weapon:fire', this._firePayload);

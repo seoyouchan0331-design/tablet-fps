@@ -532,6 +532,7 @@ export class MatchSystem {
       const title = ev.winner === this.role ? 'Round won' : ev.winner ? 'Round lost' : 'Draw';
       ui?.banner?.show(title, `${ev.score[this.role]} – ${ev.score[this.other]}`);
       this.roundPick.show(this.myPrimary);
+      ctx.events.emit('round:end', { win: ev.winner === this.role, mode: 'duel' });
     } else if (ev.type === 'matchEnd') {
       this.roundPick.hide();
       this.live = false;

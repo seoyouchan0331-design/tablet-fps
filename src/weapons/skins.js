@@ -24,6 +24,11 @@
  * guns keep the standard model in the skin's paint. `reticle: { color, shape: 'dot'|'chevron' }` styles
  * the sight's reticle. `bundle` groups skins sold together.
  *
+ * `fx: { tracer, glint, shards }` (0xRRGGBB) gives the player's own shots the skin's
+ * tracer, glints and muzzle shards (fx/skinfx.js). `extras: 'gilded'` names the skin's
+ * kill sound, kill banner and finisher (weapons/extras/<id>.js), downloaded with its
+ * pack and used for kills made with that gun.
+ *
  *   skinsFor('rifle')            every skin of a gun, default first (skins still in the
  *                                works, `dev: true`, only in a dev build: the dev artifact
  *                                or ?dev=1 - dev builds carry every skin)
@@ -95,17 +100,19 @@ const GILDED = {
   grip: { color: 0x141518, rough: 0.8, metal: 0.0, edge: 0.03 },
   glow: { color: 0xffe2a0, rough: 0.4, metal: 0.0, glow: 2.2 },
 };
+// its shots (fx/skinfx.js): white-gold tracers that leave glints, gold shards at the muzzle
+const GILDED_FX = { tracer: 0xffb330, glint: 0xffd98a, shards: 7 };
 SKINS.get('rifle').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
   reticle: { color: 0xffb526, shape: 'chevron' },
 });
 // still being modelled: dev builds only
 SKINS.get('shotgun').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
   reticle: { color: 0xffb526, shape: 'chevron' }, dev: true,
 });
 SKINS.get('sniper').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, dev: true,
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded', dev: true,
 });
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;

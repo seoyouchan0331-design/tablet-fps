@@ -10,6 +10,7 @@ import { Ambience } from './ambience.js';
 import { spawnImpact } from './impacts.js';
 import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
+import { skinTracer, skinMuzzle } from './skinfx.js';
 import { explode } from './explosions.js';
 import { V, cone } from './util.js';
 
@@ -165,7 +166,7 @@ export class FxSystem {
     };
     this._off = [];
     on('bullet:impact', (e) => this.onImpact(e));
-    on('bullet:tracer', (e) => this.tracer(e.from, e.to, e.speed));
+    on('bullet:tracer', (e) => this.tracer(e.from, e.to, e.speed, e.skinFx));
     on('weapon:fire', (e) => this.onWeaponFire(e));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
@@ -405,6 +406,11 @@ export class FxSystem {
       light: e.light,
       scale: e.flashScale,
     });
+    // the local player's skin adds its shards (only the first-person gun: others keep the standard look)
+    if (e.skinFx && firstPerson) {
+      this._toView(e.origin, e.dir);
+      skinMuzzle(this, this._p2, this._d2, true, e.skinFx);
+    }
   }
 
   /**
@@ -488,10 +494,11 @@ export class FxSystem {
   }
 
   /** A travelling tracer round. */
-  tracer(from, to, speed) {
+  tracer(from, to, speed, skin = null) {
     if (!from || !to) return;
     this.now = this.ctx.time.elapsed;
-    spawnTracer(this, from, to, speed);
+    if (skin) skinTracer(this, from, to, speed, skin); // the local player's skin (skinfx.js)
+    else spawnTracer(this, from, to, speed);
   }
 
   /** Full explosion: fireball, shockwave, debris, smoke column, light, scorch. */

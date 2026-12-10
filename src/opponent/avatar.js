@@ -104,6 +104,8 @@ export class Avatar {
     this._speed = 0;
     this._air = false;
     this._corpseT = 0;
+    this._statue = false; // held by a finisher (statue())
+    this._statueMats = null;
     this._crouch = 0; // 0 standing .. 1 crouched (smoothed)
     this._crouchTarget = 0;
     this._lean = 0; // -1 left .. +1 right (smoothed)
@@ -327,7 +329,7 @@ export class Avatar {
   tick(dt) {
     this._tickShield();
     this._tickKillMark();
-    if (dt <= 0) return;
+    if (dt <= 0 || this._statue) return; // a finisher holds the body as it fell (statue())
     const dx = this.position.x - this._prev.x;
     const dz = this.position.z - this._prev.z;
     this._prev.copy(this.position);
@@ -700,6 +702,7 @@ export class Avatar {
     if (!alive && this._shieldMesh) this._shieldMesh.visible = false;
     this._syncColliders();
     if (alive) {
+      this.endStatue(false);
       this.root.visible = true;
       if (!was) this._prev.copy(this.position);
     } else if (was && this.mixer) {
@@ -709,8 +712,40 @@ export class Avatar {
     }
   }
 
+  /**
+   * A finisher (weapons/extras) holds the body where it fell: no animation, no corpse
+   * timer, every mesh (held gun too) drawn in `mat` until endStatue().
+   */
+  statue(mat) {
+    if (this._statue) return;
+    this._statue = true;
+    this.root.visible = true;
+    this._statueMats = [];
+    if (mat) {
+      this.root.traverse((o) => {
+        if (!o.isMesh || o === this._shieldMesh) return;
+        this._statueMats.push(o, o.material);
+        o.material = mat;
+      });
+    }
+  }
+
+  /** End the finisher: its own materials back for the next life; `hide`: the body is gone (shattered). */
+  endStatue(hide = true) {
+    if (!this._statue) return;
+    this._statue = false;
+    const m = this._statueMats;
+    for (let i = 0; i < m.length; i += 2) m[i].material = m[i + 1];
+    this._statueMats = null;
+    if (hide && !this.alive) {
+      this.root.visible = false;
+      this._corpseT = 0;
+    }
+  }
+
   /** Hide immediately (menus, between matches) without a death pose. */
   hide() {
+    this.endStatue(false);
     this.alive = false;
     this.root.visible = false;
     for (const c of this.colliders) c.enabled = false;

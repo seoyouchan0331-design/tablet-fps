@@ -19,6 +19,7 @@ import { ControlsPanel } from './controls.js';
 import { ScopeOverlay } from './scope.js';
 import { KillBanner } from './killbanner.js';
 import { KILL_PACKS, killLevel } from '../audio/killsounds.js';
+import { skinExtras } from '../weapons/skinpacks.js';
 
 const KILL_FLASH_S = 0.12;
 
@@ -110,6 +111,10 @@ export class UiSystem {
     this._flashT = 0;
     this.scope = new ScopeOverlay(host); // under the touch buttons (z 5)
     this.killBanner = new KillBanner(host);
+    this._host = host;
+    this._skinBanners = new Map(); // extras id -> its banner (made on its first kill)
+    this._finishers = []; // running finishers (weapons/extras)
+    this._pendingFinish = null; // a skin kill that may yet turn out to end the round
     this._kills = 0; // this match's kills: drives the kill-sound climb and the banner pips
     // The boot screen is now the duel main menu (MatchSystem); PRACTICE opens
     // this picker. Kept false here so the HUD never shows it on its own.
@@ -263,15 +268,22 @@ export class UiSystem {
           mine: true,
         });
         this._kills++;
-        const level = killLevel(this._kills);
-        const pack = ctx.settings?.killSound in KILL_PACKS ? ctx.settings.killSound : 'neon';
-        audio?.confirm?.('kill', { level, headshot: !!e.headshot, pack });
-        this.killBanner.show(level, !!e.headshot, KILL_PACKS[pack].color);
+        this.killFeedback(killLevel(this._kills), !!e.headshot, e.target);
         this._flashT = KILL_FLASH_S;
         setStyle(this.killFlash, 'opacity', '1');
         this.state.scoreUs++;
       }
     });
+
+    // a skin kill that ended the round or the match gets its finisher (the corpse is still there)
+    const ended = () => {
+      const f = this._pendingFinish;
+      this._pendingFinish = null;
+      if (f && ctx.time.elapsed - f.at < 1.5 && !f.av.alive) this.finish(f.ex, f.av);
+    };
+    on('round:end', ended);
+    on('bomb:round', ended);
+    on('match:result', ended);
 
     on('damage:taken', (e) => {
       const amount = e?.amount ?? 10;
@@ -325,6 +337,47 @@ export class UiSystem {
   }
 
   /** True when a `damage:dealt` payload is aimed at the local player. */
+  /**
+   * A kill's sound and banner. The gun in hand decides: a skin with extras
+   * (weapons/extras, downloaded with its pack) brings its own kill sound, banner and
+   * finisher; otherwise the player's kill-sound pack and the standard banner.
+   * `target` (its avatar): the practice dummy gets the finisher every kill; a match
+   * kill only if the round or match ends with it (round:end / bomb:round / match:result).
+   */
+  killFeedback(level, headshot, target = null) {
+    const ctx = this.ctx;
+    const audio = ctx.peek('audio');
+    const ex = this.killExtras();
+    const pack = ctx.settings?.killSound in KILL_PACKS ? ctx.settings.killSound : 'neon';
+    audio?.confirm?.('kill', ex?.sound ? { level, headshot, files: ex.sound } : { level, headshot, pack });
+    for (const b of this._skinBanners.values()) b.hide();
+    if (ex?.Banner) {
+      this.killBanner.hide();
+      let b = this._skinBanners.get(ex.id);
+      if (!b) this._skinBanners.set(ex.id, (b = new ex.Banner(this._host)));
+      b.show(level, headshot);
+    } else {
+      this.killBanner.show(level, headshot, KILL_PACKS[pack].color);
+    }
+    const av = target?.avatar;
+    if (ex?.finisher && av) {
+      if (target === ctx.peek('practice')?.dummy) this.finish(ex, av);
+      else this._pendingFinish = { ex, av, at: ctx.time.elapsed };
+    }
+  }
+
+  /** The extras of the skin on the gun in hand, once downloaded (weapons/skinpacks.js), else null. */
+  killExtras() {
+    const id = this.ctx.peek('weapons')?.activeId;
+    return id ? skinExtras(id, this.ctx.settings?.weaponSkins?.[id]) : null;
+  }
+
+  /** Run a skin's finisher on a body. */
+  finish(ex, avatar) {
+    const audio = this.ctx.peek('audio');
+    this._finishers.push(ex.finisher(this.ctx, avatar, (n) => ex.sound?.[n] && audio?.skinSound?.(ex.sound[n])));
+  }
+
   _isPlayerTarget(t) {
     if (!t) return false;
     return t === 'player' || t === this.ctx.peek('player') || t.isPlayer === true;
@@ -493,6 +546,8 @@ export class UiSystem {
     this.scope.set(!!wp?.current?.scopeFov && wp.adsProgress > 0.85 && !this.menu.open, ctx);
     this.scope.update(rawDt);
     this.killBanner.update(rawDt);
+    for (const b of this._skinBanners.values()) b.update(rawDt);
+    if (this._finishers.length) this._finishers = this._finishers.filter((f) => f.update(rawDt));
     if (this._flashT > 0) {
       this._flashT = Math.max(0, this._flashT - rawDt);
       setStyle(this.killFlash, 'opacity', (this._flashT / KILL_FLASH_S).toFixed(2));
@@ -682,6 +737,8 @@ export class UiSystem {
     this.crosshair.dispose();
     this.scope.dispose();
     this.killBanner.dispose();
+    for (const b of this._skinBanners.values()) b.dispose();
+    for (const f of this._finishers) f.stop();
     this.hit.dispose();
     this.arcs.dispose();
     this.health.dispose();

@@ -67,6 +67,11 @@ export class KillBanner {
     setStyle(this.root, 'display', 'block');
   }
 
+  hide() {
+    this.t = LIFE;
+    setStyle(this.root, 'display', 'none');
+  }
+
   update(dt) {
     if (this.t >= LIFE) return;
     this.t = Math.min(LIFE, this.t + dt);

@@ -438,6 +438,31 @@ export class DuelAudioSystem {
     }
   }
 
+  /**
+   * A skin's sounds (weapons/extras `sound`: name -> 'skins/<file>' under sfx/), fetched
+   * once when its pack arrives; confirm({ files }) and skinSound() play them.
+   */
+  addSounds(sound) {
+    if (!this._raw) return;
+    const base = (import.meta.env && import.meta.env.BASE_URL) || './';
+    for (const name of Object.values(sound ?? {})) {
+      if (this._raw.ui[name]) continue;
+      const p = fetch(`${base}sfx/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+      this._raw.ui[name] = p;
+      if (this.actx) {
+        p.then((ab) => (ab ? new Promise((ok) => this.actx.decodeAudioData(ab.slice(0), ok, () => ok(null))) : null))
+          .then((b) => { if (b) this._files.ui[name] = b; })
+          .catch(() => {});
+      }
+    }
+  }
+
+  /** One of a skin's sounds, head-locked (a finisher's). */
+  skinSound(name, gain = 0.8) {
+    const b = this.running && this._files.ui[name];
+    if (b) this._voice(b, null, gain);
+  }
+
   /** Pick the kill-sound pack (settings); unknown ids fall back to neon. */
   setKillPack(id) {
     this.killPack = KILL_PACKS[id] ? id : 'neon';
@@ -449,9 +474,10 @@ export class DuelAudioSystem {
    *   kind 'kill' the pack's kill sound at `level` (1..5); a headshot kill
    *               also rings the headshot ding underneath.
    */
-  confirm(kind, { level = 1, headshot = false, pack = this.killPack } = {}) {
+  confirm(kind, { level = 1, headshot = false, pack = this.killPack, files: own = null } = {}) {
     if (!this.running || !this._ui) return;
-    const files = KILL_PACKS[pack]?.files;
+    // `files`: a skin's own kill sounds (weapons/extras), over the player's pack
+    const files = own ?? KILL_PACKS[pack]?.files;
     const f = (k) => (files ? this._files.ui[files[k]] : null);
     if (kind === 'hit') return this._voice(this._ui.tick, null, 0.55);
     if (kind === 'head') return this._voice(f('head') ?? this._ui.ding, null, 0.7);

@@ -9,20 +9,25 @@
  *   loadSkinPack('rifle', 'gilded')  -> Promise<boolean>  (true once it is all here)
  *   skinReady('rifle', 'gilded')     -> boolean
  *
- * A pack today is the skin's own gun model (models/skins/<gun>-<skin>.json, its own
- * file in the build). Kill banner, kill sound, effects and finisher motion go the
- * same way: a field on the skin (skins.js), a file per skin, loaded here, so a
- * skin's extras never sit in the main download.
+ * A pack is the skin's own gun model (models/skins/<gun>-<skin>.json) and its
+ * extras (extras/<id>.js: kill sound, kill banner, finisher; the sounds themselves
+ * are public/sfx/skins files the audio fetches when asked), each its own file in the
+ * build, so a skin's extras never sit in the main download. The shot effects are a
+ * few colours on the skin itself (skins.js `fx`).
+ *
+ *   skinExtras('rifle', 'gilded')  -> the extras module once here, else null
  */
 import { addSculpted } from './models/sculpted.js';
-import { packModel, markModelLoaded } from './skins.js';
+import { getSkin, packModel, markModelLoaded } from './skins.js';
 
 // the build makes each skin file its own chunk; node (tests, tools) has no bundler and imports the file itself
 let GLOB = null;
+let XGLOB = null;
 try {
   GLOB = import.meta.glob('./models/skins/*.json', { import: 'default' });
+  XGLOB = import.meta.glob(['./extras/*.js', '!./extras/*-*.js'], { import: 'default' });
 } catch {
-  GLOB = null;
+  GLOB = XGLOB = null;
 }
 function fetchModel(file) {
   if (GLOB) {
@@ -32,32 +37,60 @@ function fetchModel(file) {
   const spec = './models/skins/' + file + '.json';
   return import(spec, { with: { type: 'json' } }).then((m) => m.default);
 }
+function fetchExtras(id) {
+  if (XGLOB) {
+    const f = XGLOB[`./extras/${id}.js`];
+    return f ? f() : Promise.reject(new Error(`no extras ${id}`));
+  }
+  const spec = './extras/' + id + '.js';
+  return import(spec).then((m) => m.default);
+}
 
 const _done = new Set();
 const _loading = new Map();
+const EXTRAS = new Map(); // extras id -> its module (weapons/extras/<id>.js)
+
+/** What a pack holds: [model key | null, extras id | null]. */
+function parts(gun, id) {
+  return [packModel(gun, id), getSkin(gun, id).id === id ? getSkin(gun, id).extras ?? null : null];
+}
 
 export function skinReady(gun, id) {
-  const key = packModel(gun, id);
-  return !key || _done.has(key);
+  const [key, ex] = parts(gun, id);
+  return (!key || _done.has(key)) && (!ex || EXTRAS.has(ex));
+}
+
+/** The skin's kill sound / banner / finisher (weapons/extras/<id>.js) once downloaded, else null. */
+export function skinExtras(gun, id) {
+  const ex = id ? parts(gun, id)[1] : null;
+  return (ex && EXTRAS.get(ex)) ?? null;
 }
 
 export function loadSkinPack(gun, id) {
-  const key = packModel(gun, id);
-  if (!key || _done.has(key)) return Promise.resolve(true);
-  if (_loading.has(key)) return _loading.get(key);
-  const file = key.replace('@', '-');
-  const p = fetchModel(file)
-    .then((models) => {
-      addSculpted(models);
-      markModelLoaded(key);
-      _done.add(key);
-      return true;
-    })
+  const [key, ex] = parts(gun, id);
+  const jobs = [];
+  if (key && !_done.has(key)) jobs.push(once(key, () => fetchModel(key.replace('@', '-')).then((models) => {
+    addSculpted(models);
+    markModelLoaded(key);
+    _done.add(key);
+  })));
+  if (ex && !EXTRAS.has(ex)) jobs.push(once(`x:${ex}`, () => fetchExtras(ex).then((m) => {
+    EXTRAS.set(ex, m);
+  })));
+  if (!jobs.length) return Promise.resolve(true);
+  return Promise.all(jobs).then((r) => r.every(Boolean));
+}
+
+/** One download per file however many ask; resolves true once it is in, false if it failed. */
+function once(name, run) {
+  if (_loading.has(name)) return _loading.get(name);
+  const p = run()
+    .then(() => true)
     .catch((e) => {
-      console.warn(`[skins] ${key}: model not loaded`, e);
+      console.warn(`[skins] ${name}: not loaded`, e);
       return false;
     })
-    .finally(() => _loading.delete(key));
-  _loading.set(key, p);
+    .finally(() => _loading.delete(name));
+  _loading.set(name, p);
   return p;
 }

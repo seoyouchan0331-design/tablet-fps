@@ -43,7 +43,7 @@ export class ProjectileSim {
     this._hitDir = new THREE.Vector3();
     this._tracerFrom = new THREE.Vector3();
     this._tracerTo = new THREE.Vector3();
-    this._tracerPayload = { from: this._tracerFrom, to: this._tracerTo, speed: 800, weapon: null };
+    this._tracerPayload = { from: this._tracerFrom, to: this._tracerTo, speed: 800, weapon: null, skinFx: null };
     this.stats = { fired: 0, impacts: 0, live: 0 };
   }
 
@@ -83,6 +83,7 @@ export class ProjectileSim {
     p.travelled = 0;
     p.age = 0;
     p.weapon = o.weapon ?? null;
+    p.skinFx = o.skinFx ?? null; // the local player's skin effects (fx/skinfx.js)
     p.mask = o.mask;
     this.live.push(p);
     this.stats.fired++;
@@ -104,6 +105,7 @@ export class ProjectileSim {
     this._tracerTo.copy(p.pos).addScaledVector(p.dir, dist);
     this._tracerPayload.speed = speed;
     this._tracerPayload.weapon = p.weapon;
+    this._tracerPayload.skinFx = p.skinFx;
     this.ctx.events.emit('bullet:tracer', this._tracerPayload);
   }
 

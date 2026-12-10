@@ -223,12 +223,21 @@ const gilded = await p.evaluate(async () => {
   const t0 = performance.now();
   while (performance.now() - t0 < 20000 && key() !== 'rifle@gilded') await new Promise((r) => setTimeout(r, 100));
   const after = key();
+  // its extras come with it: own shot fx, and with the rifle out a kill shows its own banner
+  const was = W.activeId;
+  W.setWeaponImmediate('rifle');
+  const U = e.peek('ui'); const ex = U.killExtras();
+  U.killFeedback(2, true);
+  const banner = !!document.querySelector('.gk');
+  const fx = !!W._shotFx('rifle');
+  if (was && was !== 'rifle') W.setWeaponImmediate(was);
   delete e.settings.weaponSkins.rifle;
   W.setSkin('rifle', 'default');
-  return { before, after, back: key() };
+  return { before, after, back: key(), extras: ex?.id ?? null, banner, fx, active: W.activeId };
 });
 console.log('skin model:', JSON.stringify(gilded));
 if (gilded.before === 'rifle@gilded' || gilded.after !== 'rifle@gilded' || gilded.back === 'rifle@gilded') fail('the GILDED rifle model should download when worn and swap in');
+if (gilded.extras !== 'gilded' || !gilded.banner || !gilded.fx) fail('the GILDED skin should bring its own kill banner and shot effects');
 // the karambit skin brings its own motions (reverse grip, spins on the ring) and still cuts
 const karam = await p.evaluate(async () => {
   const e = window.__ENGINE__.ctx; const M = e.peek('melee');
