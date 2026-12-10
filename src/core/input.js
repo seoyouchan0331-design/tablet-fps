@@ -75,6 +75,15 @@ export class Input {
     this._lastFrame = 0;
     this._uiOpen = false;
     this._lastTouch = -1e9;
+    // The pointer type of the latest pointer event. Mouse events follow a pointer event of
+    // their own kind, so this tells a real mouse from the mouse events a tap makes up; and
+    // Safari on an iPad turns a mouse click into a touch as well (touchClickFromMouse).
+    this._ptrType = '';
+    this._ptrDownAt = -1e9;
+    this._ptrBtnAt = [];
+    /** Mouse buttons held (so touch fire syncing never lets go of a held mouse button). */
+    this._mouseBtn = new Set();
+    this._noCursor = false;
     this._uiCheck = 0;
     this.enabled = true;
     /** Set true by capture mode so scripted shots aren't fought by real input. */
@@ -100,6 +109,7 @@ export class Input {
       keyup: this._onKeyUp.bind(this),
       mousedown: this._onMouseDown.bind(this),
       mouseup: this._onMouseUp.bind(this),
+      pointer: this._onPointer.bind(this),
       mousemove: this._onMouseMove.bind(this),
       wheel: this._onWheel.bind(this),
       lockchange: this._onLockChange.bind(this),
@@ -126,6 +136,13 @@ export class Input {
     addEventListener('keyup', this._bound.keyup);
     addEventListener('mousedown', this._bound.mousedown);
     addEventListener('mouseup', this._bound.mouseup);
+    for (const t of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(t, this._bound.pointer, { capture: true, passive: true });
+    if (!document.getElementById('ow-nocursor-css')) {
+      const st = document.createElement('style');
+      st.id = 'ow-nocursor-css';
+      st.textContent = '.ow-nocursor, .ow-nocursor * { cursor: none !important; }';
+      document.head.appendChild(st);
+    }
     addEventListener('mousemove', this._bound.mousemove);
     addEventListener('wheel', this._bound.wheel, { passive: true });
     addEventListener('blur', this._bound.blur);
@@ -141,6 +158,8 @@ export class Input {
     removeEventListener('keyup', this._bound.keyup);
     removeEventListener('mousedown', this._bound.mousedown);
     removeEventListener('mouseup', this._bound.mouseup);
+    for (const t of ['pointerdown', 'pointermove', 'pointerup']) removeEventListener(t, this._bound.pointer, { capture: true });
+    document.documentElement.classList.remove('ow-nocursor');
     removeEventListener('mousemove', this._bound.mousemove);
     removeEventListener('wheel', this._bound.wheel);
     removeEventListener('blur', this._bound.blur);
@@ -208,19 +227,51 @@ export class Input {
    * the mouse captured for look and fire like on a PC.
    */
   _realMouse(e) {
+    if (this._ptrType) return this._ptrType === 'mouse';
     if (e.sourceCapabilities?.firesTouchEvents) return false;
     return performance.now() - this._lastTouch > 900;
   }
 
+  /**
+   * A mouse button goes down on its pointerdown: Safari on an iPad may never send the
+   * mousedown (its click also becomes a touch, which the touch controls cancel). The
+   * mousedown still counts for a second button pressed while one is held (pointer events
+   * send no pointerdown for that).
+   */
+  _onPointer(e) {
+    this._ptrType = e.pointerType || '';
+    if (e.type === 'pointerdown') {
+      this._ptrDownAt = performance.now();
+      if (e.pointerType === 'mouse') this._mouseDown(e, true);
+    } else if (e.type === 'pointerup' && e.pointerType === 'mouse') {
+      this._onMouseUp(e);
+    }
+  }
+
+  /** The touch a mouse click on an iPad also makes: the touch controls leave it alone. */
+  touchFromMouse() {
+    return this._ptrType === 'mouse' && performance.now() - this._ptrDownAt < 400;
+  }
+
+  _mouseDown(e, fromPointer) {
+    if (!this.enabled) return;
+    const b = e.button, now = performance.now();
+    if (fromPointer) this._ptrBtnAt[b] = now;
+    else if (now - (this._ptrBtnAt[b] ?? -1e9) < 500) return; // its pointerdown took it already
+    if (!this.pointerLocked && !this._onGame(e.target)) return;
+    if (!this.pointerLocked && b === 0) this.requestPointerLock();
+    this._mouseBtn.add(b);
+    this._pendingDown.add(`Mouse${b}`);
+  }
+
   _onMouseDown(e) {
     if (!this.enabled || !this._realMouse(e)) return;
-    if (!this.pointerLocked && !this._onGame(e.target)) return;
-    if (!this.pointerLocked && e.button === 0) this.requestPointerLock();
-    this._pendingDown.add(`Mouse${e.button}`);
+    this._mouseDown(e, false);
   }
 
   _onMouseUp(e) {
     if (!this.enabled || !this._realMouse(e)) return;
+    this._mouseBtn.delete(e.button);
     this._pendingUp.add(`Mouse${e.button}`);
   }
 
@@ -324,6 +375,7 @@ export class Input {
   _onBlur() {
     this.touchState.cancelAll();
     this._cursor.in = false;
+    this._mouseBtn.clear();
     this._adsToggled = false;
     this._leanLatch = 0;
     for (const code of this.down) this._pendingUp.add(code);
@@ -361,6 +413,12 @@ export class Input {
       this._uiOpen = this.uiNeedsCursor();
     }
     if (!this.frozen) this._edgeTurn(dt);
+    // the free cursor (no pointer lock: Safari on an iPad) hides in play, like a captured one
+    const hide = this._lockRefused && !this.pointerLocked && !this._uiOpen && this._ptrType === 'mouse' && this._cursor.in;
+    if (hide !== this._noCursor) {
+      this._noCursor = hide;
+      document.documentElement.classList.toggle('ow-nocursor', hide);
+    }
 
     const s = this.config.sensitivity;
     this.look.x = this.frozen ? 0 : this._rawLook.x * s;
@@ -395,7 +453,7 @@ export class Input {
     this.stick.moveX += ts.axis.x;
     this.stick.moveY -= ts.axis.y;
     // Fire / sprint as held virtual codes so pressed/released edges still work.
-    this._syncHeld('Mouse0', ts.fire);
+    this._syncHeld('Mouse0', ts.fire || this._mouseBtn.has(0));
     this._syncHeld('TouchSprint', ts.sprint);
   }
 

@@ -38,10 +38,16 @@ if (!label.startsWith('J')) fail('jump did not rebind to J');
 await click('controls-done');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('ui').menu.close());
 await p.waitForTimeout(500);
+// sampled through the press: a jump can land again before a single late look (~350 ms)
 const jumped = async () => {
-  await p.keyboard.down('KeyJ'); await p.waitForTimeout(150); await p.keyboard.up('KeyJ');
-  await p.waitForTimeout(250);
-  return p.evaluate(() => { const m = window.__ENGINE__.ctx.peek('player').movement; return !m.grounded || m.velocity.y > 0.1 || m.state === 'jump' || m.state === 'fall'; });
+  const air = () => p.evaluate(() => { const m = window.__ENGINE__.ctx.peek('player').movement; return !m.grounded || m.velocity.y > 0.1 || m.state === 'jump' || m.state === 'fall'; });
+  let up = false;
+  await p.keyboard.down('KeyJ');
+  for (let i = 0; i < 4; i++) { up ||= await air(); await p.waitForTimeout(40); }
+  await p.keyboard.up('KeyJ');
+  for (let i = 0; i < 6; i++) { up ||= await air(); await p.waitForTimeout(40); }
+  await p.waitForTimeout(600); // land before the next step
+  return up;
 };
 if (!(await jumped())) fail('pressing J did not jump');
 else console.log('J jumps');
