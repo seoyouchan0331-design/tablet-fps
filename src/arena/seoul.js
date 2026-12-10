@@ -489,12 +489,7 @@ function hanok() {
 function street() {
   const out = [];
   const S = { noEdge: true };
-  // the convenience store front on the west wall: glass, a striped awning, a sign band
-  out.push(slab(38, 38.12, -27, -17, 0.2, 2.6, { ...S, deco: true, c: 0x9fd0de }));
-  out.push(slab(38, 39.6, -27.4, -16.6, 2.7, 2.95, { ...S, deco: true, c: 0xf1e7d4 }));
-  out.push(slab(38, 38.15, -27.4, -16.6, 3.1, 3.9, { ...S, deco: true, c: 0x3d9b5a }));
-  out.push(slab(39.4, 40.2, -23.4, -22.6, 0, 0.75, { ...S, c: 0xf3f3f0 })); // the plastic table
-  out.push(slab(39.0, 40.2, -27, -25.6, 0, 0.9, { ...S, c: 0x3e9e4c })); // drink crates
+  out.push(...convenienceStore());
   out.push(slab(42.5, 43.6, -13.6, -12.4, 0, 1.0, HID), look('sl_boxes', 43.05, -13, 0xc9a36a)); // delivery boxes
   // vending machines against the north wall
   [0xd9733a, 0x5f9fd0, 0xc9ccd0, 0x3f8f63].forEach((c, i) => out.push(slab(40 + i * 1.2, 41.1 + i * 1.2, -30, -29.1, 0, 1.9, HID), look('sl_vending', 40.55 + i * 1.2, -29.55, c)));
@@ -512,7 +507,7 @@ function street() {
   for (const [x, z] of [[49, -27.5], [60, -12]]) {
     out.push(slab(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 0, 0.8, HID), look('sl_cplanter', x, z, 0xbab4a8));
     out.push(slab(x - 0.1, x + 0.1, z - 0.1, z + 0.1, 0.6, 2.6, { ...S, deco: true, c: 0x6b4a30 }));
-    out.push(look('sl_crownsmall', x, z, 0x7fae4f, 0.3));
+    out.push(look('sl_crownsmall', x, z, 0x7fae4f, 0.3), look('sl_crownsmall_dk', x, z, 0x557f3e, 0.3));
   }
   // the electric pole
   out.push(slab(67.6, 68, -7.6, -7.2, 0, 8, HID), look('sl_pole', 67.8, -7.4, 0x8d8f91), look('sl_polearm', 67.8, -7.4, 0x5d5f62));
@@ -545,7 +540,7 @@ function market() {
   }
   // the zelkova on its round stone bench (the bench and trunk block, the crown is drawn)
   out.push(slab(4, 9, 8, 13, 0, 0.6, HID), slab(6, 7, 10, 11, 0.6, 4.2, HID));
-  out.push(look('sl_treebench', 6.5, 10.5, RIM), look('sl_trunk', 6.5, 10.5, 0x6b4a30, 0.6), look('sl_crownbig', 6.5, 10.5, 0x7fae4f, 0.4));
+  out.push(look('sl_treebench', 6.5, 10.5, RIM), look('sl_trunk', 6.5, 10.5, 0x6b4a30, 0.6), look('sl_crownbig', 6.5, 10.5, 0x7fae4f, 0.4), look('sl_crownbig_dk', 6.5, 10.5, 0x557f3e, 0.4));
   // the food cart under a canvas roof
   out.push(slab(-15, -13.6, -2, 0.2, 0, 1.2, HID));
   out.push(look('sl_foodcart', -14.3, -0.9, WOOD), look('sl_foodcanopy', -14.3, -0.9, 0xe9dcc0));
@@ -615,7 +610,8 @@ function terrace() {
   // pines (trunk solid, crown drawn)
   for (const [x, z] of [[13, -48], [39, -41.5], [26, -47.5]]) {
     out.push(slab(x - 0.25, x + 0.25, z - 0.25, z + 0.25, y, y + 4.5, HID));
-    out.push(look('sl_trunk', x, z, 0x6b4a30, y), look('sl_pinecrown', x, z, 0x4f7a3f, y));
+    // (turned round: the limbs reach south, away from the map's north edge)
+    out.push(look('sl_pinetrunk', x, z, 0x7a4a34, y, Math.PI), look('sl_pinecrown', x, z, 0x3f6b45, y, Math.PI));
   }
   // the notice board against the north wall, stone benches
   out.push(slab(17, 19.4, -50, -49.7, y, y + 2.2, { ...S, c: WOOD }));
@@ -631,12 +627,28 @@ function village() {
   return [V('sl_v_roof', 0x4a4744), V('sl_v_soffit', 0x5a3d2a), V('sl_v_ridge', 0x37322f), V('sl_v_gable', 0x7b4a2b),
     V('sl_v_wood', 0x6b4329), V('sl_v_frame', 0x4f2f1e), V('sl_v_paper', 0xf3e8cf),
     // the yards, gardens, shops and corridor (the empty-space plan)
-    V('sl_v_plaster', 0xe6dcc6), V('sl_v_yard', 0xc9a978), V('sl_v_grass', 0x8fae6a), V('sl_v_leaf', 0x5f8f4a),
+    V('sl_v_plaster', 0xe6dcc6), V('sl_v_yard', 0xc9a978), V('sl_v_grass', 0x8fae6a), V('sl_v_leaf', 0x6f9e4c), V('sl_v_leaf2', 0x4c7a3d),
     V('sl_v_pine', 0x3f6b45), V('sl_v_trunk', 0x5b4330), V('sl_v_fruit', 0xe0782a), V('sl_v_jar', 0x5a3220),
     V('sl_v_stone', 0x9d988e), V('sl_v_water', 0x5f9fb8), V('sl_v_lotus', 0xe8a0b8), V('sl_v_red', 0xa8322b),
     V('sl_v_awn_r', 0xb5413a), V('sl_v_awn_b', 0x3e4f8a), V('sl_v_awn_y', 0xc9a13a),
     V('sl_v_glass', 0x9fc8dc), V('sl_v_shop', 0x2e2620)];
 }
+// ---- the convenience store on the C street's west wall (tools/blender/seoulcvs.py): the shop
+// front, canopy and sign drawn over the wall (depth-offset, b.over); outside, two parasol tables,
+// the ice-cream freezer, recycling bins and drink crates, each with a plain collider
+function convenienceStore() {
+  const C = (name, c) => ({ ...look(`sl_cvs_${name}`, 38, -22, c), over: true });
+  const out = [C('glass', 0x7fb3c9), C('glare', 0xdcf1f7), C('frame', 0xeef0f2), C('dark', 0x3a3f45), C('sign', 0xf7f6f1),
+    C('green', 0x2f9a58), C('orange', 0xee7a2c), C('light', 0xfffbe8), C('yellow', 0xf4c63d), C('red', 0xd8443a),
+    C('blue', 0x2f6fc0), C('table', 0xf2f2ee), C('crate', 0x3a9a4e), C('crate2', 0xc9473d), C('bottle', 0x6b4a2e)];
+  // (Blender y is -(z + 22): the model's y 2.6 and 4.6 are the tables at z -24.6 and -26.6)
+  for (const z of [-24.6, -26.6]) out.push(slab(39.55, 40.95, z - 0.7, z + 0.7, 0, 0.75, HID));
+  out.push(slab(38.2, 38.9, -20.3, -18.9, 0, 0.86, HID)); // the freezer
+  out.push(slab(38.13, 38.62, -18.0, -16.54, 0, 0.92, HID)); // the bins
+  out.push(slab(38.15, 38.6, -29.2, -28.08, 0, 0.9, HID)); // the crates
+  return out;
+}
+
 // ---- the street: the modern lots' buildings (shops, offices, apartments, the glass office),
 // one model per colour in world coordinates (tools/blender/seoulstreet.py from SEOUL_LOTS)
 function streetBuildings() {

@@ -7,6 +7,7 @@ Units are metres. Blender X = the game's x, Blender Y = the game's -z, Z up.
 Every prop's origin is its footprint centre at floor level. Low poly for tablets.
 """
 import bpy, bmesh, math, sys, os
+from mathutils import Vector
 
 out = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else '.'
 os.makedirs(out, exist_ok=True)
@@ -189,25 +190,64 @@ lip = cyl(2.7, 0.1, z=0.62, verts=8, rot=(0, 0, math.pi / 8))
 boolean(lip, cyl(1.6, 0.4, z=0.62, verts=8, rot=(0, 0, math.pi / 8)))
 export('sl_treebench')
 
-reset()  # a tree trunk with two limbs, 3.6 high
-cyl(0.42, 3.6, z=1.8, verts=8, r2=0.26)
-cyl(0.16, 1.6, 0.45, 0, 3.4, verts=6, rot=(0, 0.6, 0))
-cyl(0.14, 1.4, -0.4, 0.2, 3.3, verts=6, rot=(-0.2, -0.6, 0))
+def soft(r, x, y, z, sz=0.85):
+    """A soft leaf cluster: a rounder sphere than blob's faceted one."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=r, location=(x, y, z))
+    o = bpy.context.object
+    o.scale = (1, 1, sz)
+    bpy.ops.object.transform_apply(scale=True)
+    return o
+
+
+def limb(p, q, r1, r2, verts=6):
+    """A tapered limb from p to q (Blender coordinates)."""
+    p, q = Vector(p), Vector(q)
+    d = q - p
+    bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=r2, depth=d.length, location=(p + q) / 2,
+                                    rotation=d.to_track_quat('Z', 'Y').to_euler())
+    return bpy.context.object
+
+
+reset()  # the zelkova's trunk: a flared foot, a short bole that forks into three limbs
+cyl(0.62, 0.5, z=0.25, verts=9, r2=0.4)
+cyl(0.4, 2.6, z=1.8, verts=9, r2=0.3)
+for q in [(1.6, 0.3, 4.6), (-1.4, 0.8, 4.5), (0.2, -1.5, 4.7), (0.1, 0.4, 5.2)]:
+    limb((0, 0, 2.9), q, 0.22, 0.09)
 export('sl_trunk')
 
-reset()  # the zelkova's crown (drawn only): leafy lumps in a 7 m spread
-for x, y, z, r in [(0, 0, 5.6, 1.9), (-1.8, 0.6, 5.2, 1.5), (1.7, -0.5, 5.3, 1.6), (0.3, 1.8, 5.0, 1.4), (-0.4, -1.8, 5.1, 1.4), (0.6, 0.3, 6.6, 1.3), (-1.2, -0.8, 6.2, 1.1), (1.4, 1.2, 6.0, 1.0)]:
-    blob(r, x, y, z, sz=0.75)
+ZEL = [(0, 0, 6.0, 2.0), (1.9, 0.5, 5.4, 1.5), (-1.8, 0.9, 5.3, 1.45), (0.4, -1.9, 5.4, 1.45), (-0.9, -1.2, 5.9, 1.2),
+       (1.0, 1.6, 6.0, 1.2), (0.3, 0.2, 7.1, 1.25)]
+reset()  # the zelkova's crown (drawn only): soft clusters in a 7.5 m dome
+for x, y, z, r in ZEL:
+    soft(r, x, y, z, 0.78)
 export('sl_crownbig')
 
-reset()  # a street tree's crown (drawn only)
-for x, y, z, r in [(0, 0, 3.0, 0.75), (-0.45, 0.2, 2.75, 0.55), (0.45, -0.2, 2.8, 0.55), (0.1, 0.45, 3.45, 0.5)]:
-    blob(r, x, y, z, sz=0.85)
+reset()  # its shade: darker clusters under the dome's skirt
+for x, y, z, r in [(0, 0, 4.9, 2.3), (1.6, 0.6, 4.7, 1.3), (-1.5, 0.7, 4.6, 1.3), (0.2, -1.6, 4.7, 1.3)]:
+    soft(r, x, y, z, 0.5)
+export('sl_crownbig_dk')
+
+reset()  # a street tree's trunk-top and crown (drawn only): an upright oval of clusters
+for x, y, z, r in [(0, 0, 3.15, 0.8), (0.42, 0.18, 2.85, 0.58), (-0.4, 0.22, 2.9, 0.56), (0.05, -0.42, 2.9, 0.56), (0, 0.05, 3.75, 0.55)]:
+    soft(r, x, y, z, 0.9)
 export('sl_crownsmall')
 
-reset()  # a pine's crown (drawn only): flat layered pads
-for x, y, z, r in [(0, 0, 4.8, 1.6), (0.7, 0.4, 5.3, 1.0), (-0.7, -0.3, 5.25, 1.0), (0, 0, 5.6, 0.8)]:
-    blob(r, x, y, z, sz=0.32)
+reset()  # its shade
+soft(0.75, 0, 0, 2.55, 0.55)
+export('sl_crownsmall_dk')
+
+reset()  # a red pine's trunk: it bends twice and leans; three limbs reach out level
+pts = [(0, 0, 0), (0.12, 0, 1.6), (0.45, 0.1, 3.0), (0.38, 0.28, 4.1), (0.08, 0.4, 5.0)]
+for k in range(len(pts) - 1):
+    limb(pts[k], pts[k + 1], 0.27 - 0.04 * k, 0.27 - 0.04 * (k + 1), 7)
+for p, q in [((0.45, 0.12, 3.1), (2.0, 0.45, 3.6)), ((0.4, 0.24, 3.8), (-1.5, -0.3, 4.3)), ((0.25, 0.35, 4.5), (0.8, 1.7, 4.9))]:
+    limb(p, q, 0.1, 0.05, 5)
+export('sl_pinetrunk')
+
+reset()  # its needles (drawn only): a flat pad on each limb and a crown pad
+for x, y, z, r in [(2.05, 0.45, 3.75, 1.25), (2.5, 0.1, 3.95, 0.7), (-1.6, -0.3, 4.45, 1.15), (0.85, 1.75, 5.05, 1.0),
+                   (0.1, 0.45, 5.3, 1.15), (-0.2, 0.6, 5.65, 0.7)]:
+    soft(r, x, y, z, 0.36)
 export('sl_pinecrown')
 
 # ---------------------------------------------------------------- market --

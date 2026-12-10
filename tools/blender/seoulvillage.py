@@ -17,7 +17,7 @@ stop flush against a higher one or at the map's edge.
 """
 import bpy, bmesh, math, sys, os, json, random
 from collections import defaultdict
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hanoklib import *  # noqa: E402,F403
 
@@ -273,20 +273,56 @@ def walls_round(lot, skip=(), cut=None):
             if side == 'e': pwall(x1 - WT, x1, b0, b1, L)
 
 
+def rod(c, p, q, r1, r2, seg=6):
+    """A tapered limb from p to q (game coordinates x, z, height y)."""
+    a, b = Vector((p[0], -p[1], p[2])), Vector((q[0], -q[1], q[2]))
+    d = b - a
+    rot = d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    bmesh.ops.create_cone(B[c], cap_ends=True, cap_tris=False, segments=seg, radius1=r1, radius2=r2, depth=d.length,
+                          matrix=Matrix.Translation((a + b) / 2) @ rot)
+
+
+def puff(c, x, z, y, r, squash=0.85):
+    """A soft leaf cluster: a rounder sphere than the faceted icosahedron."""
+    ico(c, x, z, y, r, 2, squash)
+
+
 def tree(x, z, y, kind='leaf', s=1.0):
+    """A stylised tree: a flared trunk that forks into limbs, a crown of soft clusters over
+    darker ones (the shade inside it). Pines lean, with flat pads of needles on bare limbs."""
+    rnd = random.Random(int(x * 31 + z * 7))
+    turn = rnd.uniform(0, 6.28)
+    at = lambda u, v: (x + (u * math.cos(turn) - v * math.sin(turn)) * s, z + (u * math.sin(turn) + v * math.cos(turn)) * s)
     if kind == 'pine':
-        cone('trunk', x, z, y, 3.0 * s, 0.16 * s, 0.1 * s, 6)
-        for i, (r, h) in enumerate(((1.6, 0.55), (1.25, 0.55), (0.85, 0.5))):
-            ico('pine', x + 0.25 * (i - 1) * s, z + 0.15 * (1 - i) * s, y + (2.3 + 0.55 * i) * s, r * s, 1, squash=h / r)
+        # a red pine: the trunk bends twice; limbs reach out level; a pad of needles on each
+        pts = [(0, 0, 0), (0.1, 0.0, 1.4), (0.38, 0.1, 2.6), (0.3, 0.22, 3.5), (0.05, 0.3, 4.2)]
+        P = [(*at(u, v), y + h * s) for u, v, h in pts]
+        for k in range(len(P) - 1):
+            rod('trunk', P[k], P[k + 1], (0.2 - 0.035 * k) * s, (0.2 - 0.035 * (k + 1)) * s)
+        for (u0, v0, h0), (u1, v1, h1), r in [((0.35, 0.12, 2.7), (1.5, 0.35, 3.1), 0.95), ((0.3, 0.2, 3.3), (-1.2, -0.25, 3.7), 0.9),
+                                               ((0.2, 0.27, 3.9), (0.6, 1.25, 4.25), 0.75)]:
+            a, b = (*at(u0, v0), y + h0 * s), (*at(u1, v1), y + h1 * s)
+            rod('trunk', a, b, 0.07 * s, 0.04 * s, 5)
+            puff('pine', b[0], b[1], b[2] + 0.12 * s, r * s, 0.38)
+        top = P[-1]
+        puff('pine', top[0], top[1], top[2] + 0.25 * s, 0.85 * s, 0.45)
         return
-    cone('trunk', x, z, y, 2.4 * s, 0.15 * s, 0.1 * s, 6)
-    for dx, dz, dy, r in ((0, 0, 3.0, 1.25), (0.7, 0.3, 2.7, 0.95), (-0.6, -0.4, 2.75, 0.95)):
-        ico('leaf', x + dx * s, z + dz * s, y + dy * s, r * s, 1)
+    # broadleaf / persimmon: a flared trunk, two limbs into the crown
+    cone('trunk', x, z, y, 0.35 * s, 0.24 * s, 0.15 * s, 7)
+    cone('trunk', x, z, y + 0.35 * s, 1.75 * s, 0.15 * s, 0.11 * s, 7)
+    fork = (x, z, y + 2.0 * s)
+    for u, v, h in ((0.55, 0.15, 2.85), (-0.45, -0.3, 2.8), (0.05, -0.1, 3.2)):
+        rod('trunk', fork, (*at(u, v), y + h * s), 0.1 * s, 0.05 * s, 5)
+    cy = y + 3.05 * s
+    puff('leaf2', x, z, cy - 0.4 * s, 1.0 * s, 0.55)  # the shade under the crown
+    puff('leaf', x, z, cy + 0.15 * s, 0.95 * s)
+    for k in range(3):
+        a = turn + 0.6 + k * 2.094
+        puff('leaf', x + math.cos(a) * 0.72 * s, z + math.sin(a) * 0.72 * s, cy - 0.05 * s + 0.12 * math.sin(k * 2.1) * s, 0.68 * s)
     if kind == 'kaki':
-        rnd = random.Random(int(x * 31 + z * 7))
-        for _ in range(7):
-            a, q = rnd.random() * 6.28, rnd.uniform(0.6, 1.2) * s
-            ico('fruit', x + math.cos(a) * q, z + math.sin(a) * q, y + rnd.uniform(2.5, 3.4) * s, 0.12, 0)
+        for _ in range(8):
+            a, q = rnd.random() * 6.28, rnd.uniform(0.85, 1.25) * s
+            ico('fruit', x + math.cos(a) * q, z + math.sin(a) * q, cy + rnd.uniform(-0.45, 0.35) * s, 0.12, 1)
 
 
 def jars(x, z, y, n=5):
