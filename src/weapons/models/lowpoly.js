@@ -380,7 +380,8 @@ function plain(asm) {
 /** Swap in the Blender model's body and moving parts where it has them (`key`: guns.json entry). */
 function sculpt(id, model, key = id) {
   const have = new Set(sculptedParts(key));
-  const [retPart, retPos] = RETICLE[id] ?? [];
+  // a skin's own model has no red sphere: the viewmodel draws its reticle in the skin's style
+  const [retPart, retPos] = key === id ? RETICLE[id] ?? [] : [];
   const extra = (part) =>
     part === retPart
       ? () => {

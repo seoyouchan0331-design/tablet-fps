@@ -172,6 +172,7 @@ export class WeaponSystem {
       // A skinned gun is always the low-poly one (skins recolour its slots).
       const skin = this._skinOf(id);
       const model = ctx.config.q?.lite || !builders[id] || skin !== 'default' ? lowpoly(id, modelOf(id, skin)) : builders[id]();
+      model.reticle = getSkin(id, skin).reticle ?? null;
       const entry = this.viewmodel.addWeapon(model, def);
       tris += entry.tris;
       this.states.set(id, {
@@ -330,6 +331,8 @@ export class WeaponSystem {
       const model = wantLow ? lowpoly(id, key) : this._builders[id]();
       this.viewmodel.replaceWeapon(model, entry.def);
     }
+    const now = this.viewmodel.weapons.get(id);
+    if (now) now.model.reticle = getSkin(id, skin).reticle ?? null;
     this.mats.paint?.(id, skin);
   }
 

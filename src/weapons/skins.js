@@ -19,7 +19,8 @@
  *
  * A premium skin can also bring its own model: `model: 'gilded'` builds the gun
  * from guns.json key 'rifle@gilded' (tools/blender/guns.py) instead of the
- * standard sculpt, same rig. `bundle` groups skins sold together.
+ * standard sculpt, same rig. `reticle: { color, shape: 'dot'|'chevron' }` styles
+ * the sight's reticle. `bundle` groups skins sold together.
  *
  *   skinsFor('rifle')            every skin of a gun, default first
  *   getSkin('rifle', id)         that skin, or the default when unknown
@@ -85,12 +86,15 @@ export const BUNDLES = { 'gilded-edge': 'GILDED EDGE' };
 const GILDED = {
   body: { color: 0x1a1c21, rough: 0.42, metal: 0.55, edge: 0.05 },
   accent: { color: 0xf7c84e, rough: 0.24, metal: 0.88, edge: 0.3 },
-  metal: { color: 0x2b2f36, rough: 0.35, metal: 0.8, edge: 0.06 },
+  metal: { color: 0xc99a45, rough: 0.34, metal: 1.0, edge: 0.18 },
   dark: { color: 0x0f1013, rough: 0.5, metal: 0.3, edge: 0.04 },
   grip: { color: 0x141518, rough: 0.8, metal: 0.0, edge: 0.03 },
   glow: { color: 0xffe2a0, rough: 0.4, metal: 0.0, glow: 2.2 },
 };
-SKINS.get('rifle').push({ id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED });
+SKINS.get('rifle').push({
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED,
+  reticle: { color: 0xffb526, shape: 'chevron' },
+});
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;
 

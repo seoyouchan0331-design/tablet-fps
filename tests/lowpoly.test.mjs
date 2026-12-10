@@ -139,8 +139,8 @@ test('a skin with its own model (GILDED EDGE rifle) keeps the rifle rig and stay
     tris += s.tris;
     s.keys.forEach((k) => keys.add(k));
   }
-  assert.ok(tris < 6000, `${tris} tris`);
-  assert.ok(keys.has('lp_glow') && keys.has('lp_accent_rifle') && keys.has('lp_reticle'), [...keys].join());
+  assert.ok(tris < 9000, `${tris} tris`); // one gun in first person; premium skins may spend more
+  assert.ok(keys.has('lp_glow') && keys.has('lp_accent_rifle') && !keys.has('lp_reticle'), [...keys].join()); // the skin styles the viewmodel's reticle
   // nothing ahead of the optic rises into the ADS window (y > 0.105 forward of the tube and its rail)
   const body = lp.body.build();
   for (const [k, g] of body) {

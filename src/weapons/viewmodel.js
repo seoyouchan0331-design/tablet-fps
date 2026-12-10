@@ -228,6 +228,22 @@ export class Viewmodel {
     this.dotHalo = new THREE.Mesh(halo, mats.reticle(0xff2a0c, 0.34));
     this.dotRim = new THREE.Mesh(rim, mats.reticleOutline(0.85));
     this.dotRing = new THREE.Mesh(ring, mats.reticle(0xff1206, 0.95 * 0.5));
+    // Skin reticles (skins.js `reticle`): a chevron whose tip is the aim point, in the
+    // skin's colour; the standard red circle-dot otherwise. Swapped in _reticleStyle.
+    const chev = (pts) => {
+      const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      return new THREE.ShapeGeometry(sh);
+    };
+    this._styles = {
+      dot: { core, rim, color: 0xff1206, halo: 0xff2a0c },
+      chevron: {
+        core: chev([[0, 0.5], [1.95, -1.4], [1.5, -1.85], [0, -0.38], [-1.5, -1.85], [-1.95, -1.4]]),
+        rim: chev([[0, 0.95], [2.4, -1.45], [1.5, -2.35], [0, -0.85], [-1.5, -2.35], [-2.4, -1.45]]),
+      },
+    };
+    this._reticleGeo.push(this._styles.chevron.core, this._styles.chevron.rim);
+    this._mats = mats;
+    this._styleKey = 'dot:16716294';
     this.dotHalo.renderOrder = 19;
     this.dotRim.renderOrder = 20;
     this.dotRing.renderOrder = 20;
@@ -1134,6 +1150,7 @@ export class Viewmodel {
      * with the halo at 1.6x and the segmented ring at 3.2x, both scaled off the
      * same number so the reticle never changes shape.
      */
+    this._reticleStyle(this.active?.model?.reticle);
     const coreR = s * lerp(0.00385, 0.00655, ads);
     this.dotCore.scale.setScalar(coreR);
     this.dotRim.scale.setScalar(coreR);
@@ -1145,6 +1162,22 @@ export class Viewmodel {
     // The halo is a bloom seed, not a glow: 6% at 1.6x the core radius adds ~1 px
     // of soft falloff and nothing else.
     this.dotHalo.material.opacity = alpha * 0.06;
+  }
+
+  /** Dress the sight's reticle for the active weapon's skin ({ color, shape } or null = red dot). */
+  _reticleStyle(spec) {
+    const shape = spec?.shape === 'chevron' ? 'chevron' : 'dot';
+    const color = spec?.color ?? 0xff1206;
+    const key = `${shape}:${color}`;
+    if (key === this._styleKey) return;
+    this._styleKey = key;
+    const st = this._styles[shape];
+    const m = this._mats;
+    this.dotCore.geometry = st.core;
+    this.dotRim.geometry = st.rim;
+    this.dotCore.material = m.reticle(color, 0.95);
+    this.dotRing.material = m.reticle(color, 0.95 * 0.5);
+    this.dotHalo.material = m.reticle(spec ? color : 0xff2a0c, 0.34);
   }
 
   /* ====================================================================== */
