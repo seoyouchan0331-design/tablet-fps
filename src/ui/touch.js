@@ -160,6 +160,11 @@ export class TouchControls {
     this.root.addEventListener('touchmove', this._onMove, opt);
     this.root.addEventListener('touchend', this._onEnd, opt);
     this.root.addEventListener('touchcancel', this._onEnd, opt);
+    this._onMouseDown = this._onMouseDown.bind(this);
+    this._onMouseUp = this._onMouseUp.bind(this);
+    this.root.addEventListener('pointerdown', this._onMouseDown);
+    addEventListener('pointerup', this._onMouseUp);
+    addEventListener('pointercancel', this._onMouseUp);
   }
 
   get settings() {
@@ -205,30 +210,67 @@ export class TouchControls {
   _onStart(e) {
     if (this.editing) return this._editStart(e);
     e.preventDefault(); // also suppresses emulated mouse events and double-tap zoom
+    // an iPad's mouse click, also sent as a touch: the mouse fires and looks by itself and
+    // presses the buttons through its pointer events (_onMouseDown), so the touch is skipped
+    if (this.input.touchFromMouse?.()) return;
     const ts = this.input.touchState;
-    const mouse = this.input.touchFromMouse?.(); // an iPad's mouse click, also sent as a touch
     for (const t of e.changedTouches) {
       const btn = t.target.closest?.('.tb');
-      if (mouse && !btn) continue; // the mouse fires and looks by itself; only buttons take its clicks
       if (btn?.dataset.zone === 'fire') {
         ts.start(t.identifier, t.clientX, t.clientY, 'fire');
         this.fireBtn.classList.add('held');
-      } else if (btn?.dataset.action === 'ads') {
-        this.input.toggleAds();
-      } else if (btn?.dataset.action === 'fps') {
-        this._detail = !this._detail;
-      } else if (LEAN_SIDE[btn?.dataset.code]) {
-        this.input.touchLean(LEAN_SIDE[btn.dataset.code], true);
-        this._held.set(t.identifier, btn);
-      } else if (btn?.dataset.code) {
-        this.input.touchButton(btn.dataset.code, true);
-        btn.classList.add('held');
-        this._held.set(t.identifier, btn);
+      } else if (btn) {
+        this._press(btn, t.identifier);
       } else {
         const zone = t.clientX < innerWidth * STICK_ZONE ? 'stick' : 'look';
         ts.start(t.identifier, t.clientX, t.clientY, zone);
       }
     }
+  }
+
+  /** A button goes down, held by `id` (a touch, or 'mouse'). */
+  _press(btn, id) {
+    if (btn.dataset.action === 'ads') {
+      this.input.toggleAds();
+    } else if (btn.dataset.action === 'fps') {
+      this._detail = !this._detail;
+    } else if (LEAN_SIDE[btn.dataset.code]) {
+      this.input.touchLean(LEAN_SIDE[btn.dataset.code], true);
+      this._held.set(id, btn);
+    } else if (btn.dataset.code) {
+      this.input.touchButton(btn.dataset.code, true);
+      btn.classList.add('held');
+      this._held.set(id, btn);
+    }
+  }
+
+  /** The button held by `id` (if any) comes up. */
+  _release(id) {
+    const btn = this._held.get(id);
+    if (!btn) return;
+    if (LEAN_SIDE[btn.dataset.code]) this.input.touchLean(LEAN_SIDE[btn.dataset.code], false);
+    else {
+      this.input.touchButton(btn.dataset.code, false);
+      btn.classList.remove('held');
+    }
+    this._held.delete(id);
+  }
+
+  /**
+   * A mouse on a touch screen (an iPad with a mouse or trackpad) clicks the on-screen
+   * buttons like a finger. FIRE stays the game's own mouse fire.
+   */
+  _onMouseDown(e) {
+    if (e.pointerType !== 'mouse' || this.editing || e.button !== 0) return;
+    const btn = e.target.closest?.('.tb');
+    if (!btn || btn.dataset.zone === 'fire') return;
+    e.preventDefault();
+    this._release('mouse');
+    this._press(btn, 'mouse');
+  }
+
+  _onMouseUp(e) {
+    if (e.pointerType === 'mouse') this._release('mouse');
   }
 
   _editStart(e) {
@@ -267,15 +309,7 @@ export class TouchControls {
     const ts = this.input.touchState;
     for (const t of e.changedTouches) {
       ts.end(t.identifier);
-      const btn = this._held.get(t.identifier);
-      if (btn && LEAN_SIDE[btn.dataset.code]) {
-        this.input.touchLean(LEAN_SIDE[btn.dataset.code], false);
-        this._held.delete(t.identifier);
-      } else if (btn) {
-        this.input.touchButton(btn.dataset.code, false);
-        btn.classList.remove('held');
-        this._held.delete(t.identifier);
-      }
+      this._release(t.identifier);
     }
     if (!ts.fire) this.fireBtn.classList.remove('held');
   }
@@ -336,6 +370,8 @@ export class TouchControls {
 
   dispose() {
     removeEventListener('resize', this._onResize);
+    removeEventListener('pointerup', this._onMouseUp);
+    removeEventListener('pointercancel', this._onMouseUp);
     this.input.touchState.cancelAll();
     this.root.remove();
     this.style.remove();

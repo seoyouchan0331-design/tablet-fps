@@ -277,7 +277,7 @@ export class Input {
 
   /** A point in the game itself (or the touch controls' open screen), never a button or panel. */
   _onGame(target) {
-    return target === this.canvas || (!!target?.closest?.('[data-hud]') && !target.closest('button'));
+    return target === this.canvas || (!!target?.closest?.('[data-hud]') && !target.closest('button, .tb:not(.fire)'));
   }
 
   _onMouseMove(e) {
