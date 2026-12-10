@@ -80,6 +80,7 @@ export class Input {
     // Safari on an iPad turns a mouse click into a touch as well (touchClickFromMouse).
     this._ptrType = '';
     this._ptrDownAt = -1e9;
+    this._ptrDown = { type: '', x: 0, y: 0 };
     this._ptrBtnAt = [];
     /** Mouse buttons held (so touch fire syncing never lets go of a held mouse button). */
     this._mouseBtn = new Set();
@@ -242,15 +243,25 @@ export class Input {
     this._ptrType = e.pointerType || '';
     if (e.type === 'pointerdown') {
       this._ptrDownAt = performance.now();
+      const d = this._ptrDown;
+      d.type = e.pointerType || '';
+      d.x = e.clientX;
+      d.y = e.clientY;
       if (e.pointerType === 'mouse') this._mouseDown(e, true);
     } else if (e.type === 'pointerup' && e.pointerType === 'mouse') {
       this._onMouseUp(e);
     }
   }
 
-  /** The touch a mouse click on an iPad also makes: the touch controls leave it alone. */
-  touchFromMouse() {
-    return this._ptrType === 'mouse' && performance.now() - this._ptrDownAt < 400;
+  /**
+   * Is this touch the one a mouse click on an iPad also makes? Only where the mouse just
+   * went down, at the same spot: a finger that lands meanwhile (mouse to look and fire,
+   * thumb on SWAP) is a real touch.
+   */
+  touchFromMouse(x, y) {
+    const d = this._ptrDown;
+    return d.type === 'mouse' && performance.now() - this._ptrDownAt < 400 &&
+      Math.abs(x - d.x) < 6 && Math.abs(y - d.y) < 6;
   }
 
   _mouseDown(e, fromPointer) {
@@ -453,7 +464,10 @@ export class Input {
     this.stick.moveX += ts.axis.x;
     this.stick.moveY -= ts.axis.y;
     // Fire / sprint as held virtual codes so pressed/released edges still work.
-    this._syncHeld('Mouse0', ts.fire || this._mouseBtn.has(0));
+    // a FIRE tap that came and went between two frames still counts as one frame held
+    const tap = ts.fireTap;
+    ts.fireTap = false;
+    this._syncHeld('Mouse0', ts.fire || tap || this._mouseBtn.has(0));
     this._syncHeld('TouchSprint', ts.sprint);
   }
 

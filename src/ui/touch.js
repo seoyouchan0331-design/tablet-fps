@@ -210,11 +210,11 @@ export class TouchControls {
   _onStart(e) {
     if (this.editing) return this._editStart(e);
     e.preventDefault(); // also suppresses emulated mouse events and double-tap zoom
-    // an iPad's mouse click, also sent as a touch: the mouse fires and looks by itself and
-    // presses the buttons through its pointer events (_onMouseDown), so the touch is skipped
-    if (this.input.touchFromMouse?.()) return;
     const ts = this.input.touchState;
     for (const t of e.changedTouches) {
+      // an iPad's mouse click, also sent as a touch: the mouse fires and looks by itself and
+      // presses the buttons through its pointer events (_onMouseDown), so the touch is skipped
+      if (this.input.touchFromMouse?.(t.clientX, t.clientY)) continue;
       const btn = t.target.closest?.('.tb');
       if (btn?.dataset.zone === 'fire') {
         ts.start(t.identifier, t.clientX, t.clientY, 'fire');

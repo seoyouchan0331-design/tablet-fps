@@ -738,7 +738,11 @@ export class WeaponSystem {
       // Fixed slots: 1 the secondary, 2 the primary (3 the knife, see knife.js).
       if (input.pressed('Digit1')) this.setWeapon(this.loadout.secondary);
       if (input.pressed('Digit2')) this.setWeapon(this.loadout.primary);
-      if (input.actionPressed('swapWeapon') || input.wheel) this.setWeapon(this.loadout.other(this.activeId));
+      // a swap pressed while a switch is still going is kept for a moment, not dropped
+      if (input.actionPressed('swapWeapon') || input.wheel) this._swapWant = 0.5;
+      if (this._swapWant > 0) {
+        this._swapWant = this.setWeapon(this.loadout.other(this.activeId)) ? 0 : this._swapWant - dt;
+      }
       this._runTrigger(dt, input.fire, input.firePressed, def, s);
       st.trigger = input.fire && this.canFire();
       // Auto-reload on a dry trigger pull, like every modern shooter.

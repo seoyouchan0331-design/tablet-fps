@@ -15,6 +15,7 @@ export class TouchState {
     this.axis = { x: 0, y: 0 }; // y > 0 is forward
     this.sprint = false;
     this.fire = false;
+    this.fireTap = false;
     /** For drawing the floating stick. */
     this.stick = { active: false, ox: 0, oy: 0, x: 0, y: 0 };
     this._fingers = new Map(); // id -> { zone, x, y }
@@ -34,6 +35,7 @@ export class TouchState {
       this._setAxis(0, 0);
     } else if (zone === 'fire') {
       this.fire = true;
+      this.fireTap = true; // a tap shorter than a frame still fires once (read by the input)
     } else if (zone !== 'look') {
       return;
     }
@@ -79,6 +81,7 @@ export class TouchState {
 
   cancelAll() {
     for (const id of [...this._fingers.keys()]) this.end(id);
+    this.fireTap = false;
     this._look.x = this._look.y = 0;
   }
 
