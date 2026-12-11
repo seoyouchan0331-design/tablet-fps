@@ -375,17 +375,18 @@ function slash3() {
 }
 
 // =========================================================================
-// inspect: the hand up at the right, the back of it to the eye, the index
+// inspect: the hand up at the right, the palm to the eye, the index
 // out through the ring, and the kunai spinning on it (anticlockwise, a turn
 // every 0.3 s, a plane nearly square to the eye) for as long as it is left
 // to; `loop` is the stretch that repeats, each press of inspect again spins
 // it faster (knife.js)
 // =========================================================================
 const SPIN_AT = [0.715, 0.56, 0.55]; // the ring on the raised index
-const SPIN_N = nrm([0.2, 0.3, 0.93]); // its axis: along the finger, the back of the hand to the eye
-// the hand: on its side, the back up and to the eye, the fingers off to the left
-// and away (the hand holds as if the knife lay along them)
-const SPIN = { r: lie([-0.9, 0.3, -0.3], [0.2, 0.6, 0.75]), n: SPIN_N };
+const SPIN_N = nrm([0.2, 0.3, 0.93]); // its axis: along the finger, nearly at the eye
+// the hand: the palm to the eye, the fingers up and off to the left, the
+// ring over the index (the hand holds as if the knife lay along them)
+const SPIN = { r: lie([-0.7, 0.6, -0.3], [-0.3, -0.2, -0.93]), n: SPIN_N };
+const BOB = 0.004; // m: the hand's bob with each turn
 const SPIN_RATE = 1200; // degrees a second (18 frames a turn in the clip)
 function inspect() {
   const t0 = 0.15, ramp = 0.15; // up into the hold, then up to speed
@@ -396,7 +397,11 @@ function inspect() {
   const keys = [idle(0), F(0.07, [0.6, 0.62, 0.48], [0.42, 0.52], IDLE_N, 'out')];
   for (let f = 0; t0 + f / 60 <= lp1 + 0.12; f++) {
     const t = +(t0 + f / 60).toFixed(4);
-    keys.push(T(t, SPIN_AT, angle(f / 60), SPIN));
+    // the hand bobs with the turns: down as the blade swings down past it, up as it comes over
+    const a = angle(f / 60);
+    const key = T(t, SPIN_AT, a, SPIN);
+    key.p = [key.p[0], key.p[1] + BOB * Math.sin((a * Math.PI) / 180) * Math.min(1, f / 60 / ramp), key.p[2]];
+    keys.push(key);
   }
   keys.spline = true;
   return withLeft(keys, [L(0, 'cup', 'cup'), L(0.12, 'low', 'open'), L(0.3, 'off')], {
