@@ -1351,8 +1351,408 @@ def shotgun_gilded():
     return parts
 
 
+
+# ------------------------------------------------------------------ HELLFIRE --
+def _bv(v):
+    from mathutils import Vector
+    return Vector(B(*v))
+
+def seg_rod(mat, r, p0, p1, seg=12, r1=None, **kw):
+    """Cylinder (or cone, r -> r1) between two game-space points (x, y, z)."""
+    a, b = _bv(p0), _bv(p1)
+    d = b - a
+    bpy.ops.mesh.primitive_cone_add(vertices=seg, radius1=r, radius2=r if r1 is None else r1, depth=d.length,
+                                    location=(a + b) / 2)
+    o = bpy.context.object
+    o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+    bpy.ops.object.transform_apply(rotation=True)
+    return tag(o, mat, **kw)
+
+def pipe(mat, pts, r, seg=10, rs=None, smooth=50):
+    """A round pipe swept along game-space points (x, y, z); rs: a radius per point (flares, tapers)."""
+    from mathutils import Vector
+    P = [Vector(p) for p in pts]
+    rs = rs or [r] * len(P)
+    v, prev_n = [], None
+    for i, p in enumerate(P):
+        t = (P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]).normalized()
+        n = Vector((1, 0, 0)) if prev_n is None else prev_n
+        n = (n - t * n.dot(t)).normalized()
+        if n.length < 1e-6:
+            n = Vector((0, 1, 0))
+        prev_n = n
+        bnm = t.cross(n)
+        for k in range(seg):
+            a = 2 * math.pi * k / seg
+            q = p + (n * math.cos(a) + bnm * math.sin(a)) * rs[i]
+            v.append(B(q.x, q.y, q.z))
+    m = len(P)
+    f = [list(range(seg))[::-1], [(m - 1) * seg + k for k in range(seg)]]
+    for i in range(m - 1):
+        f += [[i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k] for k in range(seg)]
+    o = tag(mesh_obj('pipe', v, f), mat, bevel=0)
+    o['smooth'] = smooth
+    return o
+
+def chain(mat, pts, R=0.0042, wire=0.00125, stretch=1.45):
+    """Real chain: oval links along game-space points, every other link turned a quarter round the line."""
+    from mathutils import Vector, Matrix
+    P = [Vector(p) for p in pts]
+    L = [0.0]
+    for a, b in zip(P, P[1:]):
+        L.append(L[-1] + (b - a).length)
+    step = 2 * (R * stretch - wire) * 0.92          # inner length of a link: the next one hooks through it
+    links, s, k = [], 0.0, 0
+    while s <= L[-1]:
+        i = max(j for j in range(len(L) - 1) if L[j] <= s) if s < L[-1] else len(L) - 2
+        u = (s - L[i]) / max(L[i + 1] - L[i], 1e-9)
+        c = P[i].lerp(P[i + 1], u)
+        t = (P[i + 1] - P[i]).normalized()
+        n0 = Vector((1, 0, 0))
+        n0 = (n0 - t * n0.dot(t)).normalized() if abs(t.dot(n0)) < 0.95 else Vector((0, 1, 0))
+        n = n0 if k % 2 == 0 else t.cross(n0)
+        y = n.cross(t)
+        bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=wire, major_segments=10, minor_segments=4,
+                                         location=(0, 0, 0))
+        o = bpy.context.object
+        o.scale = (stretch, 1, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        tb, yb, nb = _bv(t), _bv(y), _bv(n)
+        M = Matrix(((tb.x, yb.x, nb.x), (tb.y, yb.y, nb.y), (tb.z, yb.z, nb.z))).to_4x4()
+        M.translation = _bv(c)
+        o.matrix_world = M
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        tag(o, mat, bevel=0)
+        o['smooth'] = 60
+        links.append(o)
+        s += step; k += 1
+    return links
+
+def ering(mat, C, tilt, ao, bo, ai, bi, h0, h1, seg=36, **kw):
+    """An elliptical ring (or, with ai = bi = 0, a solid elliptical slab) on a plane through C (game x, y, z)
+    tilted `tilt` rad from level toward the back (+z): a runs along the gun, b across it; from h0 to h1 along
+    the plane's normal."""
+    ct, st_ = math.cos(tilt), math.sin(tilt)
+    nrm = (0, ct, st_); u = (0, -st_, ct)
+    def at(a, b, h, ang):
+        x = b * math.sin(ang); w = a * math.cos(ang)
+        return B(C[0] + x, C[1] + u[1] * w + nrm[1] * h, C[2] + u[2] * w + nrm[2] * h)
+    v = []
+    solid = ai <= 0
+    for (a, b) in ((ao, bo),) + (() if solid else ((ai, bi),)):
+        for h in (h0, h1):
+            v += [at(a, b, h, 2 * math.pi * k / seg) for k in range(seg)]
+    f = []
+    O0, O1 = 0, seg
+    for k in range(seg):
+        j = (k + 1) % seg
+        f.append([O0 + k, O0 + j, O1 + j, O1 + k])
+    if solid:
+        f += [list(range(seg))[::-1], list(range(seg, 2 * seg))]
+    else:
+        I0, I1 = 2 * seg, 3 * seg
+        for k in range(seg):
+            j = (k + 1) % seg
+            f.append([I0 + j, I0 + k, I1 + k, I1 + j])
+            f.append([O0 + j, O0 + k, I0 + k, I0 + j])
+            f.append([O1 + k, O1 + j, I1 + j, I1 + k])
+    return tag(mesh_obj('ering', v, f), mat, **kw)
+
+def quilt(mat, rivet, poly, Zf, Yf, x0, sx, hd, h, px0=None, out=None):
+    """Diamond-quilted leather on a side face (x = sx * x0): pillow pads (low pyramids, shaded round) on a
+    diamond lattice of half-diagonal hd sheet px, every pad wholly inside the [px, py] polygon; rivets
+    where four pads meet."""
+    xs = [q[0] for q in poly]; ys = [q[1] for q in poly]
+    v, f, corners = [], [], set()
+    j = 0
+    y = min(ys)
+    while y <= max(ys):
+        x = min(xs) + (j % 2) * hd
+        while x <= max(xs):
+            cs = [(x - hd, y), (x, y - hd), (x + hd, y), (x, y + hd)]
+            if all(_inside(c, poly) for c in cs):
+                b = len(v)
+                for cxp, cyp in cs:
+                    v.append(B(sx * x0, Yf(cyp), Zf(cxp)))
+                v.append(B(sx * (x0 + h), Yf(y), Zf(x)))
+                f += [[b + i, b + (i + 1) % 4, b + 4] if sx > 0 else [b + (i + 1) % 4, b + i, b + 4] for i in range(4)]
+                f.append([b + 3, b + 2, b + 1, b] if sx > 0 else [b, b + 1, b + 2, b + 3])
+                corners.update(cs)
+            x += 2 * hd
+        y += hd; j += 1
+    o = tag(mesh_obj('quilt', v, f), mat, bevel=0)
+    o['smooth'] = 70
+    objs = [o]
+    for cxp, cyp in corners:
+        n = sum(1 for dx, dy in ((hd, 0), (-hd, 0), (0, hd), (0, -hd)) if (round(cxp + dx, 3), round(cyp + dy, 3)) in
+                {(round(a, 3), round(b, 3)) for a, b in corners})
+        if n >= 3:
+            objs.append(ball(rivet, 0.0011, x=sx * (x0 + 0.0003), y=Yf(cyp), z=Zf(cxp)))
+    return objs
+
+def hellfire_dot(body, ACC, SAT, GLOW, sy):
+    """HELLFIRE sight: a chrome motorcycle headlamp - black housing round a clean round bore, a deep chrome
+    bezel with a glow ring, a chrome visor over the top, two swept chrome fins; on a black riser."""
+    body.append(side([[0.014, 0.096], [0.014, 0.121], [0.006, 0.1262], [-0.03, 0.1262], [-0.038, 0.121], [-0.044, 0.096]],
+                     0.018, 'lp_body', bevel=0.002))
+    for sx in (-1, 1):
+        body.append(ribbon([[0.012, 0.1215], [-0.034, 0.1215]], 0.0016, ACC, cx=sx * 0.0093, th=0.0008))
+        body.append(hexbolt(SAT, sx * 0.009, 0.110, -0.012, r=0.0021, side=sx))
+    shell = [(-0.012, 0.0205), (0.012, 0.0205), (0.0205, 0.012), (0.0205, -0.010), (0.011, -0.0195), (-0.011, -0.0195),
+             (-0.0205, -0.010), (-0.0205, 0.012)]
+    body.append(frame_tube('lp_body', shell, 0.0158, -0.037, 0.021, y=sy, seg=32, bevel=0.0012))
+    # the lamp's bezel: a deep chrome cup, stepped, with the glow ring on its face
+    body.append(tube(ACC, 0.0236, 0.0158, -0.052, -0.036, y=sy, seg=32, bevel=0.0012))
+    body.append(tube(ACC, 0.0212, 0.0158, -0.036, -0.031, y=sy, seg=32, bevel=0.0006))
+    body.append(tube(GLOW, 0.0206, 0.0172, -0.0528, -0.0516, y=sy, seg=32, bevel=0))
+    body.append(tube(ACC, 0.0196, 0.0158, 0.020, 0.026, y=sy, seg=32, bevel=0.0006))
+    body.append(tube(GLOW, 0.0178, 0.0158, 0.0256, 0.0266, y=sy, seg=32, bevel=0))
+    # visor over the lamp
+    body.append(blade([[0.016, 0.1615], [-0.012, 0.1655], [-0.044, 0.1688], [-0.064, 0.1702], [-0.05, 0.1612], [-0.02, 0.1605]],
+                      ACC, t=0.0075, e=0.0022, d=0.003))
+    for sx in (-1, 1):
+        body.append(ribbon([[0.01, 0.1632], [-0.046, 0.1668]], 0.0016, GLOW, cx=sx * 0.0074, th=0.0006))
+        # swept fins on the lamp's flanks
+        body.append(blade([[-0.044, sx * 0.0222], [-0.012, sx * 0.0212], [0.022, sx * 0.0302], [0.002, sx * 0.0246], [-0.036, sx * 0.0236]],
+                          ACC, cx=sy - 0.004, t=0.0012, e=0.0004, d=0.0012, axis='y'))
+
+
+def rifle_hellfire():
+    """HELLFIRE rifle (legendary), from its model sheet (tools/blender/ref/hellfire_rifle_sheet.jpg): a black
+    chopper turned into a rifle - chrome trim, quilted leather, a finned engine, exhaust pipes, a chain, and a
+    glowing socket on top that holds the skull (a separate model). hellfire_trace.py traces the black body's
+    silhouette (receiver, grip, stock: their widths from the top view) and the magazine; the chrome plates and
+    glow lines are drawn here in sheet px through the same map; everything round is modelled.
+    Materials: lp_accent_rifle mirror chrome, lp_metal dark chrome (hardware), lp_body black paint,
+    lp_grip black leather, lp_dark gunmetal, lp_glow hellfire orange.
+    The sheet is drawn at one height scale (1800 px/m) with its grip on the rig's grip; its long stock is
+    pressed to the rig's length. Nodes that follow it: muzzle, trigger, the support hand's handguard."""
+    ACC = 'lp_accent_rifle'
+    SAT = 'lp_metal'
+    GLOW = 'lp_glow'
+    T = json.load(open(os.path.join(HERE, 'ref', 'hellfire_rifle.json')))
+    M = T['map']
+    xa = [a for a, _ in M['xmap']]; za = [b for _, b in M['xmap']]
+    def Z(px):
+        if px <= xa[0]: return za[0] + (px - xa[0]) * (za[1] - za[0]) / (xa[1] - xa[0])
+        if px >= xa[-1]: return za[-1] + (px - xa[-1]) * (za[-1] - za[-2]) / (xa[-1] - xa[-2])
+        return float(np.interp(px, xa, za))
+    Y = lambda py: 0.075 + (M['bore'] - py) / M['ppm']
+    P = lambda pts: [[Z(px), Y(py)] for px, py in pts]
+    G = lambda px, py, x=0.0: (x, Y(py), Z(px))
+    bore, sy = 0.075, 0.142
+    HW = {'receiver': 0.0165, 'grip': 0.0135, 'stock': 0.0195}
+    body = []
+
+    # ---- black body: the traced silhouette, each zone at its width ----
+    rec = None
+    for zone, pieces in T['body'].items():
+        for k in pieces:
+            mat = 'lp_body'
+            o = side(k['outline'], 2 * HW[zone], mat, bevel=0.003, segs=1, angle=25)
+            for h in k['holes']:
+                cut(o, side(h, 0.08, 'x'))
+            if zone == 'receiver':
+                rec = o
+            body.append(o)
+    # the socket: an elliptical pit in the receiver's top, tilted to face the shooter, in a raised chrome bezel
+    # (the skull, a separate model, sits in it; its rim stays under the ADS window: top at y .129, behind the sight)
+    sc = (0.0, 0.1, Z(893))
+    tilt = 0.95
+    boss = ering('lp_body', sc, tilt, 0.034, 0.022, 0, 0, -0.03, 0.0, bevel=0.002)       # the boss it sits in
+    cut(boss, ering('x', sc, tilt, 0.0255, 0.0158, 0, 0, -0.014, 0.03))
+    body.append(boss)
+    cut(rec, ering('x', sc, tilt, 0.0255, 0.0158, 0, 0, -0.014, 0.03))
+    body.append(ering('lp_dark', sc, tilt, 0.0257, 0.016, 0, 0, -0.0145, -0.0125, bevel=0))
+    body.append(ering(ACC, sc, tilt, 0.0315, 0.0205, 0.0252, 0.0156, -0.004, 0.0028, bevel=0.0012))
+    body.append(ering(GLOW, sc, tilt, 0.0257, 0.016, 0.0236, 0.0142, -0.007, 0.002, bevel=0))
+    body.append(ering(GLOW, sc, tilt, 0.0236, 0.0142, 0.0212, 0.0124, -0.0135, -0.0115, bevel=0))   # a glow rim in the pit
+    # ---- chrome plates (sheet px), each raised past its zone's side and chamfered; the big ones swell ----
+    def chrome(pts, zone, loft=0.0, ch=0.0012, holes=()):
+        hw = HW[zone] + 0.0018
+        o = plate(P(pts), ACC, hw, ch)
+        for h in holes:
+            cut(o, side(P(h), 0.09, 'x'))
+        body.append(o)
+        if loft:
+            lo, _ = blade_loft(P(pts), ACC, HW[zone] + loft, step=0.012)
+            body.append(lo)
+        return o
+    # eye plate round the socket
+    eye = chrome([(700, 95), (760, 82), (830, 72), (862, 64), (930, 62), (975, 68), (1008, 74), (1024, 64), (1044, 90),
+                  (1020, 112), (965, 124), (925, 134), (903, 160), (884, 137), (840, 128), (790, 118), (745, 106)], 'receiver')
+    cut(eye, ering('x', sc, tilt, 0.0255, 0.0158, 0, 0, -0.03, 0.04))
+    chrome([(590, 97), (700, 92), (745, 106), (700, 103), (600, 106)], 'receiver')                  # top rib
+    chrome([(588, 100), (614, 104), (650, 138), (700, 168), (738, 194), (712, 197), (674, 181), (628, 156), (600, 126)],
+           'receiver', loft=0.0045)                                                                  # claw down to the mag well
+    chrome([(688, 196), (722, 191), (760, 212), (788, 247), (791, 272), (772, 263), (757, 292), (748, 258), (728, 232),
+            (700, 222)], 'receiver', loft=0.005)                                                     # mag-well collar
+    chrome([(1020, 66), (1050, 80), (1075, 104), (1120, 100), (1180, 111), (1110, 118), (1082, 130), (1072, 158),
+            (1110, 198), (1135, 214), (1100, 212), (1062, 186), (1030, 178), (992, 200), (955, 212), (986, 176),
+            (1030, 140), (1040, 110)], 'stock', loft=0.0045)                                         # the junction over the grip
+    chrome([(336, 80), (374, 76), (380, 184), (338, 184)], 'receiver', ch=0.002)                     # receiver's front collar
+    chrome([(785, 246), (900, 244), (906, 255), (880, 258), (871, 270), (861, 258), (790, 258)], 'grip')   # trigger guard
+    chrome([(752, 262), (790, 248), (792, 258), (762, 274)], 'grip')                                  # guard's front foot
+    # stock: a chrome frame round the quilted panel and the lower glow channel
+    stk = max(T['body']['stock'], key=lambda k: k['px'][1] - k['px'][0])
+    panel = [(1179, 122), (1240, 110), (1292, 106), (1360, 112), (1405, 135), (1414, 170), (1408, 215), (1395, 232),
+             (1342, 240), (1300, 232), (1250, 208), (1215, 180), (1192, 155)]
+    channel = [(1098, 150), (1140, 140), (1190, 162), (1235, 196), (1290, 234), (1250, 238), (1200, 224), (1140, 206),
+               (1102, 190)]
+    def band(outline, zone, d, cutoff=None):
+        # a chrome rim band d wide round a traced outline (its inside stays black)
+        o = plate(outline, ACC, HW[zone] + 0.0016, 0.0012)
+        cut(o, side(_inset(outline, d), 0.09, 'x'))
+        if cutoff:
+            cut(o, side(P(cutoff), 0.09, 'x'))
+        body.append(o)
+    band(stk['outline'], 'stock', 0.0062, [(1036, 56), (1102, 56), (1102, 236), (1036, 236)])
+    pr = plate(_inset(P(panel), -0.0048), ACC, HW['stock'] + 0.0016, 0.0012)      # the panel's rim
+    cut(pr, side(P(panel), 0.09, 'x'))
+    body.append(pr)
+    # grip: a chrome frame round its quilted panel
+    grp = max(T['body']['grip'], key=lambda k: k['px'][1] - k['px'][0])
+    gpanel = [(926, 224), (975, 210), (1010, 240), (1058, 318), (1050, 340), (986, 350), (960, 318), (940, 268)]
+    band(grp['outline'], 'grip', 0.0048, [(895, 205), (1010, 205), (1010, 232), (895, 232)])
+    gr = plate(_inset(P(gpanel), -0.0028), ACC, HW['grip'] + 0.0016, 0.001)
+    cut(gr, side(P(gpanel), 0.09, 'x'))
+    body.append(gr)
+    # quilted leather, both sides
+    for sx in (-1, 1):
+        body += quilt('lp_grip', SAT, panel, Z, Y, HW['stock'], sx, 22, 0.0026)
+        body += quilt('lp_grip', SAT, gpanel, Z, Y, HW['grip'], sx, 16, 0.0022)
+
+    # ---- spikes off the plates' tips ----
+    for (px, py), (dx, dy), L in (((1024, 64), (0.2, -1), 0.011), ((1430, 98), (0.6, -0.8), 0.01), ((1456, 352), (0.25, 1), 0.012),
+                                  ((1100, 350), (1, 0.15), 0.01), ((530, 342), (-1, -0.2), 0.009), ((903, 160), (0, 1), 0.007),
+                                  ((871, 270), (0, 1), 0.006)):
+        n = math.hypot(dx, dy)
+        b = G(px, py)
+        tip = (0.0, b[1] - dy / n * L, b[2] + dx / n * L * (1 if px < 925 else 1))
+        tip = (0.0, Y(py) - dy / n * L, Z(px) + dx / n * L)
+        body.append(seg_rod(ACC, 0.0042, b, tip, seg=4, r1=0.0002, bevel=0))
+
+    # ---- rivets along the chrome ----
+    riv = [(760, 86, 'receiver'), (960, 66, 'receiver'), (1000, 116, 'receiver'), (650, 140, 'receiver'), (742, 228, 'receiver'),
+           (1150, 106, 'stock'), (1250, 103, 'stock'), (1350, 106, 'stock'), (1425, 200, 'stock'), (1440, 300, 'stock'),
+           (1330, 246, 'stock'), (1230, 240, 'stock'), (1000, 362, 'grip'), (1060, 352, 'grip'), (566, 340, 'receiver'),
+           (356, 90, 'receiver'), (356, 176, 'receiver')]
+    for px, py, zone in riv:
+        for sx in (-1, 1):
+            body.append(ball(SAT, 0.0016, x=sx * (HW[zone] + 0.0021), y=Y(py), z=Z(px)))
+
+    # ---- glow lines on the sides ----
+    def glow(pts, zone, w=0.0022):
+        for sx in (-1, 1):
+            body.append(ribbon(P(pts), w * 1.7, GLOW, cx=sx * (HW[zone] + 0.0004), th=0.0009))
+    glow([(345, 177), (450, 166), (560, 160), (640, 171), (700, 186)], 'receiver')
+    glow([(380, 101), (470, 97), (560, 99)], 'receiver', 0.0018)
+    glow([(800, 112), (850, 122), (890, 140)], 'receiver', 0.0016)
+    glow([(930, 132), (990, 120), (1015, 110)], 'receiver', 0.0016)
+    glow([(1105, 178), (1200, 206), (1290, 240), (1380, 282), (1440, 340)], 'stock', 0.0026)
+    glow([(1110, 168), (1170, 180), (1240, 214)], 'stock', 0.0018)
+    glow([(1320, 120), (1400, 142)], 'stock', 0.0018)
+    glow([(912, 232), (936, 296), (956, 358)], 'grip')
+    glow([(1012, 210), (1060, 290), (1094, 342)], 'grip', 0.0018)
+
+    # ---- engine: a finned cylinder through the lower receiver, standing out both sides ----
+    e0, e1 = (772, 204), (816, 152)
+    for sx in (-1, 1):
+        x = sx * (HW['receiver'] - 0.002)
+        a, b = G(*e0, x), G(*e1, x)
+        d = [b[i] - a[i] for i in range(3)]
+        body.append(seg_rod(SAT, 0.0085, a, b, seg=14, bevel=0.0006))
+        for i in range(6):
+            t = 0.12 + 0.76 * i / 5
+            c = tuple(a[k] + d[k] * t for k in range(3))
+            n = math.sqrt(sum(q * q for q in d))
+            h = tuple(0.0011 * q / n for q in d)
+            body.append(seg_rod(ACC, 0.0175 - 0.002 * abs(i - 2.5) / 2.5, tuple(c[k] - h[k] for k in range(3)),
+                                tuple(c[k] + h[k] for k in range(3)), seg=16, bevel=0))
+        cap = tuple(b[k] + d[k] * 0.06 for k in range(3))
+        body.append(seg_rod(ACC, 0.0098, b, cap, seg=14, bevel=0.0008))
+        body.append(seg_rod(SAT, 0.003, cap, tuple(cap[k] + d[k] * 0.12 for k in range(3)), seg=8, bevel=0))   # spark plug
+
+    # ---- exhaust: a pipe down each side, out of the engine and forward along the handguard, flared tips ----
+    for sx in (-1, 1):
+        xo = sx * (HW['receiver'] + 0.0042)
+        path = [G(784, 200, sx * HW['receiver'] * 0.6), G(764, 200, xo), G(720, 192, xo), G(640, 184, xo), G(540, 180, xo),
+                G(430, 178, xo), G(380, 176, xo), G(364, 175, xo)]
+        rs = [0.0042] * 6 + [0.0055, 0.0062]
+        body.append(pipe(ACC, path, 0.0042, seg=12, rs=rs))
+        body.append(pipe('lp_dark', [G(370, 175.5, xo), G(361, 175, xo)], 0.0048, seg=12))      # the dark bore of the tip
+        for px in (600, 470):    # clamps
+            body.append(seg_rod(SAT, 0.0055, G(px + 4, 181, xo), G(px - 4, 181, xo), seg=10, bevel=0.0004))
+
+    # ---- barrel, gas block, sight post, gas tube, muzzle brake ----
+    body.append(rod('lp_dark', 0.0078, Z(115), Z(340), y=bore, seg=14, bevel=0.0006))
+    body.append(lathe([(Z(188), 0.0095), (Z(192), 0.0118), (Z(214), 0.0118), (Z(218), 0.0095)], ACC, bore, seg=16, bevel=0.0006))
+    body.append(side(P([(214, 168), (252, 168), (256, 142), (262, 104), (266, 74), (250, 72), (242, 92), (232, 118), (218, 134)]),
+                     0.012, ACC, bevel=0.0015))
+    body.append(rod(ACC, 0.0058, Z(250), Z(340), y=Y(157), seg=12, bevel=0.0005))
+    mz = Z(26)
+    body.append(lathe([(mz, 0.0105), (mz + 0.003, 0.0122), (Z(80), 0.0122), (Z(100), 0.0108), (Z(118), 0.0098)], ACC, bore,
+                      seg=8, bevel=0.0008, angle=30))
+    body.append(tube(GLOW, 0.0112, 0.0062, mz - 0.0008, mz + 0.0004, y=bore, seg=16, bevel=0))
+    for i in range(3):     # glowing ports
+        for sx in (-1, 1):
+            body.append(box(GLOW, 0.0016, 0.007, 0.0048, x=sx * 0.0118, y=bore, z=mz + 0.008 + i * 0.0085, bevel=0))
+
+    # ---- the sight on the rig's sight line ----
+    hellfire_dot(body, ACC, SAT, GLOW, sy)
+
+    # ---- the chain: over the top of the handguard and down the left side, hanging off below ----
+    xl = -(HW['receiver'] + 0.004)
+    path = [G(426, 66, 0.008), G(444, 60, 0.0), G(462, 62, -0.012), G(478, 72, xl), G(494, 96, xl), G(510, 122, xl),
+            G(528, 150, xl - 0.001), G(546, 176, xl - 0.002), G(560, 196, xl - 0.004), G(566, 206, xl - 0.006)]
+    body += chain(ACC, path)
+
+    # nothing ahead of the sight in the ADS window
+    for o in body:
+        for v in o.data.vertices:
+            if v.co.y > 0.085 and v.co.z > 0.1035:      # blender y = -game z, z = game y
+                v.co.z = 0.1035
+    parts = {'body': assemble('body', body)}
+
+    # ---- magazine (frame: magSeat): the traced black body, chrome cap, ribs, glow edges ----
+    (sp, srx) = T['mag_seat']
+    cr, sr = math.cos(srx), math.sin(srx)
+    seat = lambda q: [q[0] - sp[2], q[1] - sp[1]]
+    seat = lambda q, cr=cr, sr=sr: [(q[1] - sp[1]) * sr + (q[0] - sp[2]) * cr, (q[1] - sp[1]) * cr - (q[0] - sp[2]) * sr]
+    S = lambda pts: [seat(q) for q in P(pts)]
+    mag = []
+    for k in T['mag']:
+        mag.append(side(k['outline'], 0.026, 'lp_body', bevel=0.002, segs=1, angle=25))
+    mag.append(plate(S([(530, 342), (565, 326), (586, 352), (601, 395), (593, 446), (573, 413), (556, 372)]), ACC, 0.0148, 0.0012))
+    mag.append(plate(S([(586, 438), (640, 414), (700, 372), (735, 330), (742, 340), (705, 386), (645, 428), (596, 450)]), ACC, 0.0142, 0.001))
+    for sx in (-1, 1):
+        for a, b in (((640, 230), (575, 330)), ((680, 240), (612, 360)), ((716, 250), (650, 380))):
+            mag.append(ribbon(S([a, ((a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2), b]), 0.0028, 'lp_dark', cx=sx * 0.0131, th=0.0012))
+        mag.append(ribbon(S([(656, 214), (612, 262), (566, 322)]), 0.0022, GLOW, cx=sx * 0.0132, th=0.0009))
+        mag.append(ribbon(S([(602, 436), (680, 398), (736, 344)]), 0.0024, GLOW, cx=sx * 0.0146, th=0.0009))
+        mag.append(ball(SAT, 0.0014, x=sx * 0.0152, y=seat(P([(575, 352)])[0])[1], z=seat(P([(575, 352)])[0])[0]))
+    parts['magazine'] = assemble('magazine', mag)
+    parts.update(ar_moving(charging=False))
+    # the trigger: a chrome hook (frame: triggerPivot, moved to the sheet's)
+    old = parts.pop('trigger'); me = old.data
+    bpy.data.objects.remove(old); bpy.data.meshes.remove(me)
+    tp = (868, 206)
+    parts['trigger'] = assemble('trigger', [side([[Z(px) - Z(tp[0]), Y(py) - Y(tp[1])] for px, py in
+                                                  ((862, 204), (874, 204), (879, 220), (874, 236), (862, 246), (852, 248), (862, 236), (867, 220))],
+                                                 0.0055, ACC, bevel=0.0008)])
+    rn = RIG['rifle']['nodes']
+    hg = rn['handguard']
+    NODES['rifle@hellfire'] = {
+        'muzzle': [0, bore, round(mz - 0.001, 4)],
+        'triggerPivot': {'pos': [0, round(Y(tp[1]), 4), round(Z(tp[0]), 4)], 'rot': [0, 0, 0]},
+        # the support hand holds the receiver's front (the sheet has no handguard ahead of it)
+        'handguard': {**hg, 'r': 0.031, 'z0': -0.15, 'z1': round(Z(345), 4)},
+    }
+    return parts
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
-            'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded}
+            'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
+            'rifle@hellfire': rifle_hellfire}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

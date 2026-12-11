@@ -105,6 +105,13 @@ export const BUNDLES = {
     discount: 0.2,
     items: [['rifle', 'gilded'], ['shotgun', 'gilded'], ['sniper', 'gilded'], ['knife', 'gilded']],
   },
+  hellfire: {
+    label: 'HELLFIRE',
+    tagline: 'Black iron, chrome and chains. It burns.',
+    color: '#ff5a14',
+    discount: 0.2,
+    items: [['rifle', 'hellfire'], ['shotgun', 'hellfire'], ['sniper', 'hellfire'], ['knife', 'hellfire']],
+  },
 };
 
 // GILDED EDGE: mirror gold blades on a black gun, white-gold energy channels.
@@ -128,6 +135,21 @@ SKINS.get('shotgun').push({
 });
 SKINS.get('sniper').push({
   id: 'gilded', label: 'GILDED EDGE', rarity: 'epic', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
+});
+
+// HELLFIRE (legendary, in the works): a black chopper turned gun - mirror chrome, quilted leather, hellfire glow.
+const HELLFIRE = {
+  body: { color: 0x121214, rough: 0.38, metal: 0.5, edge: 0.05 },
+  accent: { color: 0xaab0ba, rough: 0.16, metal: 1.0, edge: 0.45 },
+  metal: { color: 0x7c828c, rough: 0.24, metal: 1.0, edge: 0.25 },
+  dark: { color: 0x1b1c20, rough: 0.45, metal: 0.6, edge: 0.05 },
+  grip: { color: 0x17171a, rough: 0.7, metal: 0.0, edge: 0.03 },
+  glow: { color: 0xff3a00, rough: 0.4, metal: 0.0, glow: 1.8 },
+};
+const HELLFIRE_FX = { tracer: 0xff5a10, glint: 0xffa040, shards: 8 };
+SKINS.get('rifle').push({
+  id: 'hellfire', label: 'HELLFIRE', rarity: 'legend', model: 'hellfire', bundle: 'hellfire', parts: HELLFIRE, fx: HELLFIRE_FX,
+  reticle: { color: 0xff5a14, shape: 'chevron' }, dev: true,
 });
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;
