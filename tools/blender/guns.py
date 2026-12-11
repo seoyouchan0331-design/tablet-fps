@@ -1555,18 +1555,16 @@ def rifle_hellfire():
             if zone == 'receiver':
                 rec = o
             body.append(o)
-    # the socket: an elliptical pit in the receiver's top, tilted to face the shooter, in a raised chrome bezel
-    # (the skull, a separate model, sits in it; its rim stays under the ADS window: top at y .129, behind the sight)
+    # the socket: an elliptical pit in the receiver's top where the sheet's ring is, flush with the top, tilted
+    # to face the shooter (the skull, a separate model, sits in it; the ring stays under the ADS window)
     sc = (0.0, 0.1, Z(893))
-    tilt = 0.95
-    boss = ering('lp_body', sc, tilt, 0.034, 0.022, 0, 0, -0.03, 0.0, bevel=0.002)       # the boss it sits in
-    cut(boss, ering('x', sc, tilt, 0.0255, 0.0158, 0, 0, -0.014, 0.03))
-    body.append(boss)
-    cut(rec, ering('x', sc, tilt, 0.0255, 0.0158, 0, 0, -0.014, 0.03))
-    body.append(ering('lp_dark', sc, tilt, 0.0257, 0.016, 0, 0, -0.0145, -0.0125, bevel=0))
-    body.append(ering(ACC, sc, tilt, 0.0315, 0.0205, 0.0252, 0.0156, -0.004, 0.0028, bevel=0.0012))
-    body.append(ering(GLOW, sc, tilt, 0.0257, 0.016, 0.0236, 0.0142, -0.007, 0.002, bevel=0))
-    body.append(ering(GLOW, sc, tilt, 0.0236, 0.0142, 0.0212, 0.0124, -0.0135, -0.0115, bevel=0))   # a glow rim in the pit
+    tilt = 0.5
+    pit = lambda: ering('x', sc, tilt, 0.0245, 0.0152, 0, 0, -0.016, 0.03)
+    cut(rec, pit())
+    body.append(ering('lp_dark', sc, tilt, 0.0247, 0.0154, 0, 0, -0.0165, -0.0145, bevel=0))
+    body.append(ering(ACC, sc, tilt, 0.0315, 0.0205, 0.0243, 0.015, -0.006, 0.0022, bevel=0.0012))
+    body.append(ering(GLOW, sc, tilt, 0.0247, 0.0154, 0.0228, 0.0138, -0.009, 0.0016, bevel=0))
+    body.append(ering(GLOW, sc, tilt, 0.0228, 0.0138, 0.0205, 0.012, -0.0155, -0.0135, bevel=0))   # a glow rim in the pit
     # ---- chrome plates (sheet px), each raised past its zone's side and chamfered; the big ones swell ----
     def chrome(pts, zone, loft=0.0, ch=0.0012, holes=()):
         hw = HW[zone] + 0.0018
@@ -1578,45 +1576,18 @@ def rifle_hellfire():
             lo, _ = blade_loft(P(pts), ACC, HW[zone] + loft, step=0.012)
             body.append(lo)
         return o
-    # eye plate round the socket
-    eye = chrome([(700, 95), (760, 82), (830, 72), (862, 64), (930, 62), (975, 68), (1008, 74), (1024, 64), (1044, 90),
-                  (1020, 112), (965, 124), (925, 134), (903, 160), (884, 137), (840, 128), (790, 118), (745, 106)], 'receiver')
-    cut(eye, ering('x', sc, tilt, 0.0255, 0.0158, 0, 0, -0.03, 0.04))
-    chrome([(590, 97), (700, 92), (745, 106), (700, 103), (600, 106)], 'receiver')                  # top rib
-    chrome([(588, 100), (614, 104), (650, 138), (700, 168), (738, 194), (712, 197), (674, 181), (628, 156), (600, 126)],
-           'receiver', loft=0.0045)                                                                  # claw down to the mag well
-    chrome([(688, 196), (722, 191), (760, 212), (788, 247), (791, 272), (772, 263), (757, 292), (748, 258), (728, 232),
-            (700, 222)], 'receiver', loft=0.005)                                                     # mag-well collar
-    chrome([(1020, 66), (1050, 80), (1075, 104), (1120, 100), (1180, 111), (1110, 118), (1082, 130), (1072, 158),
-            (1110, 198), (1135, 214), (1100, 212), (1062, 186), (1030, 178), (992, 200), (955, 212), (986, 176),
-            (1030, 140), (1040, 110)], 'stock', loft=0.0045)                                         # the junction over the grip
-    chrome([(336, 80), (374, 76), (380, 184), (338, 184)], 'receiver', ch=0.002)                     # receiver's front collar
-    chrome([(785, 246), (900, 244), (906, 255), (880, 258), (871, 270), (861, 258), (790, 258)], 'grip')   # trigger guard
-    chrome([(752, 262), (790, 248), (792, 258), (762, 274)], 'grip')                                  # guard's front foot
-    # stock: a chrome frame round the quilted panel and the lower glow channel
-    stk = max(T['body']['stock'], key=lambda k: k['px'][1] - k['px'][0])
-    panel = [(1179, 122), (1240, 110), (1292, 106), (1360, 112), (1405, 135), (1414, 170), (1408, 215), (1395, 232),
-             (1342, 240), (1300, 232), (1250, 208), (1215, 180), (1192, 155)]
-    channel = [(1098, 150), (1140, 140), (1190, 162), (1235, 196), (1290, 234), (1250, 238), (1200, 224), (1140, 206),
-               (1102, 190)]
-    def band(outline, zone, d, cutoff=None):
-        # a chrome rim band d wide round a traced outline (its inside stays black)
-        o = plate(outline, ACC, HW[zone] + 0.0016, 0.0012)
-        cut(o, side(_inset(outline, d), 0.09, 'x'))
-        if cutoff:
-            cut(o, side(P(cutoff), 0.09, 'x'))
-        body.append(o)
-    band(stk['outline'], 'stock', 0.0062, [(1036, 56), (1102, 56), (1102, 236), (1036, 236)])
-    pr = plate(_inset(P(panel), -0.0048), ACC, HW['stock'] + 0.0016, 0.0012)      # the panel's rim
-    cut(pr, side(P(panel), 0.09, 'x'))
-    body.append(pr)
-    # grip: a chrome frame round its quilted panel
-    grp = max(T['body']['grip'], key=lambda k: k['px'][1] - k['px'][0])
-    gpanel = [(926, 224), (975, 210), (1010, 240), (1058, 318), (1050, 340), (986, 350), (960, 318), (940, 268)]
-    band(grp['outline'], 'grip', 0.0048, [(895, 205), (1010, 205), (1010, 232), (895, 232)])
-    gr = plate(_inset(P(gpanel), -0.0028), ACC, HW['grip'] + 0.0016, 0.001)
-    cut(gr, side(P(gpanel), 0.09, 'x'))
-    body.append(gr)
+    # the plates as drawn on the sheet (ref/hellfire_rifle_chrome.json, checked against it with sheet_overlay.py)
+    CH = json.load(open(os.path.join(HERE, 'ref', 'hellfire_rifle_chrome.json')))
+    for zone, loft, pts in CH['plates']:
+        xs = [q[0] for q in pts]; ys = [q[1] for q in pts]
+        o = chrome(pts, zone, loft=loft)
+        if max(xs) > 830 and min(xs) < 960 and min(ys) < 140:       # round the socket
+            cut(o, pit())
+    panel, gpanel = CH['panels']['stock'], CH['panels']['grip']
+    for pts, zone, d in ((panel, 'stock', 0.0045), (gpanel, 'grip', 0.0022)):     # each panel's chrome rim
+        r_ = plate(_inset(P(pts), -d), ACC, HW[zone] + 0.0016, 0.0012)
+        cut(r_, side(P(pts), 0.09, 'x'))
+        body.append(r_)
     # quilted leather, both sides
     for sx in (-1, 1):
         body += quilt('lp_grip', SAT, panel, Z, Y, HW['stock'], sx, 22, 0.0026)
@@ -1641,19 +1612,9 @@ def rifle_hellfire():
         for sx in (-1, 1):
             body.append(ball(SAT, 0.0016, x=sx * (HW[zone] + 0.0021), y=Y(py), z=Z(px)))
 
-    # ---- glow lines on the sides ----
-    def glow(pts, zone, w=0.0022):
-        for sx in (-1, 1):
-            body.append(ribbon(P(pts), w * 1.7, GLOW, cx=sx * (HW[zone] + 0.0004), th=0.0009))
-    glow([(345, 177), (450, 166), (560, 160), (640, 171), (700, 186)], 'receiver')
-    glow([(380, 101), (470, 97), (560, 99)], 'receiver', 0.0018)
-    glow([(800, 112), (850, 122), (890, 140)], 'receiver', 0.0016)
-    glow([(930, 132), (990, 120), (1015, 110)], 'receiver', 0.0016)
-    glow([(1105, 178), (1200, 206), (1290, 240), (1380, 282), (1440, 340)], 'stock', 0.0026)
-    glow([(1110, 168), (1170, 180), (1240, 214)], 'stock', 0.0018)
-    glow([(1320, 120), (1400, 142)], 'stock', 0.0018)
-    glow([(912, 232), (936, 296), (956, 358)], 'grip')
-    glow([(1012, 210), (1060, 290), (1094, 342)], 'grip', 0.0018)
+    # ---- glow: the sheet's orange regions as they are, laid over the sides (just proud of the chrome) ----
+    for g in T['glow']:
+        body.append(side(g['outline'], 2 * (HW[g['zone']] + 0.0022), GLOW, bevel=0))
 
     # ---- engine: a finned cylinder through the lower receiver, standing out both sides ----
     e0, e1 = (772, 204), (816, 152)
@@ -1717,20 +1678,20 @@ def rifle_hellfire():
     # ---- magazine (frame: magSeat): the traced black body, chrome cap, ribs, glow edges ----
     (sp, srx) = T['mag_seat']
     cr, sr = math.cos(srx), math.sin(srx)
-    seat = lambda q: [q[0] - sp[2], q[1] - sp[1]]
-    seat = lambda q, cr=cr, sr=sr: [(q[1] - sp[1]) * sr + (q[0] - sp[2]) * cr, (q[1] - sp[1]) * cr - (q[0] - sp[2]) * sr]
+    # game -> the seat's frame: the inverse of its turn about x (three.js: y' = y c - z s, z' = y s + z c)
+    seat = lambda q, cr=cr, sr=sr: [(q[0] - sp[2]) * cr - (q[1] - sp[1]) * sr, (q[1] - sp[1]) * cr + (q[0] - sp[2]) * sr]
     S = lambda pts: [seat(q) for q in P(pts)]
     mag = []
     for k in T['mag']:
         mag.append(side(k['outline'], 0.026, 'lp_body', bevel=0.002, segs=1, angle=25))
-    mag.append(plate(S([(530, 342), (565, 326), (586, 352), (601, 395), (593, 446), (573, 413), (556, 372)]), ACC, 0.0148, 0.0012))
-    mag.append(plate(S([(586, 438), (640, 414), (700, 372), (735, 330), (742, 340), (705, 386), (645, 428), (596, 450)]), ACC, 0.0142, 0.001))
+    for pts in CH['mag']:
+        mag.append(plate(S(pts), ACC, 0.0148, 0.0012))
     for sx in (-1, 1):
         for a, b in (((640, 230), (575, 330)), ((680, 240), (612, 360)), ((716, 250), (650, 380))):
             mag.append(ribbon(S([a, ((a[0] + b[0]) / 2 + 6, (a[1] + b[1]) / 2), b]), 0.0028, 'lp_dark', cx=sx * 0.0131, th=0.0012))
-        mag.append(ribbon(S([(656, 214), (612, 262), (566, 322)]), 0.0022, GLOW, cx=sx * 0.0132, th=0.0009))
-        mag.append(ribbon(S([(602, 436), (680, 398), (736, 344)]), 0.0024, GLOW, cx=sx * 0.0146, th=0.0009))
         mag.append(ball(SAT, 0.0014, x=sx * 0.0152, y=seat(P([(575, 352)])[0])[1], z=seat(P([(575, 352)])[0])[0]))
+    for g in T['mag_glow']:
+        mag.append(side(g, 0.0302, GLOW, bevel=0))
     parts['magazine'] = assemble('magazine', mag)
     parts.update(ar_moving(charging=False))
     # the trigger: a chrome hook (frame: triggerPivot, moved to the sheet's)

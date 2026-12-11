@@ -16,8 +16,8 @@ gun, src, out = sys.argv[1], sys.argv[2], sys.argv[3]
 CFG = {
     'rifle': dict(
         side=(0, 30, 1480, 460), top=(0, 470, 1536, 610),
-        # front of the gun at the height scale (1800 px/m); the sheet's long stock is pressed to the rig's length
-        xmap=[(28, -0.458), (925, 0.04), (1458, 0.28)],
+        # one scale (1800 px/m) all along, the grip's front on the rig's grip: the butt ends at z .336
+        xmap=[(28, -0.458), (925, 0.04)],
         bore=119, ppm=1800,
         clip_x=338,                                   # ahead of the receiver: barrel, sight post (modelled)
         mag=[(665, 198), (742, 210), (764, 262), (752, 300), (722, 350), (662, 402), (592, 446), (528, 342), (560, 318),
@@ -27,6 +27,7 @@ CFG = {
         erase=[[(436, 50), (515, 50), (520, 66), (436, 70)], [(515, 179), (590, 179), (590, 220), (515, 220)],
                [(784, 212), (900, 212), (905, 266), (784, 266)]],
         mag_seat=([0, 0.061, -0.058], 0.08),
+        glow_skip=[(820, 970, 50, 135), (0, 125, 0, 999)],      # the socket ring, the muzzle (modelled)
     ),
 }[gun]
 
@@ -119,13 +120,31 @@ widths = {'receiver': half_width(400, 820), 'grip': half_width(940, 1000), 'stoc
 cr, sr = math.cos(srx), math.sin(srx)
 def seat(p):
     z, y = p[0] - sp[2], p[1] - sp[1]
-    return [round(y * sr + z * cr, 5), round(y * cr - z * sr, 5)]
+    # the inverse of the node's turn about x (three.js: y' = y c - z s, z' = y s + z c)
+    return [round(z * cr - y * sr, 5), round(y * cr + z * sr, 5)]
 mag = [{'outline': [seat(q) for q in to_game(p)], 'holes': []} for p, _ in contours(obj & magm, 2.0, 200)]
+
+# ---- glow: the sheet's orange, as it is (the builder lays it on the sides); the socket and muzzle are modelled ----
+full = im[sy0:sy0 + H, sx0:sx0 + W].astype(np.float32)
+Bc, Gc, Rc = full[..., 0], full[..., 1], full[..., 2]
+gl = (((Rc - Bc) > 70) & (Rc > 140)).astype(np.uint8)
+hot = ((full.mean(2) > 215) & (cv2.dilate(gl, np.ones((5, 5), np.uint8)) > 0)).astype(np.uint8)   # white-hot cores
+gl = cv2.morphologyEx(gl | hot, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) & cv2.dilate(obj, np.ones((3, 3), np.uint8))
+gl = (cv2.GaussianBlur(gl.astype(np.float32), (0, 0), 1.6) > 0.45).astype(np.uint8)   # smooth, not speckled
+for x0, x1, y0, y1 in CFG['glow_skip']:
+    gl[max(y0 - sy0, 0):y1 - sy0, max(x0 - sx0, 0):x1 - sx0] = 0
+glows, mag_glow = [], []
+for p, _ in contours(gl & (1 - magm), 1.4, 70):
+    cx = p[:, 0].mean() + sx0; cy = p[:, 1].mean() + sy0
+    zone = 'stock' if cx > 1040 and cy < 400 and not (895 < cx < 1115 and cy > 212) else ('grip' if 895 < cx < 1115 and cy > 212 else 'receiver')
+    glows.append({'outline': to_game(p), 'zone': zone})
+for p, _ in contours(gl & magm, 1.4, 70):
+    mag_glow.append([seat(q) for q in to_game(p)])
 
 # ---- overlay ----
 ov = im.copy()
 def back(q):
-    zx = np.interp(q[0], za, xa)
+    zx = xa[0] + (q[0] - za[0]) * (xa[-1] - xa[0]) / (za[-1] - za[0])
     return (int(zx), int(CFG['bore'] - (q[1] - 0.075) * CFG['ppm']))
 col = {'receiver': (255, 0, 255), 'grip': (0, 255, 255), 'stock': (255, 255, 0)}
 for name, ps in res.items():
@@ -136,9 +155,9 @@ for name, ps in res.items():
 x0_, y0_, x1_, y1_ = CFG['side']
 cv2.imwrite(out.replace('.json', '_overlay.png'), ov[y0_:y1_, x0_:x1_])
 
-json.dump({'map': {k: CFG[k] for k in ('xmap', 'bore', 'ppm')}, 'widths': widths, 'body': res, 'mag': mag,
+json.dump({'map': {k: CFG[k] for k in ('xmap', 'bore', 'ppm')}, 'widths': widths, 'body': res, 'mag': mag, 'glow': glows, 'mag_glow': mag_glow,
            'mag_seat': CFG['mag_seat']}, open(out, 'w'), indent=0)
-print(gun, 'widths', widths, 'mag pieces', len(mag))
+print(gun, 'widths', widths, 'mag pieces', len(mag), 'glow', len(glows), 'mag glow', len(mag_glow))
 for name, ps in res.items():
     for p in ps:
         print(' ', name, p['px'], len(p['outline']), 'holes', len(p['holes']))
