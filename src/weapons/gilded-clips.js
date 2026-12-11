@@ -429,12 +429,13 @@ export const GILDED_SET = {
     slash3: [[0.18, 0.3]],
     heavy: [[0.24, 0.36], [0.86, 1.2]],
   },
-  trailColor: [0.72, 0.62, 1.0], // violet-white, as the reference's
-  // the reference's swing: a white-hot edge in a violet glow, the blade lit violet, rays off the stab's tip
+  trailColor: [1.0, 0.66, 0.1], // warm gold
+  // the swing: a white-hot edge in a gold glow, the blade lit gold, rays off the stab's tip
   trailStyle: 'energy',
-  bladeGlow: [0.42, 0.28, 1.0],
+  bladeGlow: [1.0, 0.6, 0.12],
+  raysColor: [1.0, 0.7, 0.18],
   flashRays: true,
-  flashColor: [0.93, 0.89, 1.0],
+  flashColor: [1.0, 0.95, 0.8],
   idleLeft: 'cup',
   idleLeftPose: 'cup',
   cup: CUP,
