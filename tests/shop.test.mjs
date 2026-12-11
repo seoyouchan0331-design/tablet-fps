@@ -11,7 +11,7 @@ const mem = () => {
 test('prices: standard looks are free, knives cost double', () => {
   assert.equal(priceOf('rifle', 'default'), 0);
   assert.equal(priceOf('knife', 'combat'), 0);
-  assert.equal(priceOf('rifle', 'gilded'), PRICE.legend);
+  assert.equal(priceOf('rifle', 'gilded'), PRICE.epic);
   assert.equal(priceOf('knife', 'karambit'), PRICE.epic * KNIFE_X);
   assert.equal(priceOf('rifle', 'nope'), 0);
 });
@@ -28,10 +28,9 @@ test('buying: pays, owns, refuses twice and when poor, persists', () => {
   const st = mem();
   const w = new Wallet(st, false);
   assert.equal(w.buy('knife', 'karambit'), 'poor'); // 1600 > 1000
-  assert.equal(w.buy('rifle', 'gilded'), 'poor');
   w.earn(500);
   assert.equal(w.buy('rifle', 'gilded'), 'ok');
-  assert.equal(w.credits, START_CREDITS + 500 - PRICE.legend);
+  assert.equal(w.credits, START_CREDITS + 500 - PRICE.epic);
   assert.equal(w.buy('rifle', 'gilded'), 'owned');
   assert.equal(w.buy('rifle', 'default'), 'unknown');
   const again = new Wallet(st, false);

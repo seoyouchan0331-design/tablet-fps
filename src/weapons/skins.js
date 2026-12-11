@@ -116,16 +116,16 @@ const GILDED = {
 // its shots (fx/skinfx.js): white-gold tracers that leave glints, gold shards at the muzzle
 const GILDED_FX = { tracer: 0xffb330, glint: 0xffd98a, shards: 7 };
 SKINS.get('rifle').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'epic', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
   reticle: { color: 0xffb526, shape: 'chevron' },
 });
 // still being modelled: dev builds only
 SKINS.get('shotgun').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'epic', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded',
   reticle: { color: 0xffb526, shape: 'chevron' }, dev: true,
 });
 SKINS.get('sniper').push({
-  id: 'gilded', label: 'GILDED EDGE', rarity: 'legend', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded', dev: true,
+  id: 'gilded', label: 'GILDED EDGE', rarity: 'epic', model: 'gilded', bundle: 'gilded-edge', parts: GILDED, fx: GILDED_FX, extras: 'gilded', dev: true,
 });
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;

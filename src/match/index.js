@@ -576,6 +576,7 @@ export class MatchSystem {
       map: MAPS[this.settings.map]?.label ?? '',
       us: b.teams[0], them: b.teams[1],
       rows, cards: rows, mvp: win ? rows[0].id : rows[1].id,
+      credits: this.ctx.peek('shop')?.earned?.(),
       again: waiting ? 'WAITING…' : 'REMATCH', againAct: 'rematch', againDisabled: waiting,
       onAgain: () => this.requestRematch(),
       onLeave: () => this.leave(),

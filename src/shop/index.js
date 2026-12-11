@@ -37,6 +37,7 @@ const EPOCH = Date.UTC(2026, 11, 7);
 const DAY = 86400000;
 
 const ITEMS = [...GUNS, 'knife'];
+const blankEarned = () => ({ kills: 0, headshots: 0, match: 0, win: 0 });
 export const itemKey = (gun, id) => `${gun}:${id}`;
 
 /** The skin's price in credits; 0 for a standard look. */
@@ -211,7 +212,7 @@ export class ShopSystem {
   async init(ctx) {
     this.ctx = ctx;
     this.wallet = new Wallet(globalThis.localStorage ?? null);
-    this.lastMatch = 0; // credits earned in the match going on / just ended (results screen)
+    this.match = blankEarned(); // credits earned in the match going on / just ended (results screen)
     const s = ctx.settings;
     if (this.wallet.fresh && !this.wallet.all) {
       // skins worn before the shop existed stay theirs
@@ -223,7 +224,7 @@ export class ShopSystem {
     this._offs = [
       ctx.events.on('damage:dealt', (e) => this._onDamage(e)),
       ctx.events.on('match:result', (e) => this._onResult(e)),
-      ctx.events.on('match:start', () => { this.lastMatch = 0; }),
+      ctx.events.on('match:start', () => { this.match = blankEarned(); }),
     ];
   }
 
@@ -231,11 +232,21 @@ export class ShopSystem {
     if (!e?.confirmed || !e.killed) return;
     const player = this.ctx.peek('player');
     if (e.target === player || e.target?.isPlayer) return;
-    this.lastMatch += this.wallet.earn(EARN.kill + (e.headshot ? EARN.headshot : 0));
+    const m = this.match;
+    m.kills += this.wallet.earn(EARN.kill);
+    if (e.headshot) m.headshots += this.wallet.earn(EARN.headshot);
   }
 
   _onResult(e) {
-    this.lastMatch += this.wallet.earn(EARN.match + (e?.win ? EARN.win : 0));
+    const m = this.match;
+    m.match += this.wallet.earn(EARN.match);
+    if (e?.win) m.win += this.wallet.earn(EARN.win);
+  }
+
+  /** This match's credits for the results screen: { total, kills, headshots, match, win, balance }. */
+  earned() {
+    const m = this.match;
+    return { ...m, total: m.kills + m.headshots + m.match + m.win, balance: this.wallet.credits };
   }
 
   /** A skin worn but not owned (an old save, an edited one) goes back to standard. */

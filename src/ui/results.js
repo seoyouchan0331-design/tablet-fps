@@ -5,7 +5,8 @@
  * of every player opens under SCOREBOARD.
  *
  *   show({ result: 'win'|'loss'|'draw', title?, mode, map, us?, them?, rows, mvp, host, waitText?,
- *          again?: label, onAgain, onLeave })
+ *          again?: label, onAgain, onLeave, credits? })
+ *   credits: { total, kills, headshots, match, win, balance } earned this match (shop/index.js)
  *   rows: [{ id, name, team, k, d, a, score, lv, bot, me }]
  *
  * Combat score = damage dealt + 100 per kill + 50 per assist (see combatScore).
@@ -58,6 +59,13 @@ const CSS = `
 .rs .cd .st span { display: block; margin-top: 4px; font: 700 10px/1 var(--ff-d); letter-spacing: .14em; color: var(--mute); }
 .rs .bar { position: relative; display: flex; gap: 8px; align-items: stretch; }
 .rs .bar .wait { display: flex; align-items: center; padding: 0 18px; font: 700 var(--fs-m)/1 var(--ff-d); letter-spacing: .12em; color: var(--mute); }
+.rs .cr { position: absolute; right: max(24px, env(safe-area-inset-right)); top: 78px; display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 8px;
+  padding: 8px 14px; border: 1px solid rgba(255,211,90,.45); background: rgba(20,18,10,.7); text-align: right; z-index: 1; }
+.rs .cr b { font: 800 30px/1 var(--ff-d); color: var(--gold); }
+.rs .cr b::before { content: '◆ '; font-size: 18px; }
+.rs .cr small { font: 800 12px var(--ff-d); letter-spacing: .18em; color: var(--gold); }
+.rs .cr .pp, .rs .cr .bal { grid-column: 1 / -1; font: 700 11px var(--ff-d); letter-spacing: .1em; color: var(--mute); }
+.rs .cr .bal { color: var(--ink); }
 .rs .full { position: relative; width: min(760px, 92vw); max-height: 52vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); display: none; }
 .rs.tbl .full { display: block; } .rs.tbl .cards { display: none; }
 .rs .full table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -69,6 +77,7 @@ const CSS = `
 .rs .full tr.me td { background: rgba(255,255,255,.07); }
 .rs .full td.cs { color: var(--ink); font-weight: 700; }
 @media (max-height: 560px) {
+  .rs .cr { top: 52px; padding: 4px 10px; } .rs .cr b { font-size: 22px; } .rs .cr .pp { display: none; }
   .rs { gap: 12px; padding-top: 52px; padding-bottom: 14px; }
   .rs .head { height: 44px; }
   .rs .cd { width: 118px; flex-basis: 118px; } .rs .cd .pt { height: 62px; } .rs .cd .pt i { width: 42px; height: 42px; font-size: 22px; }
@@ -112,6 +121,26 @@ export class ResultsScreen {
     const h = el('h1', null, ttl, r.title ?? word);
     h.dataset.act = 'result';
     if (r.sub) el('small', null, ttl, r.sub);
+
+    const cr = r.credits;
+    if (cr && cr.total > 0) {
+      const box = el('div', 'cr', root);
+      box.dataset.act = 'results-credits';
+      const n = el('b', null, box, '+0');
+      el('small', null, box, 'CREDITS');
+      const parts = [['KILLS', cr.kills], ['HEADSHOTS', cr.headshots], ['MATCH', cr.match], ['WIN', cr.win]].filter(([, v]) => v > 0);
+      el('div', 'pp', box, parts.map(([k, v]) => `${k} +${v}`).join('  ·  '));
+      el('div', 'bal', box, `◆ ${cr.balance.toLocaleString('en-US')}`);
+      // count up
+      const t0 = performance.now();
+      const step = () => {
+        if (!n.isConnected) return;
+        const f = Math.min(1, (performance.now() - t0) / 900);
+        n.textContent = `+${Math.round(cr.total * (1 - (1 - f) ** 3)).toLocaleString('en-US')}`;
+        if (f < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
 
     const cards = el('div', 'cards', root);
     for (const p of r.cards ?? r.rows.slice(0, 5)) {

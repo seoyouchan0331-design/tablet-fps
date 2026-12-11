@@ -527,6 +527,11 @@ const potg = await p.waitForFunction(() => window.__ENGINE__.ctx.peek('potg').pl
 console.log('potg', JSON.stringify(potg));
 if (!potg || potg.pid !== 'me' || !potg.card || !potg.kc) fail('no Play of the Game (my kill) before the results');
 await p.waitForSelector('[data-act="result"]', { timeout: 30000 }).catch(() => fail('END MATCH did not end it'));
+await p.waitForTimeout(1200);
+const crd = await p.evaluate(() => ({ box: document.querySelector('[data-act="results-credits"] b')?.textContent ?? null, parts: document.querySelector('[data-act="results-credits"] .pp')?.textContent ?? '' }));
+console.log('results credits:', JSON.stringify(crd));
+await p.screenshot({ path: 'shots/results-credits.png' });
+if (!crd.box || !/^\+\d/.test(crd.box) || !crd.parts.includes('MATCH +50')) fail('the results screen should show the credits earned this match');
 await click('party-leave');
 // the menu's VS BOTS: an offline room with 3 bots, no network
 await p.waitForSelector('[data-act="mm-mode-bots"]', { timeout: 15000 });
@@ -550,7 +555,7 @@ const shop = await p.evaluate(async () => {
   return res;
 });
 console.log('shop:', JSON.stringify(shop));
-if (!shop.locked || !shop.page || shop.one !== 1500 || shop.after !== 300 || !shop.owns || shop.shown !== '300') fail('SHOP: buying the GILDED rifle (BUY, CONFIRM) should cost 1,200 and own it; the inventory should lock it before');
+if (!shop.locked || !shop.page || shop.one !== 1500 || shop.after !== 700 || !shop.owns || shop.shown !== '700') fail('SHOP: buying the GILDED rifle (BUY, CONFIRM) should cost 800 and own it; the inventory should lock it before');
 await p.waitForSelector('[data-act="mm-mode-bots"]', { timeout: 15000 });
 await p.evaluate(() => document.querySelector('[data-act="mm-mode-bots"]').click());
 await p.evaluate(() => document.querySelector('[data-act="start"]').click());

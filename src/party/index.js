@@ -1382,6 +1382,7 @@ export class PartySystem {
       us: team ? e.teams[myTeam] ?? 0 : null,
       them: team ? e.teams[1 - myTeam] ?? 0 : null,
       rows: all, cards, mvp,
+      credits: this.ctx.peek('shop')?.earned?.(),
       onAgain: this.host ? () => this._backToRoom() : null,
       waitText: 'WAITING FOR LEADER',
       onLeave: () => this.leave(),
