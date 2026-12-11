@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { cleanSkins, getSkin, registerSkin, skinsFor, slotLook, slotOf, ACCENT } from '../src/weapons/skins.js';
 import { LOWPOLY_PALETTE } from '../src/weapons/materials.js';
 
-test('skins: every gun starts with its default, the knife with its three looks', () => {
+test('skins: every gun starts with its default, the knife with its looks', () => {
   for (const g of ['pistol', 'smg', 'shotgun', 'rifle', 'sniper']) assert.equal(skinsFor(g)[0].id, 'default');
-  assert.deepEqual(skinsFor('knife').map((s) => s.id), ['combat', 'karambit', 'butterfly']);
+  assert.deepEqual(skinsFor('knife').map((s) => s.id), ['combat', 'karambit', 'butterfly', 'gilded']);
 });
 
 test('skins: the default look is the low-poly palette', () => {
@@ -33,10 +33,12 @@ test('skins: cleanSkins keeps known guns and well-formed ids only', () => {
 });
 
 test('skins still in the works are listed only in a dev build', () => {
-  assert.ok(!skinsFor('sniper').some((s) => s.dev));
-  assert.ok(skinsFor('sniper', true).some((s) => s.id === 'gilded' && s.dev));
-  assert.ok(skinsFor('rifle').some((s) => s.id === 'gilded'));
-  globalThis.__DEV__ = true;
-  try { assert.ok(skinsFor('shotgun').some((s) => s.id === 'gilded')); } finally { delete globalThis.__DEV__; }
-  assert.equal(getSkin('sniper', 'gilded').id, 'gilded');   // a dev player's pick still shows for everyone
+  registerSkin('smg', { id: 'wip', label: 'WIP', dev: true });
+  assert.ok(!skinsFor('smg', false).some((s) => s.id === 'wip'));
+  assert.ok(skinsFor('smg', true).some((s) => s.id === 'wip'));
+  assert.equal(getSkin('smg', 'wip').id, 'wip'); // a dev player's pick still shows for everyone
+});
+
+test('GILDED EDGE is out: all four of its skins listed outside dev builds', () => {
+  for (const g of ['rifle', 'shotgun', 'sniper', 'knife']) assert.ok(skinsFor(g, false).some((s) => s.id === 'gilded'), g);
 });
