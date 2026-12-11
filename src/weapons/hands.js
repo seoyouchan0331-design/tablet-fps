@@ -1466,6 +1466,23 @@ export const HAND_POSES = {
     thumbBase: [0.15, -0.6, -0.25],
   },
   /**
+   * The GILDED kunai turning on the index: the index through the ring, bent
+   * at the knuckle and soft at the tip (the ring rides on its middle bone);
+   * the others relaxed and loosely curled, a little more toward the little
+   * finger, fanned apart; the thumb easy along the side.
+   */
+  kunaiRing: {
+    fingers: [
+      [0.55, 0.7, 0.35],
+      [0.28, 0.42, 0.25],
+      [0.36, 0.5, 0.3],
+      [0.46, 0.58, 0.34],
+    ],
+    spread: [-0.06, 0, 0.06, 0.13],
+    thumb: [0.2, 0.15],
+    thumbBase: [0.3, -0.7, -0.35],
+  },
+  /**
    * Balisong, the fist round both handles. SOLVED against the handles (1.15x,
    * a 17 x 43 mm grip): each joint curled, palm to tip, until its own segment
    * lies on the handles' surface, with the fist placed (knife.js `fist.palm`)

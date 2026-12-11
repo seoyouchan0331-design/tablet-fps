@@ -4,7 +4,7 @@
  * are saved per device (src/core/settings.js).
  */
 import { el } from './util.js';
-import { BINDABLE, ACTION_LABELS, DEFAULT_BINDINGS, LOOK_SENS, KNIFE_SKIN_IDS, rebind, keyLabel, saveSettings, defaultSettings } from '../core/settings.js';
+import { BINDABLE, ACTION_LABELS, DEFAULT_BINDINGS, LOOK_SENS, rebind, keyLabel, saveSettings, defaultSettings } from '../core/settings.js';
 import { setBindings } from '../core/input.js';
 import { KILL_PACKS, PACK_IDS } from '../audio/killsounds.js';
 
@@ -141,23 +141,7 @@ export class ControlsPanel {
       });
     }
 
-    el('h3', null, w, 'KNIFE');
-    el('div', 'note', w, 'Looks only: every knife hits the same.');
-    const knives = el('div', 'bar', w);
-    for (const id of KNIFE_SKIN_IDS) {
-      const btn = el('button', 'pack', knives, id.toUpperCase());
-      btn.type = 'button';
-      btn.dataset.act = `knife-skin-${id}`;
-      btn.style.setProperty('--pc', id === 'karambit' ? '#3df2ff' : id === 'butterfly' ? '#9b6bff' : '#c9d1d9');
-      btn.classList.toggle('on', (s.knifeSkin ?? 'combat') === id);
-      btn.addEventListener('click', () => {
-        s.knifeSkin = id;
-        saveSettings(s);
-        this.ctx.peek?.('melee')?.setSkin?.(id);
-        this.ctx.peek?.('party')?.skinsChanged?.();
-        this.render();
-      });
-    }
+    // the knife's look is picked in the inventory (ui/inventory), with the guns' skins
 
     el('h3', null, w, 'KEYBOARD');
     el('div', 'note', w, 'Tap an action, then press the new key. Esc cancels.');

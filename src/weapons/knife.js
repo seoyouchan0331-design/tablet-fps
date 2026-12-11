@@ -153,7 +153,7 @@ export const KNIFE_SKINS = {
     // the black grip behind it, the pommel out under the little finger
     fist: { finger: [0, -0.5, -0.87], back: [1, 0, 0], hold: [0, 0.004, 0.085], palm: [0.02, -0.035, -0.078] },
     wrap: ['grip'],
-    poses: ['fist', 'ring'],
+    poses: ['fist', 'kunaiRing'],
     mats: {
       gold: [0xf2c25a, 0.27, 0.95],
       grip: [0x141518, 0.55, 0.35],
@@ -506,10 +506,45 @@ function flashTexture() {
   _flashTex = new THREE.CanvasTexture(c);
   return _flashTex;
 }
+let _raysTex = null;
+/** Thin light rays out from a point (an energy knife's stab), white at the heart. */
+function raysTexture() {
+  if (_raysTex || typeof document === 'undefined') return _raysTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.translate(64, 64);
+  const lens = [62, 34, 50, 28, 58, 30, 46, 36];
+  for (let i = 0; i < 8; i++) {
+    g.save();
+    g.rotate((i / 8) * Math.PI * 2 + (i % 2 ? 0.12 : 0));
+    const L = lens[i];
+    const lg = g.createLinearGradient(0, 0, L, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,1)');
+    lg.addColorStop(0.4, 'rgba(255,255,255,0.55)');
+    lg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lg;
+    g.beginPath();
+    g.moveTo(0, -2.2);
+    g.lineTo(L, 0);
+    g.lineTo(0, 2.2);
+    g.fill();
+    g.restore();
+  }
+  const r = g.createRadialGradient(0, 0, 0, 0, 0, 30);
+  r.addColorStop(0, 'rgba(255,255,255,0.9)');
+  r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r;
+  g.fillRect(-64, -64, 128, 128);
+  _raysTex = new THREE.CanvasTexture(c);
+  return _raysTex;
+}
 // a looping inspect (GILDED's spin on the finger): each press again spins it this much faster, up to the cap
 const INSPECT_SPEED_STEP = 0.5;
 const INSPECT_MAX_SPEED = 3;
 const BLEND = 0.05; // s to blend into a new motion (short: swings should snap)
+// the fingers' play while a knife spins on them: how much of it each joint takes (knuckle to tip)
+const FPLAY_W = [1, 0.7, 0.45];
 
 export class MeleeSystem {
   static id = 'melee';
@@ -577,6 +612,19 @@ export class MeleeSystem {
     }
     this.set = sk.set ?? KNIFE_SET;
     if (this.trail) this.trail.material.uniforms.uC.value.setRGB(...(this.set.trailColor ?? [0.85, 0.92, 1.0]));
+    if (this.trail) this.trail.material.uniforms.uE.value = this.set.trailStyle === 'energy' ? 1 : 0;
+    this._applySetFx();
+    // the blade lit up mid-swing (a look with `bladeGlow`): its metal parts take an emissive tint
+    this._bladeMats = [];
+    if (this.set.bladeGlow) {
+      k.traverse((o) => {
+        if (o.isMesh && /^knife_(gold|steel|blade|edge)$/.test(o.material.name)) {
+          o.material.emissive.setRGB(...this.set.bladeGlow);
+          o.material.emissiveIntensity = 0;
+          this._bladeMats.push(o.material);
+        }
+      });
+    }
     // the ring's glow, pulsed by a clip's flashes
     this._glowMats = [];
     k.traverse((o) => { if (o.isMesh && o.material.name === 'knife_glow') this._glowMats.push(o.material); });
@@ -681,6 +729,10 @@ export class MeleeSystem {
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(tpos, 3));
     tg.setAttribute('alpha', new THREE.BufferAttribute(talpha, 1));
+    // across the ribbon: 0 at the blade's tip, 1 at its middle (an energy trail is white at the edge)
+    const tside = new Float32Array(TRAIL_N * 2);
+    for (let i = 0; i < TRAIL_N; i++) tside[i * 2 + 1] = 1;
+    tg.setAttribute('side', new THREE.BufferAttribute(tside, 1));
     const idx = [];
     for (let i = 0; i < TRAIL_N - 1; i++) {
       const a = i * 2;
@@ -689,9 +741,17 @@ export class MeleeSystem {
     tg.setIndex(idx);
     this.trail = new THREE.Mesh(tg, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      uniforms: { uC: { value: new THREE.Color(0.85, 0.92, 1.0) } },
-      fragmentShader: 'uniform vec3 uC; varying float vA; void main(){ gl_FragColor = vec4(uC * vA, vA); }',
+      vertexShader: 'attribute float alpha; attribute float side; varying float vA; varying float vS; void main(){ vA = alpha; vS = side; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      uniforms: { uC: { value: new THREE.Color(0.85, 0.92, 1.0) }, uE: { value: 0 } },
+      // plain: one colour fading toward the middle; energy (uE 1): a white-hot
+      // edge along the tip's path inside a wide glow of the colour
+      fragmentShader: 'uniform vec3 uC; uniform float uE; varying float vA; varying float vS;'
+        + ' void main(){'
+        + '  float core = exp(-vS * 5.0); float glow = 1.0 - vS * vS;'
+        + '  vec3 eC = min(mix(uC * 0.8, vec3(1.0), core), vec3(1.0));'
+        + '  float eA = clamp(0.55 * glow + core, 0.0, 1.0);'
+        + '  float pA = vA * mix(1.0, 0.15, vS);'
+        + '  gl_FragColor = uE > 0.5 ? vec4(eC, eA * vA) : vec4(uC * pA, pA); }',
     }));
     this.trail.frustumCulled = false;
     this.trail.userData.owNoShadow = true;
@@ -701,6 +761,10 @@ export class MeleeSystem {
     this._trail = [];
     this.anchor.add(this.trail);
     this.trail.material.uniforms.uC.value.setRGB(...(this.set.trailColor ?? [0.85, 0.92, 1.0]));
+    this.trail.material.uniforms.uE.value = this.set.trailStyle === 'energy' ? 1 : 0;
+    this._fPlay = new Float32Array(4);
+    this._fPlayOn = false;
+    this._slashGlow = 0;
 
     // a clip's flashes (`flash: [[t, 'ring' | 'tip'], ...]`): a white burst on the knife
     this._flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture(), color: 0xfff4e0, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
@@ -708,6 +772,13 @@ export class MeleeSystem {
     this._flash.renderOrder = 23;
     this._flash.userData.owNoShadow = true;
     this.anchor.add(this._flash);
+    // and an energy knife's stab: rays of light out from the tip
+    this._rays = new THREE.Sprite(new THREE.SpriteMaterial({ map: raysTexture(), color: 0xc9b6ff, transparent: true, depthWrite: false, depthTest: false })); // drawn over: violet on a bright sky too
+    this._rays.visible = false;
+    this._rays.renderOrder = 23;
+    this._rays.userData.owNoShadow = true;
+    this.anchor.add(this._rays);
+    this._applySetFx();
 
     ctx.viewScene.add(this.anchor);
     // posed (and visible) while loading so the renderer's warm-up compiles it; update() hides it
@@ -1004,11 +1075,35 @@ export class MeleeSystem {
     const fl = this._flash;
     if (!fl) return;
     fl.visible = f > 0.01;
+    const rays = this._rays;
+    if (rays) rays.visible = fl.visible && where === 'tip' && !!this.set.flashRays;
     if (!fl.visible) return;
     this.knife.updateMatrix();
     fl.position.copy(where === 'tip' ? this.knife.userData.tip : this.knife.userData.pivot).applyMatrix4(this.knife.matrix);
     fl.scale.setScalar(0.03 + 0.07 * f);
     fl.material.opacity = Math.min(1, f * 1.4);
+    if (rays?.visible) {
+      // a burst that opens out and fades, turning a little as it goes
+      rays.position.copy(fl.position);
+      rays.scale.setScalar(0.05 + 0.13 * (1 - f * f) + 0.04 * f);
+      rays.material.rotation = 0.3 + (1 - f) * 0.5;
+      rays.material.opacity = Math.min(1, f * 1.6);
+    }
+  }
+
+  /** The look's own colours for its flashes (flashColor) and rays. */
+  _applySetFx() {
+    // an energy trail is drawn over the scene (it shows on a bright sky too); a plain one adds light
+    const tm = this.trail?.material;
+    if (tm) {
+      const energy = this.set?.trailStyle === 'energy';
+      tm.uniforms.uE.value = energy ? 1 : 0;
+      const bl = energy ? THREE.NormalBlending : THREE.AdditiveBlending;
+      if (tm.blending !== bl) { tm.blending = bl; tm.needsUpdate = true; }
+    }
+    const c = this.set?.flashColor;
+    if (this._flash) this._flash.material.color.setRGB(...(c ?? [1, 0.957, 0.878]));
+    if (this._rays) this._rays.material.color.setRGB(...(this.set?.raysColor ?? [0.62, 0.48, 1]));
   }
 
   /** A key of the left hand's track as a place and a turn. */
@@ -1362,8 +1457,25 @@ export class MeleeSystem {
       if (this._tw > 1e-3) this._handP.addScaledVector(TWIRL_SHIFT, this._tw); // and a little nearer the eye
       this.armR.solve(this._handP, this._handQ);
       // the fingers open and close over ~0.06 s (no snap); held still (tests), straight there
+      const F = this.armR.fingers;
+      if (this._fPlayOn) {
+        // take back last frame's play of the fingers before easing to the pose
+        for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) F[i].joints[j].rotation.x += this._fPlay[i] * FPLAY_W[j];
+        this._fPlayOn = false;
+      }
       if (dt > 0) this.armR.easePose(grip, 1 - Math.exp(-dt / 0.03));
       else if (this.armR.pose !== grip) this.armR.setPose(grip);
+      const lp = this._clip?.loop;
+      if (lp && grip === 'kunaiRing') {
+        // spinning on the finger: the index gives with each pull of the blade,
+        // the others ripple after it (a beat behind, one after another)
+        const ph = (2 * Math.PI * (this._t - lp[0])) / (lp[1] - lp[0]);
+        for (let i = 0; i < 4; i++) {
+          this._fPlay[i] = (i === 0 ? 0.14 : 0.07) * Math.sin(ph - i * 0.7);
+          for (let j = 0; j < 3; j++) F[i].joints[j].rotation.x -= this._fPlay[i] * FPLAY_W[j];
+        }
+        this._fPlayOn = true;
+      }
       if (this._tw > 1e-3) {
         // the hand stays about where the fist was; the knife comes to it, its
         // pin onto the middle of the index
@@ -1405,16 +1517,25 @@ export class MeleeSystem {
       tr.pop();
     }
     this.trail.visible = tr.length > 1;
+    const energy = this.set.trailStyle === 'energy';
+    if (this._bladeMats?.length) {
+      // the blade lights up through the swing and dims after it
+      const to = slashing ? 1 : 0;
+      this._slashGlow += (to - this._slashGlow) * (dt > 0 ? Math.min(1, dt * (slashing ? 30 : 8)) : 1);
+      for (const m of this._bladeMats) m.emissiveIntensity = this._slashGlow * 1.3;
+    }
     if (this.trail.visible) {
       const pos = this.trail.geometry.attributes.position;
       const al = this.trail.geometry.attributes.alpha;
       for (let i = 0; i < TRAIL_N; i++) {
         const s = tr[Math.min(i, tr.length - 1)];
-        pos.setXYZ(i * 2, s[0].x, s[0].y, s[0].z);
+        if (energy) pos.setXYZ(i * 2, s[0].x * 1.12 - s[1].x * 0.12, s[0].y * 1.12 - s[1].y * 0.12, s[0].z * 1.12 - s[1].z * 0.12); // a little past the tip
+        else pos.setXYZ(i * 2, s[0].x, s[0].y, s[0].z);
         pos.setXYZ(i * 2 + 1, s[1].x, s[1].y, s[1].z);
-        const a = i < tr.length ? 0.55 * (1 - i / tr.length) : 0;
+        const fade = 1 - i / tr.length;
+        const a = i < tr.length ? (energy ? 0.9 * Math.sqrt(fade) : 0.55 * fade) : 0;
         al.setX(i * 2, a);
-        al.setX(i * 2 + 1, a * 0.15);
+        al.setX(i * 2 + 1, a); // the shader fades it across
       }
       pos.needsUpdate = true;
       al.needsUpdate = true;
