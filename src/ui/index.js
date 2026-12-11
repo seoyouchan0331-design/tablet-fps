@@ -368,6 +368,7 @@ export class UiSystem {
 
   /** The extras of the skin on the gun in hand, once downloaded (weapons/skinpacks.js), else null. */
   killExtras() {
+    if (this.ctx.peek('melee')?.active) return skinExtras('knife', this.ctx.settings?.knifeSkin);
     const id = this.ctx.peek('weapons')?.activeId;
     return id ? skinExtras(id, this.ctx.settings?.weaponSkins?.[id]) : null;
   }

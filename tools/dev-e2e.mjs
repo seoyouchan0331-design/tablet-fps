@@ -282,6 +282,24 @@ const karam = await p.evaluate(async () => {
   return out;
 });
 console.log('karambit', JSON.stringify(karam));
+// the GILDED knife: its model comes in a pack (the combat knife stands in until then), and with
+// the knife out a kill uses the skin's own banner
+const gk = await p.evaluate(async () => {
+  const c = window.__ENGINE__.ctx; const M = c.peek('melee');
+  c.settings.knifeSkin = 'gilded';
+  M.setSkin('gilded');
+  const t0 = performance.now();
+  while (performance.now() - t0 < 20000 && !M.knife.userData.ready) await new Promise((r) => setTimeout(r, 100));
+  const parts = []; M.knife.traverse((o) => o.isMesh && parts.push(o.name));
+  M.equip(true);
+  const ex = c.peek('ui').killExtras()?.id ?? null;
+  M.equip(false);
+  c.settings.knifeSkin = 'combat';
+  M.setSkin('combat');
+  return { ready: M.knife.userData.skin === 'combat', parts, ex };
+});
+console.log('gilded knife', JSON.stringify(gk));
+if (!gk.parts.includes('knife-gold') || !gk.parts.includes('knife-glow') || gk.ex !== 'gilded') fail('the GILDED knife should download its model and bring its kill extras');
 if (karam.skin !== 'karambit' || karam.clip !== 'slash1' || karam.combo.length !== 3 || !(karam.pivot > 0.04)) fail('the karambit should swing with its own motions about its ring');
 if (karam.swung !== 1 || karam.hit < 1) fail('a karambit slash in reach should hit like the knife');
 if (karam.rInspect !== 'inspect') fail('R should inspect the knife');

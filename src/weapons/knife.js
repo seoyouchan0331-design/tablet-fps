@@ -28,10 +28,13 @@ import * as THREE from 'three';
 import KNIFE_MODEL from './models/knife.json';
 import KARAMBIT_MODEL from './models/karambit.json';
 import BUTTERFLY_MODEL from './models/butterfly.json';
+import { knifeModel } from './models/knifepacks.js';
+import { loadSkinPack } from './skinpacks.js';
 import { Arm } from './hands.js';
 import { KNIFE_CLIPS, STRIKE, TRAIL, COMBO } from './knife-clips.js';
 import { KARAMBIT_SET } from './karambit-clips.js';
 import { BUTTERFLY_SET } from './butterfly-clips.js';
+import { GILDED_SET } from './gilded-clips.js';
 
 export { KNIFE_CLIPS };
 
@@ -109,33 +112,29 @@ export const KNIFE_SKINS = {
       dark: [0x1d1e21, 0.88, 0.0], // leather and its cords
     },
   },
-  // tools/blender/butterfly.py: a balisong in three parts that move on their
-  // own: the blade (with its tang and kicker) and two skeletonised handles,
-  // each hinged on its own pin. `parts` names the moving parts; a handle's
-  // angle (rad, about the knife's X through its pin) opens it.
-  butterfly: {
-    label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
-    // forward grip on handle a; the motions swing the blade round pin a
-    set: BUTTERFLY_SET,
-    poses: ['bfGrip', 'bfFlick', 'bfSafe', 'bfTwirl'], // as butterfly_anim.py keys them (its 'fist' is bfGrip here)
-    // a real balisong's proportions: the handles about one and a half palms
-    // long, the open grip thin enough for the fingers to close round it
-    pivot: BUTTERFLY_MODEL.pins.a, size: 1.15,
-    // the fist round both handles (knife space, unscaled): the palm on the
-    // handles' flat, the fingers wrapping the edge side, the handle across them
-    // (pommel a little toward the wrist); where the grip's middle sits (low on
-    // the handles), and the hand-space point the closed fingers wrap round
-    fist: { finger: [0, -0.94, -0.34], back: [1, 0, 0], hold: [0, -0.001, 0.012], palm: [0.02, -0.035, -0.078] },
-    tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
+  // tools/blender/gilded_knife.py: GILDED EDGE, a gold kunai with a black grip
+  // and a finger ring (a real hole, its centre the pivot: it spins on the
+  // index through it). Its model is in a skin pack (`pack`): until it is here
+  // the combat knife stands in, gold. Its own motions (gilded-clips.js).
+  gilded: {
+    label: 'GILDED EDGE', model: null, pack: 'gilded', tilt: 0, tip: [0, 0.0049, -0.2376], mid: [0, 0.003, -0.142],
+    set: GILDED_SET,
+    pivot: [0, 0, 0],
+    // a forward grip: the index through the ring, the other fingers round
+    // the black grip behind it, the pommel out under the little finger
+    fist: { finger: [0, -0.5, -0.87], back: [1, 0, 0], hold: [0, 0.004, 0.085], palm: [0.02, -0.035, -0.078] },
+    wrap: ['grip'],
+    poses: ['fist', 'ring'],
     mats: {
-      'blade.body': [0xc4c8cc, 0.26, 0.95], // satin steel
-      'blade.edge': [0x6b7076, 0.3, 0.95], // the darker grind
-      'a.body': [0x34373b, 0.5, 0.8], // gunmetal handles
-      'b.body': [0x34373b, 0.5, 0.8],
-      'a.slot': [0x151618, 0.6, 0.6],
-      'b.slot': [0x151618, 0.6, 0.6],
-      'a.pin': [0x1d1f22, 0.4, 0.85],
-      'b.pin': [0x1d1f22, 0.4, 0.85],
+      gold: [0xf2c25a, 0.27, 0.95],
+      grip: [0x141518, 0.55, 0.35],
+      steel: [0x8e9298, 0.32, 0.9],
+      glow: [0xffd9a0, 0.4, 0.0, 0xff9a2e],
+      // the stand-in (combat knife parts) in the same colours
+      blade: [0xf2c25a, 0.27, 0.95],
+      edge: [0xf2c25a, 0.27, 0.95],
+      guard: [0xc99a45, 0.34, 1.0],
+      dark: [0x141518, 0.8, 0.0],
     },
   },
 };
@@ -160,11 +159,26 @@ function partMesh(sk, name, d, shadows) {
 }
 
 /** The knife as a THREE.Group: origin in the palm, tip toward -Z, spine +Y. */
+/** A pack knife's model once downloaded (models/knifepacks.js), else null. */
+const packModel = (sk) => (sk.pack ? knifeModel(sk.pack) : null);
+
+/** Whether the knife look is all here (a pack knife's model downloaded). */
+export const knifeReady = (skin) => !KNIFE_SKINS[skin]?.pack || !!packModel(KNIFE_SKINS[skin]);
+
+/** Download a pack knife's model (and its skin's extras); resolves true once here. */
+export const loadKnife = (skin) => (KNIFE_SKINS[skin]?.pack ? loadSkinPack('knife', skin) : Promise.resolve(true));
+
 export function buildKnife({ shadows = false, skin = 'combat' } = {}) {
-  const sk = KNIFE_SKINS[skin] ?? KNIFE_SKINS.combat;
+  let sk = KNIFE_SKINS[skin] ?? KNIFE_SKINS.combat;
+  if (sk.pack) {
+    // its own model once here; until then the combat knife's, in its colours
+    const model = packModel(sk);
+    sk = model ? { ...sk, model } : { ...KNIFE_SKINS.combat, mats: sk.mats };
+  }
   const g = new THREE.Group();
   g.name = 'knife';
   g.userData.skin = KNIFE_SKINS[skin] ? skin : 'combat';
+  g.userData.ready = knifeReady(g.userData.skin);
   const body = new THREE.Group();
   body.rotation.x = sk.tilt;
   g.add(body);
@@ -379,10 +393,12 @@ function bakeClip(clip, gripQ) {
     prevQ = (prevQ ?? new THREE.Quaternion()).copy(_bo.q);
     prevH = (prevH ?? new THREE.Quaternion()).copy(_bo.h);
   }
-  // Gaussian smoothing within a segment
-  const R = Math.ceil(BAKE_SIGMA * BAKE_HZ * 2.5);
+  // Gaussian smoothing within a segment (a clip may ask for less: a spin of
+  // ~90 degrees a frame averaged over BAKE_SIGMA's window turns to mush)
+  const sig = Math.max(1e-3, clip.sigma ?? BAKE_SIGMA);
+  const R = Math.ceil(sig * BAKE_HZ * 2.5);
   const w = [];
-  for (let k = -R; k <= R; k++) w.push(Math.exp(-0.5 * (k / (BAKE_SIGMA * BAKE_HZ)) ** 2));
+  for (let k = -R; k <= R; k++) w.push(Math.exp(-0.5 * (k / (sig * BAKE_HZ)) ** 2));
   const bake = { n, T, p: new Float32Array(n * 3), q: new Float32Array(n * 4), h: new Float32Array(n * 4), s: new Float32Array(n), a: new Float32Array(n), b: new Float32Array(n), o: raw.o };
   for (let j = 0; j < n; j++) {
     let W = 0;
@@ -441,6 +457,26 @@ function handBasis(out, fx, fy, fz, bx, by, bz) {
 }
 
 const TRAIL_N = 14;
+
+let _flashTex = null;
+/** A soft white star burst (made once, on a canvas). */
+function flashTexture() {
+  if (_flashTex || typeof document === 'undefined') return _flashTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(0.25, 'rgba(255,240,220,0.7)');
+  r.addColorStop(1, 'rgba(255,200,150,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = 'rgba(255,255,255,0.8)'; // the star's rays
+  g.fillRect(0, 31, 64, 2);
+  g.fillRect(31, 0, 2, 64);
+  _flashTex = new THREE.CanvasTexture(c);
+  return _flashTex;
+}
 const BLEND = 0.05; // s to blend into a new motion (short: swings should snap)
 
 export class MeleeSystem {
@@ -450,7 +486,14 @@ export class MeleeSystem {
   /** Swap the knife's look (settings: knifeSkin); keeps its pose. */
   setSkin(id) {
     const skin = KNIFE_SKINS[id] ? id : 'combat';
-    if (this.knife?.userData.skin === skin) return;
+    if (this.knife?.userData.skin === skin && this.knife.userData.ready) return;
+    if (!knifeReady(skin)) {
+      // a pack knife: its stand-in now, its own model once downloaded
+      loadKnife(skin).then((ok) => {
+        if (ok && (this.ctx.settings?.knifeSkin ?? 'combat') === skin) this.setSkin(skin);
+      });
+      if (this.knife?.userData.skin === skin) return;
+    }
     const k = buildKnife({ skin });
     k.traverse((o) => {
       if (o.isMesh) {
@@ -501,6 +544,10 @@ export class MeleeSystem {
       });
     }
     this.set = sk.set ?? KNIFE_SET;
+    if (this.trail) this.trail.material.uniforms.uC.value.setRGB(...(this.set.trailColor ?? [0.85, 0.92, 1.0]));
+    // the ring's glow, pulsed by a clip's flashes
+    this._glowMats = [];
+    k.traverse((o) => { if (o.isMesh && o.material.name === 'knife_glow') this._glowMats.push(o.material); });
     this._poses = sk.poses ?? ['fist', 'open'];
     if (this._clip && !this.set.clips[this._clipName]) this._clip = null;
     if (this._clip) this._clip = this.set.clips[this._clipName];
@@ -611,7 +658,8 @@ export class MeleeSystem {
     this.trail = new THREE.Mesh(tg, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       vertexShader: 'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(vec3(0.85, 0.92, 1.0) * vA, vA); }',
+      uniforms: { uC: { value: new THREE.Color(0.85, 0.92, 1.0) } },
+      fragmentShader: 'uniform vec3 uC; varying float vA; void main(){ gl_FragColor = vec4(uC * vA, vA); }',
     }));
     this.trail.frustumCulled = false;
     this.trail.userData.owNoShadow = true;
@@ -620,6 +668,14 @@ export class MeleeSystem {
     this.trail.visible = false;
     this._trail = [];
     this.anchor.add(this.trail);
+    this.trail.material.uniforms.uC.value.setRGB(...(this.set.trailColor ?? [0.85, 0.92, 1.0]));
+
+    // a clip's flashes (`flash: [[t, 'ring' | 'tip'], ...]`): a white burst on the knife
+    this._flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTexture(), color: 0xfff4e0, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+    this._flash.visible = false;
+    this._flash.renderOrder = 23;
+    this._flash.userData.owNoShadow = true;
+    this.anchor.add(this._flash);
 
     ctx.viewScene.add(this.anchor);
     // posed (and visible) while loading so the renderer's warm-up compiles it; update() hides it
@@ -716,6 +772,11 @@ export class MeleeSystem {
     this._retDone = false;
     if (name === 'inspect') this._sfxOn('bf/inspect');
     this._clip = this.set.clips[name];
+    // a look with several inspects plays them in turn
+    if (name === 'inspect' && this.set.inspects) {
+      this._insp = ((this._insp ?? -1) + 1) % this.set.inspects.length;
+      this._clip = this.set.inspects[this._insp];
+    }
     this._clipName = name;
     this._t = 0;
     this._gt = 0;
@@ -886,11 +947,31 @@ export class MeleeSystem {
     st.a = P.a; st.b = P.b; st.s = P.s; st.va = va; st.vb = vb;
   }
 
+  /** A clip's flashes at clip time t: the burst on the ring or the tip, and the ring's glow turned up. */
+  _flashes(t, clip) {
+    let f = 0;
+    let where = 'ring';
+    for (const [ft, w] of clip.flash ?? []) {
+      const d = t - ft;
+      const v = d < -0.03 || d > 0.22 ? 0 : d < 0 ? 1 + d / 0.03 : 1 - d / 0.22;
+      if (v > f) { f = v; where = w; }
+    }
+    for (const m of this._glowMats ?? []) m.emissiveIntensity = 1.6 + f * 5;
+    const fl = this._flash;
+    if (!fl) return;
+    fl.visible = f > 0.01;
+    if (!fl.visible) return;
+    this.knife.updateMatrix();
+    fl.position.copy(where === 'tip' ? this.knife.userData.tip : this.knife.userData.pivot).applyMatrix4(this.knife.matrix);
+    fl.scale.setScalar(0.03 + 0.07 * f);
+    fl.material.opacity = Math.min(1, f * 1.4);
+  }
+
   /** A key of the left hand's track as a place and a turn. */
   _leftAt(at, p, q) {
-    const k = at === 'off' ? L_OFF : at === 'cup' ? L_CUP : at;
+    const k = at === 'off' ? L_OFF : at === 'cup' ? (this.set.cup ?? L_CUP) : typeof at === 'string' ? (this.set.leftAt?.[at] ?? L_OFF) : at;
     p.fromArray(k.p);
-    if (at === 'cup') p.add(this._handP);
+    if (at === 'cup' || k.rel) p.add(this._handP);
     handBasis(q, ...k.f, ...k.b);
   }
 
@@ -915,11 +996,14 @@ export class MeleeSystem {
       for (const k of track) if (k.pose && k.t - 0.08 <= t) pose = k.pose;
       show = t >= b.t ? b.at !== 'off' : !(a.at === 'off' && b.at === 'off');
     } else {
-      this._leftAt('off', _lpA, _lqA);
+      // no track: away below, or where this look keeps it at rest (on the right fist)
+      const at = this.set.idleLeft ?? 'off';
+      this._leftAt(at, _lpA, _lqA);
       const k = dt > 0 ? 1 - Math.exp(-dt / 0.06) : 1;
       this._lP.lerp(_lpA, k);
       this._lQ.slerp(_lqA, k);
-      show = L.root.visible && this._lP.distanceTo(_lpA) > 0.02;
+      if (at !== 'off') pose = this.set.idleLeftPose ?? pose;
+      show = at !== 'off' || (L.root.visible && this._lP.distanceTo(_lpA) > 0.02);
     }
     L.root.visible = show;
     if (!show) return;
@@ -1089,8 +1173,9 @@ export class MeleeSystem {
   }
 
   /** Tests: play a clip from its start to t in even 1/60 s steps (the flips are simulated), then hold there. */
-  seek(name, t) {
+  seek(name, t, variant) {
     this.hold = false;
+    if (variant !== undefined) this._insp = variant - 1;
     this._play(name);
     this._blendT = BLEND;
     if (this._fs) this._fs.has = false;
@@ -1204,6 +1289,7 @@ export class MeleeSystem {
       if (dt > 0 && this.anchor.visible && !this.hold) this._flipSounds(P, dt);
     }
     if (this._ghosts) this._blur(P, this.hold ? 0 : dt);
+    this._flashes(t, clip);
     if (this.armR) {
       // the hand holds the pivot (the karambit's ring on its index)
       let grip = this._poses[+P.o] ?? this._poses[0]; // o: which of the skin's hand poses (0 the fist; 1 open, twirls ride on it)
@@ -1259,7 +1345,7 @@ export class MeleeSystem {
     }
 
     // ---- trail: the blade's tip and middle, the last few frames of a slash ----
-    const win = this._clip ? this.set.trail[this._clipName] : null;
+    const win = this._clip ? (this._clip.trail ?? this.set.trail[this._clipName]) : null;
     const slashing = !!win && win.some(([a, b]) => this._t > a && this._t < b);
     const tr = this._trail;
     if (slashing) {

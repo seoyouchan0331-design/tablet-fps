@@ -18,6 +18,7 @@
  *   skinExtras('rifle', 'gilded')  -> the extras module once here, else null
  */
 import { addSculpted } from './models/sculpted.js';
+import { setKnifeModel } from './models/knifepacks.js';
 import { getSkin, packModel, markModelLoaded } from './skins.js';
 
 // the build makes each skin file its own chunk; node (tests, tools) has no bundler and imports the file itself
@@ -70,7 +71,8 @@ export function loadSkinPack(gun, id) {
   const [key, ex] = parts(gun, id);
   const jobs = [];
   if (key && !_done.has(key)) jobs.push(once(key, () => fetchModel(key.replace('@', '-')).then((models) => {
-    addSculpted(models);
+    if (gun === 'knife') setKnifeModel(id, models); // a knife's parts (weapons/knife.js)
+    else addSculpted(models);
     markModelLoaded(key);
     _done.add(key);
   })));

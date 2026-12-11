@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildGun, skinGun } from '../opponent/gun.js';
-import { buildKnife } from '../weapons/knife.js';
+import { buildKnife, loadKnife } from '../weapons/knife.js';
 import { loadSkinPack } from '../weapons/skinpacks.js';
 
 const W = 480;
@@ -24,7 +24,7 @@ export function gunThumb(gun, skin) {
   const got = cache.get(key);
   if (got) return Promise.resolve(got);
   // a skin with its own model: draw it once that model is here (skinpacks.js)
-  const pack = gun === 'knife' ? Promise.resolve() : loadSkinPack(gun, skin);
+  const pack = gun === 'knife' ? loadKnife(skin) : loadSkinPack(gun, skin);
   return pack.then(() => new Promise((resolve) => {
     queue.push({ gun, skin, key, resolve });
     if (!timer) timer = setTimeout(drawQueue, 0);

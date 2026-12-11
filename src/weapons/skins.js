@@ -85,6 +85,9 @@ const KNIVES = [
   { id: 'combat', label: 'COMBAT', rarity: 'base' },
   { id: 'karambit', label: 'KARAMBIT', rarity: 'epic' },
   { id: 'butterfly', label: 'BUTTERFLY', rarity: 'legend' },
+  // its model comes in a skin pack (models/skins/knife-gilded.json), its kill sound,
+  // banner and finisher with it, like the GILDED guns
+  { id: 'gilded', label: 'GILDED EDGE', rarity: 'epic', model: 'gilded', bundle: 'gilded-edge', extras: 'gilded', dev: true },
 ];
 SKINS.set('knife', KNIVES);
 
