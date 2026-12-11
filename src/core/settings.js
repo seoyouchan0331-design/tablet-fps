@@ -56,6 +56,8 @@ export const KILL_SOUNDS = ['neon', 'chime', 'arcade', 'impact'];
 
 /** Knife looks (src/weapons/knife.js KNIFE_SKINS): cosmetic only. */
 export const KNIFE_SKIN_IDS = ['combat', 'karambit', 'butterfly'];
+// a knife sold in the shop / still in the works (weapons/skins.js): kept when saved, not on the settings bar
+const SHOP_KNIVES = ['gilded'];
 
 /** How lean buttons work: 'hold' leans while held, 'toggle' flips on/off per press. */
 export const LEAN_MODES = ['hold', 'toggle'];
@@ -114,7 +116,7 @@ function sanitize(raw) {
     if (LEAN_MODES.includes(ln.keys)) s.lean.keys = ln.keys;
   }
   if (KILL_SOUNDS.includes(raw.killSound)) s.killSound = raw.killSound;
-  if (KNIFE_SKIN_IDS.includes(raw.knifeSkin)) s.knifeSkin = raw.knifeSkin;
+  if (KNIFE_SKIN_IDS.includes(raw.knifeSkin) || SHOP_KNIVES.includes(raw.knifeSkin)) s.knifeSkin = raw.knifeSkin;
   s.weaponSkins = cleanSkins(raw.weaponSkins);
   delete s.weaponSkins.knife; // the knife's look is knifeSkin
   const t = raw.touch;

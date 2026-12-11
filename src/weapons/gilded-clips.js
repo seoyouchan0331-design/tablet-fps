@@ -374,17 +374,34 @@ function slash3() {
   });
 }
 
-// no inspect clip yet (its reference is still to come): the first swing's
-// palm-up spin and catch, from a raised hold, stands in
+// =========================================================================
+// inspect: the hand up at the right, the back of it to the eye, the index
+// out through the ring, and the kunai spinning on it (anticlockwise, a turn
+// every 0.3 s, a plane nearly square to the eye) for as long as it is left
+// to; `loop` is the stretch that repeats, each press of inspect again spins
+// it faster (knife.js)
+// =========================================================================
+const SPIN_AT = [0.715, 0.56, 0.55]; // the ring on the raised index
+const SPIN_N = nrm([0.2, 0.3, 0.93]); // its axis: along the finger, the back of the hand to the eye
+// the hand: on its side, the back up and to the eye, the fingers off to the left
+// and away (the hand holds as if the knife lay along them)
+const SPIN = { r: lie([-0.9, 0.3, -0.3], [0.2, 0.6, 0.75]), n: SPIN_N };
+const SPIN_RATE = 1200; // degrees a second (18 frames a turn in the clip)
 function inspect() {
-  const keys = slash1()
-    .filter((key) => key.t >= 0.5)
-    .map((key) => ({ ...key, t: +(key.t - 0.3).toFixed(3) }));
-  keys.unshift(idle(0), F(0.12, HELD, HELD_TIP, IDLE_N, 'out'));
+  const t0 = 0.15, ramp = 0.15; // up into the hold, then up to speed
+  const a0 = IDLE_DEG + 12;
+  const angle = (tau) => a0 + (tau < ramp ? (SPIN_RATE * tau * tau) / (2 * ramp) : SPIN_RATE * (tau - ramp / 2));
+  const lp0 = +(t0 + ramp + 0.05).toFixed(3);
+  const lp1 = +(lp0 + 360 / SPIN_RATE).toFixed(3);
+  const keys = [idle(0), F(0.07, [0.6, 0.62, 0.48], [0.42, 0.52], IDLE_N, 'out')];
+  for (let f = 0; t0 + f / 60 <= lp1 + 0.12; f++) {
+    const t = +(t0 + f / 60).toFixed(4);
+    keys.push(T(t, SPIN_AT, angle(f / 60), SPIN));
+  }
   keys.spline = true;
-  return withLeft(keys, [L(0, 'cup', 'cup'), L(0.1, 'low', 'open'), L(0.9, 'low'), L(0.95, 'reach'), L(1.0, 'cup', 'cup')], {
-    flash: [[1.03, 'ring']],
-    trail: [[0.3, 0.65], [0.85, 1.02]],
+  return withLeft(keys, [L(0, 'cup', 'cup'), L(0.12, 'low', 'open'), L(0.3, 'off')], {
+    loop: [lp0, lp1],
+    trail: [[t0 + 0.06, 1e9]],
   });
 }
 

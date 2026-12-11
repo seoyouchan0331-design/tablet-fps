@@ -293,12 +293,32 @@ const gk = await p.evaluate(async () => {
   const parts = []; M.knife.traverse((o) => o.isMesh && parts.push(o.name));
   M.equip(true);
   const ex = c.peek('ui').killExtras()?.id ?? null;
+  // its inspect spins on the finger until something else plays
+  await new Promise((r) => setTimeout(r, 900));
+  M._play('inspect');
+  await new Promise((r) => setTimeout(r, 2500));
+  return { parts, ex, looping: M._clipName === 'inspect' && !!M._clip?.loop, speed: M._inspSpeed };
+});
+// pressing inspect again spins it faster (Y: the inspect key)
+await p.keyboard.press('KeyY');
+await p.waitForTimeout(300);
+await p.keyboard.press('KeyY');
+await p.waitForTimeout(300);
+Object.assign(gk, await p.evaluate(async () => {
+  const c = window.__ENGINE__.ctx; const M = c.peek('melee');
+  const out = { still: M._clipName === 'inspect' && !!M._clip, faster: M._inspSpeed, rate: M._inspRate };
   M.equip(false);
+  // the balisong keeps its own model (three moving parts)
+  c.settings.knifeSkin = 'butterfly';
+  M.setSkin('butterfly');
+  out.bf = M.knife.userData.skin === 'butterfly' && !!M.knife.userData.handles?.a;
   c.settings.knifeSkin = 'combat';
   M.setSkin('combat');
-  return { ready: M.knife.userData.skin === 'combat', parts, ex };
-});
+  return out;
+}));
 console.log('gilded knife', JSON.stringify(gk));
+if (!gk.looping || !gk.still || !(gk.faster > gk.speed)) fail('the GILDED inspect should loop until something else plays, faster for each press of inspect');
+if (!gk.bf) fail('the butterfly knife should keep its own model');
 if (!gk.parts.includes('knife-gold') || !gk.parts.includes('knife-glow') || gk.ex !== 'gilded') fail('the GILDED knife should download its model and bring its kill extras');
 if (karam.skin !== 'karambit' || karam.clip !== 'slash1' || karam.combo.length !== 3 || !(karam.pivot > 0.04)) fail('the karambit should swing with its own motions about its ring');
 if (karam.swung !== 1 || karam.hit < 1) fail('a karambit slash in reach should hit like the knife');

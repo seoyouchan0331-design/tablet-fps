@@ -112,7 +112,36 @@ export const KNIFE_SKINS = {
       dark: [0x1d1e21, 0.88, 0.0], // leather and its cords
     },
   },
-  // tools/blender/gilded_knife.py: GILDED EDGE, a gold kunai with a black grip
+
+  // tools/blender/butterfly.py: a balisong in three parts that move on their
+  // own: the blade (with its tang and kicker) and two skeletonised handles,
+  // each hinged on its own pin. `parts` names the moving parts; a handle's
+  // angle (rad, about the knife's X through its pin) opens it.
+  butterfly: {
+    label: 'BUTTERFLY', model: BUTTERFLY_MODEL, parts: ['blade', 'a', 'b'], tilt: 0,
+    // forward grip on handle a; the motions swing the blade round pin a
+    set: BUTTERFLY_SET,
+    poses: ['bfGrip', 'bfFlick', 'bfSafe', 'bfTwirl'], // as butterfly_anim.py keys them (its 'fist' is bfGrip here)
+    // a real balisong's proportions: the handles about one and a half palms
+    // long, the open grip thin enough for the fingers to close round it
+    pivot: BUTTERFLY_MODEL.pins.a, size: 1.15,
+    // the fist round both handles (knife space, unscaled): the palm on the
+    // handles' flat, the fingers wrapping the edge side, the handle across them
+    // (pommel a little toward the wrist); where the grip's middle sits (low on
+    // the handles), and the hand-space point the closed fingers wrap round
+    fist: { finger: [0, -0.94, -0.34], back: [1, 0, 0], hold: [0, -0.001, 0.012], palm: [0.02, -0.035, -0.078] },
+    tip: [0, -0.0095, -0.1837], mid: [0, -0.02, -0.12],
+    mats: {
+      'blade.body': [0xc4c8cc, 0.26, 0.95], // satin steel
+      'blade.edge': [0x6b7076, 0.3, 0.95], // the darker grind
+      'a.body': [0x34373b, 0.5, 0.8], // gunmetal handles
+      'b.body': [0x34373b, 0.5, 0.8],
+      'a.slot': [0x151618, 0.6, 0.6],
+      'b.slot': [0x151618, 0.6, 0.6],
+      'a.pin': [0x1d1f22, 0.4, 0.85],
+      'b.pin': [0x1d1f22, 0.4, 0.85],
+    },
+  },  // tools/blender/gilded_knife.py: GILDED EDGE, a gold kunai with a black grip
   // and a finger ring (a real hole, its centre the pivot: it spins on the
   // index through it). Its model is in a skin pack (`pack`): until it is here
   // the combat knife stands in, gold. Its own motions (gilded-clips.js).
@@ -477,6 +506,9 @@ function flashTexture() {
   _flashTex = new THREE.CanvasTexture(c);
   return _flashTex;
 }
+// a looping inspect (GILDED's spin on the finger): each press again spins it this much faster, up to the cap
+const INSPECT_SPEED_STEP = 0.5;
+const INSPECT_MAX_SPEED = 3;
 const BLEND = 0.05; // s to blend into a new motion (short: swings should snap)
 
 export class MeleeSystem {
@@ -780,6 +812,7 @@ export class MeleeSystem {
     this._clipName = name;
     this._t = 0;
     this._gt = 0;
+    this._inspSpeed = this._inspRate = 1;
     this._struck = false;
   }
 
@@ -828,7 +861,11 @@ export class MeleeSystem {
       if (!this.busy) {
         if (heavyPress) this._swingMine('heavy');
         else if (input.fire && !adsNow) this._swingMine('light');
-        else if (input.actionPressed('reload') || input.pressed('KeyY') || input.pressed('KeyI')) this._play('inspect'); // R (reload) inspects too
+        else if (input.actionPressed('reload') || input.pressed('KeyY') || input.pressed('KeyI')) {
+          // R (reload) inspects too; an inspect that loops spins faster for each press
+          if (this._clipName === 'inspect' && this._clip?.loop) this._inspSpeed = Math.min(INSPECT_MAX_SPEED, this._inspSpeed + INSPECT_SPEED_STEP);
+          else this._play('inspect');
+        }
       }
     }
     this._adsPrev = adsNow && !input._adsToggled;
@@ -837,7 +874,14 @@ export class MeleeSystem {
     // ---- advance the clip; the strike lands at its moment ----
     const step = this.hold ? 0 : Math.min(0.1, Math.max(0, dt)); // hold: tests freeze a frame
     if (this._clip) {
-      this._gt += step;
+      const lp = this._clip.loop;
+      if (lp) {
+        // a looping inspect: its lead-in at speed, then round its loop (quicker
+        // for each press, eased up to it) until something else is played
+        this._inspRate += (this._inspSpeed - this._inspRate) * Math.min(1, step * 6);
+        this._gt += this._gt >= lp[0] ? step * this._inspRate : step;
+        if (this._gt >= lp[1]) this._gt = lp[0] + ((this._gt - lp[0]) % (lp[1] - lp[0]));
+      } else this._gt += step;
       // the motion runs to its own hit as fast as the shared clock needs, then at speed
       const ht = this._hitTimes(this._clipName);
       this._t = !ht ? this._gt : this._gt < ht[1] ? (this._gt * ht[0]) / ht[1] : ht[0] + this._gt - ht[1];
@@ -1183,11 +1227,13 @@ export class MeleeSystem {
     const lock0 = clip[0].lock;
     this._applyPose(0, clip, 0);
     if (this._fs) { this._fs.s = this._fs.b = lock0 === 'shut' ? Math.PI : 0; this._fs.sv = this._fs.bv = 0; }
+    const lp = clip.loop;
+    const wrap = (x) => (lp && x >= lp[1] ? lp[0] + ((x - lp[0]) % (lp[1] - lp[0])) : x);
     for (let k = 1; k / 60 <= t + 1e-9; k++) {
-      this._t = k / 60;
+      this._t = wrap(k / 60);
       this._applyPose(this._t, clip, 1 / 60);
     }
-    this._t = this._gt = t;
+    this._t = this._gt = wrap(t);
     this.hold = true;
   }
 
