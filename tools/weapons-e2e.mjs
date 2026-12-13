@@ -178,6 +178,15 @@ const kickShot = (pitch) => p.evaluate(async (pt) => {
   await new Promise((r) => setTimeout(r, 900));
   return { ok, rise: +rise.toFixed(2), moved: +Math.hypot(m.position.x - x0, m.position.z - z0).toFixed(2) };
 }, pitch);
+const kAmmo = await p.evaluate(async () => {
+  const w = window.__ENGINE__.ctx.peek('weapons'); w.refillAll();
+  const full = w.ammo.mag; const hud = w.getHudState().ammo;
+  let shots = 0;
+  for (let i = 0; i < 6; i++) { if (w.tryFire()) shots++; await new Promise((r) => setTimeout(r, 400)); }
+  return { full, hud, shots };
+});
+console.log('kick ammo', JSON.stringify(kAmmo));
+if (kAmmo.full !== 3 || kAmmo.hud !== 3 || kAmmo.shots !== 3) fail(`kick shotgun should hold 3 shells ${JSON.stringify(kAmmo)}`);
 const kj = await kickShot(-1.4);
 const kd = await kickShot(0);
 console.log('kick', JSON.stringify({ floor: kj, flat: kd }));

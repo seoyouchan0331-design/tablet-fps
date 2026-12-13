@@ -440,7 +440,8 @@ WEAPON_DEFS.kick = {
   class: 'shotgun',
   pump: false,
   rpm: 170,
-  magSize: 2,
+  magSize: 3,
+  noChamber: true, // three shells in all, the chambered one included (the HUD shows 3)
   reserve: 24,
   pellets: 7,
   pelletSpread: 2.4,

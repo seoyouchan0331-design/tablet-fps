@@ -187,7 +187,7 @@ export class WeaponSystem {
       this.states.set(id, {
         def,
         pattern: buildRecoilPattern(def, Rng),
-        mag: def.magSize,
+        mag: def.magSize - (def.noChamber ? 1 : 0),
         chambered: true,
         reserve: def.reserve,
         mode: def.modes[0],
@@ -388,7 +388,7 @@ export class WeaponSystem {
   refillAll() {
     this.grapple?.reset();
     for (const st of this.states.values()) {
-      st.mag = st.def.magSize;
+      st.mag = st.def.magSize - (st.def.noChamber ? 1 : 0);
       st.chambered = true;
       st.reserve = st.def.reserve;
     }
@@ -419,7 +419,7 @@ export class WeaponSystem {
   reload() {
     const s = this.state;
     if (!s || this.reloading || this.switching) return false;
-    if (s.mag >= s.def.magSize || s.reserve <= 0) return false;
+    if (s.mag >= s.def.magSize - (s.def.noChamber && s.chambered ? 1 : 0) || s.reserve <= 0) return false;
     if (s.def.pump) {
       // a tube: shells go in one at a time ('magin' each), chained in _onClipEvent
       this.viewmodel.stopClip();
@@ -714,7 +714,8 @@ export class WeaponSystem {
   _completeReload(empty) {
     const s = this.state;
     if (!s) return;
-    const want = s.def.magSize - s.mag;
+    // `noChamber`: magSize is every round the gun holds, the chambered one included
+    const want = s.def.magSize - s.mag - (s.def.noChamber && s.chambered ? 1 : 0);
     const take = Math.min(want, s.reserve);
     s.reserve -= take;
     s.mag += take;
