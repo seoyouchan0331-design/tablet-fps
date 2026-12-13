@@ -585,5 +585,5 @@ WEAPON_DEFS.hook = {
   holsterTime: 0.32,
   inspectTime: 8.4,
   magLen: 0.04,
-  grapple: { range: 34, speed: 80, accel: 44, maxSpeed: 18, reel: 15, hold: 2.4, cooldown: 3.5, release: 2.2 },
+  grapple: { range: 44, speed: 120, accel: 85, maxSpeed: 28, reel: 26, hold: 2.4, cooldown: 3.5, release: 2.2 },
 };

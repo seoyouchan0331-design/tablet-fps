@@ -57,7 +57,7 @@ export class Grapple {
 
   /** Throw the hook from `hand` along the aim (`eye`, `aim`). */
   fire(cfg, eye, aim, hand) {
-    if (this.state !== 'idle' || this.cooldown > 0) return false;
+    if ((this.state !== 'idle' && this.state !== 'reel') || this.cooldown > 0) return false;
     const h = this.physics?.raycast?.(eye, aim, cfg.range, MASK.WORLD);
     this.hit = !!h?.hit;
     if (this.hit) this.target.copy(h.point).addScaledVector(aim, -0.05);
@@ -67,7 +67,6 @@ export class Grapple {
     this.dir.subVectors(this.target, hand).normalize();
     this.state = 'fly';
     this.t = 0;
-    this.cooldown = cfg.cooldown;
     this.stats.fired++;
     this.ctx.events?.emit?.('grapple:fire', { hit: this.hit, target: this.target });
     return true;
@@ -116,6 +115,8 @@ export class Grapple {
           this.ropeLen = Infinity; // set from the real distance on the first pull step
           this._twang = 1;
           this.stats.bit++;
+          // the cooldown only starts once it has bitten: a miss can be thrown again at once
+          this.cooldown = cfg.cooldown;
           this.ctx.events?.emit?.('grapple:bite', { at: this.anchor });
         } else {
           this.state = 'reel';
@@ -177,10 +178,10 @@ export class Grapple {
     }
     if (this.ropeLen === Infinity) this.ropeLen = dist;
     this.ropeLen = Math.max(cfg.release, Math.min(this.ropeLen, dist) - cfg.reel * h);
-    const ramp = Math.min(1, this.t / 0.15);
+    const ramp = Math.min(1, this.t / 0.08);
     // reel force along the rope, up to the reel speed; easing off over the last
     // few metres so the player arrives at the anchor instead of slamming into it
-    const top = Math.min(cfg.maxSpeed, 3 + dist * 2.2);
+    const top = Math.min(cfg.maxSpeed, 4 + dist * 3.2);
     let along = v.dot(_n);
     if (along < top) v.addScaledVector(_n, Math.min(top - along, cfg.accel * ramp * h));
     else v.addScaledVector(_n, -Math.min(along - top, cfg.accel * 1.6 * h));
@@ -194,7 +195,7 @@ export class Grapple {
     // up at the anchor and the speed it built would otherwise fling you past it
     along = v.dot(_n);
     const near = Math.max(0, 1 - dist / 6);
-    const k = Math.min(1, (0.9 + 24 * near * near) * h);
+    const k = Math.min(1, (0.5 + 24 * near * near) * h);
     v.x -= (v.x - _n.x * along) * k;
     v.z -= (v.z - _n.z * along) * k;
     v.y -= (v.y - _n.y * along) * k * near;
