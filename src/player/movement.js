@@ -48,6 +48,7 @@ export class Movement {
     this._dashV = { x: 0, z: 0 };
     /** Set by a held weapon to turn DASH into its own move: returns a GALE spec { dist, time, cooldown } or null. */
     this.dashOverride = null;
+    this._galeGrace = 0; // a moment after a rush: hitting the floor is not a fall
     this._galeT = 0; // GALE CUT time left: a straight rush along the look, no gravity
     this._galeSpeed = 0;
     this._galeDir = new THREE.Vector3();
@@ -345,9 +346,11 @@ export class Movement {
       if (this._galeT <= 0) {
         // out of it with a little carry, not a dead stop
         v.set(g.x * 9, Math.max(0, g.y * 5), g.z * 9);
+        this._galeGrace = 0.3;
         this.ctx.events?.emit?.('player:gale-end', this._galeEv);
       }
     } else {
+      if (this._galeGrace > 0) this._galeGrace -= h;
       if (c.grounded && !jumped && v.y < 0) v.y = 0;
       v.y += GRAVITY * h;
       if (v.y < -MOVE.terminalSpeed) v.y = -MOVE.terminalSpeed;
@@ -972,7 +975,9 @@ export class Movement {
 
     // ---- landing ---------------------------------------------------------
     if (this.grounded && !this.wasGrounded) {
-      const impact = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
+      let impact = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
+      // a GALE CUT slashed into the floor: the rush's speed is no fall
+      if (this._galeT > 0 || this._galeGrace > 0) impact = Math.min(impact, 6);
       this.landEvent.pending = true;
       this.landEvent.speed = impact;
       this.landEvent.surface = c.groundSurfaceName;
@@ -1096,6 +1101,7 @@ export class Movement {
     if (!this.character) return;
     this.mantleMotion.end();
     this._galeT = 0;
+    this._galeGrace = 0;
     this.sliding = false;
     this.sprinting = false;
     this.tacticalSprint = false;

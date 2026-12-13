@@ -252,7 +252,8 @@ export class UiSystem {
       // arrives once the host confirms it, and that event carries `confirmed`.
       const audio = ctx.peek('audio');
       if (!e.confirmed && !e.killed) audio?.confirm?.(e.headshot ? 'head' : 'hit');
-      if (e.point) {
+      // a confirmed kill of a hit I already claimed: its number is on screen
+      if (e.point && !e.noNumber) {
         this.damageNumber(
           e.point,
           e.amount ?? 0,

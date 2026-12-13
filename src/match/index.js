@@ -622,6 +622,7 @@ export class MatchSystem {
     const fire = { seq, t, weapon: e?.weapon?.id ?? this._weaponId() };
     if (e?.melee && e.kind === 'heavy') fire.k = 1; // a knife's heavy stab
     this._send(MSG.FIRE, fire);
+    this._flushClaims(e, seq, t);
   }
 
   /** The opponent fired: muzzle flash and gunshot at their gun. */
@@ -653,12 +654,39 @@ export class MatchSystem {
     if (!e?.shot) return;
     const m = (this._shotSeq ??= new Map());
     m.set(e.shot, seq);
+    this._lastShotNo = e.shot;
     if (m.size > 64) m.delete(m.keys().next().value);
   }
 
   /** The seq a hit belongs to: its own shot's, else the latest. */
   _hitSeq(e) {
     return (e?.shot && this._shotSeq?.get(e.shot)) || this._seq;
+  }
+
+  /** A hit can land before its shot was announced (same frame): hold it until then. */
+  _holdClaim(e, claim) {
+    if (!e?.shot || this._shotSeq?.has(e.shot) || e.shot <= (this._lastShotNo ?? 0)) return false;
+    const h = (this._heldClaims ??= []);
+    if (h.length < 16) h.push([e.shot, claim]);
+    return true;
+  }
+
+  /** The shot was just announced: send what hit before it. */
+  _flushClaims(e, seq, t) {
+    const h = this._heldClaims;
+    if (!h?.length || !e?.shot) return;
+    for (let i = h.length - 1; i >= 0; i--) {
+      if (h[i][0] > e.shot) continue;
+      const [shot, c] = h.splice(i, 1)[0];
+      if (shot !== e.shot) continue; // its shot never came: drop it
+      c.seq = seq;
+      c.t = t;
+      this._sendClaim(c);
+    }
+  }
+
+  _claimDef(id) {
+    return id === 'knife' ? KNIFE : id === 'gale' ? GALE : this.ctx.peek('weapons')?.states?.get(id)?.def;
   }
 
   _weaponId() {
@@ -691,6 +719,13 @@ export class MatchSystem {
       part: e.headshot ? 'head' : 'body',
       amount: e.amount ?? 0,
     };
+    // the number on screen: what the host will take (a headshot's multiplier, an execute), not the raw round
+    const shown = applyDamage((this.hp[this.other] ?? MAX_HP) > 0 ? (this.hp[this.other] ?? MAX_HP) : MAX_HP, claim.amount, claim.part, this._claimDef(claim.weapon)).amount;
+    if (shown > 0) e.amount = shown;
+    if (!this._holdClaim(e, claim)) this._sendClaim(claim);
+  }
+
+  _sendClaim(claim) {
     if (this.role === 'host') this._hostHit(claim);
     else this._send(MSG.HIT, claim);
   }
@@ -922,7 +957,7 @@ export class MatchSystem {
       ev.emit('damage:dealt', { target: opp.target, amount: m.amount, headshot: false, killed: false, point: opp.avatar.position, confirmed: true });
     } else if (m.killed) {
       const opp = this.ctx.peek('opponent');
-      ev.emit('damage:dealt', { target: opp.target, amount: m.amount, headshot: m.headshot, killed: true, point: opp.avatar.position, confirmed: true });
+      ev.emit('damage:dealt', { target: opp.target, amount: m.amount, headshot: m.headshot, killed: true, point: opp.avatar.position, confirmed: true, noNumber: m.weapon !== 'grenade' && m.weapon !== 'laser' });
     }
   }
 

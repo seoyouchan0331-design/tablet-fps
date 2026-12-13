@@ -1478,7 +1478,7 @@ export class PartySystem {
       if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: false, killed: false, point: r.avatar.position, confirmed: true });
     } else if (m.killed && m.attacker === this.me) {
       const r = this.ctx.peek('opponent')?.get(m.victim);
-      if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: m.headshot, killed: true, point: r.avatar.position, confirmed: true });
+      if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: m.headshot, killed: true, point: r.avatar.position, confirmed: true, noNumber: m.weapon !== 'grenade' && m.weapon !== 'laser' });
     }
   }
 
@@ -1496,6 +1496,7 @@ export class PartySystem {
       if (k) out.k = 1;
       this.link.broadcast(out);
     } else this._send(k ? { type: 'p.fire', seq, t, weapon, k } : { type: 'p.fire', seq, t, weapon });
+    this._flushClaims(e, seq, t);
   }
 
   /** A projectile lands after later shots went off: remember which seq each trigger pull got. */
@@ -1503,12 +1504,39 @@ export class PartySystem {
     if (!e?.shot) return;
     const m = (this._shotSeq ??= new Map());
     m.set(e.shot, seq);
+    this._lastShotNo = e.shot;
     if (m.size > 64) m.delete(m.keys().next().value);
   }
 
   /** The seq a hit belongs to: its own shot's, else the latest. */
   _hitSeq(e) {
     return (e?.shot && this._shotSeq?.get(e.shot)) || this._seq;
+  }
+
+  /** A hit can land before its shot was announced (same frame): hold it until then. */
+  _holdClaim(e, claim) {
+    if (!e?.shot || this._shotSeq?.has(e.shot) || e.shot <= (this._lastShotNo ?? 0)) return false;
+    const h = (this._heldClaims ??= []);
+    if (h.length < 16) h.push([e.shot, claim]);
+    return true;
+  }
+
+  /** The shot was just announced: send what hit before it. */
+  _flushClaims(e, seq, t) {
+    const h = this._heldClaims;
+    if (!h?.length || !e?.shot) return;
+    for (let i = h.length - 1; i >= 0; i--) {
+      if (h[i][0] > e.shot) continue;
+      const [shot, c] = h.splice(i, 1)[0];
+      if (shot !== e.shot) continue; // its shot never came: drop it
+      c.seq = seq;
+      c.t = t;
+      this._sendClaim(c);
+    }
+  }
+
+  _claimDef(id) {
+    return id === 'knife' ? KNIFE : id === 'gale' ? GALE : this.ctx.peek('weapons')?.states?.get(id)?.def;
   }
 
   _weaponId() {
@@ -1691,6 +1719,13 @@ export class PartySystem {
       amount: e.amount ?? 0,
       t: this.ctx.time.raw,
     };
+    // the number on screen: what the host will take (a headshot's multiplier, an execute), not the raw round
+    const shown = applyDamage((this.hp[id] ?? MAX_HP) > 0 ? (this.hp[id] ?? MAX_HP) : MAX_HP, claim.amount, claim.part, this._claimDef(claim.weapon)).amount;
+    if (shown > 0) e.amount = shown;
+    if (!this._holdClaim(e, claim)) this._sendClaim(claim);
+  }
+
+  _sendClaim(claim) {
     if (this.host) this._hostHit(claim);
     else this._send(claim);
   }
