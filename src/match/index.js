@@ -26,7 +26,7 @@ import { RoundsMode } from './rounds.js';
 import { validateHit, HitLedger } from './validate.js';
 import { KNIFE } from '../weapons/knife.js';
 import { ABILITIES } from '../weapons/abilities.js';
-import { cleanKnock, knockMe } from '../weapons/knock.js';
+import { cleanKnock, knockMe, wallDamage } from '../weapons/knock.js';
 import { ClockSync } from './interp.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Lobby } from '../ui/lobby.js';
@@ -195,6 +195,12 @@ export class MatchSystem {
     this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
     this._hpLog = new HpLog();
     // REWIND (FLICKER): the host owns health, so it heals from its own record
+    this._offKnockWall = ctx.events.on('player:knock-wall', (e) => {
+      if (this.phase !== 'match') return;
+      const q = e.position, p = [q.x, q.y + 1.1, q.z];
+      if (this.role === 'host') this._hostWallSlam('host', p);
+      else this._send(MSG.KNOCKWALL, { p });
+    });
     this._offRewind = ctx.events.on('player:rewind', (e) => {
       if (this.phase !== 'match' || !this.live) return;
       e.handled = true;
@@ -773,8 +779,29 @@ export class MatchSystem {
     } else if (c.weapon === 'punch') {
       // a ROCKET PUNCH throws them back
       const v = cleanKnock(c.kb);
+      if (v) this._kbWall = { victim: c.target, by: c.shooter, dmg: wallDamage(v), until: performance.now() / 1000 + 1.5 };
       if (v && c.target === this.role) knockMe(this.ctx, v);
       else if (v) this._send(MSG.KNOCK, { v });
+    }
+  }
+
+  /** Host: the thrown player hit a wall: the punch's wall damage, and both see the crash. */
+  _hostWallSlam(victim, pos) {
+    const w = this._kbWall;
+    if (!w || w.victim !== victim) return;
+    this._kbWall = null;
+    if (performance.now() / 1000 > w.until || !this.mode || !this.live || this.mode.state !== 'live' || !this.alive[victim]) return;
+    const p = Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite) ? pos : [0, 0, 0];
+    this._send(MSG.KNOCKWALL, { p });
+    this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(p).clone() });
+    const r = applyDamage(this.hp[victim], w.dmg, 'body');
+    this.hp[victim] = r.hp;
+    const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: p, weapon: 'punch' };
+    this._send(MSG.HP, body);
+    this._applyHp(body);
+    if (r.killed) {
+      this.alive[victim] = false;
+      this._broadcastRound(this.mode.kill(victim));
     }
   }
 
@@ -1083,6 +1110,10 @@ export class MatchSystem {
       case MSG.KNOCK:
         if (this.role === 'guest') knockMe(this.ctx, cleanKnock(m.v));
         break;
+      case MSG.KNOCKWALL:
+        if (this.role === 'host') this._hostWallSlam('guest', m.p);
+        else if (Array.isArray(m.p) && m.p.every(Number.isFinite)) this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(m.p).clone() });
+        break;
       case MSG.REWIND:
         if (this.role === 'host') this._hostRewind('guest');
         break;
@@ -1194,6 +1225,7 @@ export class MatchSystem {
     this._offBoom?.();
     this._offFall?.();
     this._offRewind?.();
+    this._offKnockWall?.();
     this.transport?.close();
     this.lobby.dispose();
     this.roundPick.dispose();

@@ -344,6 +344,13 @@ export class Movement {
 
     this._applyDash(cmd, wish, wishLen);
 
+    // thrown by a punch: the throw owns the horizontal velocity
+    const kn = this._knock;
+    if (kn) {
+      v.x = kn.x * kn.s;
+      v.z = kn.z * kn.s;
+    }
+
     const galing = this._galeT > 0;
     if (galing) {
       // GALE CUT: the rush owns the velocity; the swept move still stops it at walls
@@ -389,6 +396,19 @@ export class Movement {
       v.x = v.z = c.velocity.x = c.velocity.z = 0;
     }
     this.blocked = c.lastMoveBlocked;
+    if (kn) {
+      // flat against a wall: the throw ends there, hard
+      const along = v.x * kn.x + v.z * kn.z;
+      if (c.lastMoveBlocked && along < kn.s * 0.45) {
+        this._knock = null;
+        v.x = v.z = c.velocity.x = c.velocity.z = 0;
+        this.ctx.events?.emit?.('player:knock-wall', { speed: kn.s, position: this.position.clone() });
+      } else if ((kn.t -= h) <= 0) {
+        this._knock = null;
+        v.x = kn.x * kn.s * 0.25;
+        v.z = kn.z * kn.s * 0.25;
+      }
+    }
 
     this.wasGrounded = this.grounded;
     this.grounded = c.grounded;
@@ -796,6 +816,19 @@ export class Movement {
   }
 
   /** A jump pad: leave the ground with this velocity (air control steers it, as after a jump). */
+  /**
+   * Thrown by a ROCKET PUNCH: for `time` s the throw owns the horizontal
+   * velocity (no friction, no steering), gravity still pulls. Slamming into a
+   * wall on the way ends it and emits `player:knock-wall` { speed, position }.
+   */
+  knock(vx, vy, vz, time = 0.45) {
+    const hs = Math.hypot(vx, vz);
+    if (hs < 0.1) return this.launch(vx, vy, vz);
+    this._galeT = 0;
+    this.launch(vx, vy, vz);
+    this._knock = { t: time, x: vx / hs, z: vz / hs, s: hs };
+  }
+
   launch(vx, vy, vz) {
     this.velocity.set(vx, vy, vz);
     this._jumpBuffer = 0;
@@ -1199,6 +1232,7 @@ export class Movement {
     this._galeT = 0;
     this._galeGrace = 0;
     this._leap = null;
+    this._knock = null;
     this._rewind = null;
     this.sliding = false;
     this.sprinting = false;

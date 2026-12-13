@@ -5,10 +5,14 @@ import { GRAVITY } from '../player/tuning.js';
  * ROCKET PUNCH knockback.
  *
  * The puncher books the hit with a velocity (`kb`); the host checks it and
- * hands it out: the host's own player is launched here, a remote player gets a
- * message and launches itself, a bot is flown by `knockBot` each tick.
+ * hands it out: the host's own player is thrown here, a remote player gets a
+ * message and throws itself, a bot is flown by `knockBot` each tick.
+ * A throw that slams the target into a wall costs it more HP: the host keeps
+ * what that is worth (`wallDamage`) and pays it out when the thrown one
+ * reports the wall (a player) or `knockBot` meets it (a bot).
  */
-export const KNOCK_MAX = 24; // m/s: the host refuses anything faster
+export const KNOCK = { speed: [14, 24], lift: [2, 3.2], time: 0.42, wall: [20, 40] };
+export const KNOCK_MAX = 27; // m/s: the host refuses anything faster
 
 /** a claimed knock velocity, clamped; null if it is not one */
 export function cleanKnock(kb) {
@@ -19,11 +23,23 @@ export function cleanKnock(kb) {
   return [kb[0] * k, kb[1] * k, kb[2] * k];
 }
 
-/** launch this player (the one I play) */
+/** the punch's charge (0..1) read back from its throw speed */
+export function knockCharge(v) {
+  const hs = Math.hypot(v[0], v[2]);
+  return Math.max(0, Math.min(1, (hs - KNOCK.speed[0]) / (KNOCK.speed[1] - KNOCK.speed[0])));
+}
+
+/** HP a slam into a wall costs, for a throw of velocity `v` */
+export function wallDamage(v) {
+  const k = knockCharge(v);
+  return KNOCK.wall[0] + (KNOCK.wall[1] - KNOCK.wall[0]) * k;
+}
+
+/** throw this player (the one I play) */
 export function knockMe(ctx, v) {
   const mv = ctx.peek('player')?.movement;
   if (!mv || !v) return;
-  mv.launch(v[0], v[1], v[2]);
+  mv.knock(v[0], v[1], v[2], KNOCK.time);
   ctx.events.emit('impact:knocked', { v });
 }
 
@@ -33,38 +49,46 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 
 /** start a bot's flight */
 export function startBotKnock(bot, v) {
-  bot._kb = { vx: v[0], vy: v[1], vz: v[2], t: 0 };
+  const hs = Math.hypot(v[0], v[2]) || 1;
+  bot._kb = { x: v[0] / hs, z: v[2] / hs, s: hs, vy: v[1], t: 0, own: KNOCK.time, wall: null };
   bot.path = null;
   bot._sideGoal = null;
 }
 
 /**
- * one step of a knocked bot: flies with gravity, stops flat against walls,
- * lands on whatever is under it. Returns false once the flight is over.
+ * one step of a knocked bot: driven along the throw, gravity on; a wall in the
+ * way stops it dead (bot._kb.wall = the spot). Returns 'wall' on that step,
+ * false once the flight is over, true while it flies.
  */
 export function knockBot(bot, dt, physics) {
   const k = bot._kb;
   if (!k) return false;
   k.t += dt;
   const mask = physics?.MASK?.WORLD;
-  // across: stop at a wall (keep 0.4 m off it)
-  const hs = Math.hypot(k.vx, k.vz);
-  if (hs > 1e-3 && physics) {
-    const step = hs * dt;
-    _d.set(k.vx / hs, 0, k.vz / hs);
-    for (const hy of [0.4, 1.3]) {
+  let hitWall = false;
+  if (k.s > 0.05 && physics) {
+    const step = k.s * dt;
+    _d.set(k.x, 0, k.z);
+    for (const hy of [0.5, 1.3]) {
       _o.set(bot.x, bot.y + hy, bot.z);
-      const h = physics.raycast(_o, _d, step + 0.4, mask);
+      const h = physics.raycast(_o, _d, step + 0.45, mask);
       if (h?.hit && !h.actor) {
-        k.vx = k.vz = 0;
-        k.wall = true;
+        const back = Math.max(0, h.distance - 0.45);
+        bot.x += k.x * back;
+        bot.z += k.z * back;
+        k.wall = { x: bot.x + k.x * 0.45, y: bot.y + 1.1, z: bot.z + k.z * 0.45 };
+        k.s = 0;
+        hitWall = true;
         break;
       }
     }
   }
-  bot.x += k.vx * dt;
-  bot.z += k.vz * dt;
-  // up and down
+  if (!hitWall) {
+    bot.x += k.x * k.s * dt;
+    bot.z += k.z * k.s * dt;
+  }
+  // the throw owns the speed for its time, then it skids out
+  if (k.t > k.own) k.s *= Math.max(0, 1 - 10 * dt);
   k.vy += GRAVITY * dt;
   const dy = k.vy * dt;
   let ground = null;
@@ -75,18 +99,10 @@ export function knockBot(bot, dt, physics) {
   }
   if (k.vy <= 0 && ground !== null) {
     bot.y = ground;
-    // on the ground it skids to a stop
-    const f = Math.max(0, 1 - 9 * dt);
-    k.vx *= f;
-    k.vz *= f;
     k.vy = 0;
-    if (Math.hypot(k.vx, k.vz) < 1 || k.t > 1.6) {
-      bot._kb = null;
-      return false;
-    }
-  } else {
-    bot.y += dy;
-  }
+    if (k.t > k.own && k.s < 1) bot._kb = null;
+  } else bot.y += dy;
   if (k.t > 3) bot._kb = null; // never fly forever (a void map's kill floor takes it)
+  if (hitWall) return 'wall';
   return !!bot._kb;
 }

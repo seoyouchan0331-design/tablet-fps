@@ -24,7 +24,7 @@ import { smoothRtt } from '../net/ice.js';
 import { validateHit } from '../match/validate.js';
 import { KNIFE } from '../weapons/knife.js';
 import { ABILITIES } from '../weapons/abilities.js';
-import { cleanKnock, knockMe, startBotKnock, knockBot } from '../weapons/knock.js';
+import { cleanKnock, knockMe, startBotKnock, knockBot, wallDamage } from '../weapons/knock.js';
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
@@ -118,6 +118,13 @@ export class PartySystem {
     this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
     this._hpLog = new HpLog();
     // REWIND (FLICKER): the host owns health, so it heals from its own record
+    // thrown by a punch into a wall: the host books its damage
+    this._offKnockWall = ctx.events.on('player:knock-wall', (e) => {
+      if (this.phase !== 'match') return;
+      const q = e.position, p = [q.x, q.y + 1.1, q.z];
+      if (this.host) this._hostWallSlam(this.me, p);
+      else this._send({ type: 'p.kbw', p });
+    });
     this._offRewind = ctx.events.on('player:rewind', (e) => {
       if (this.phase !== 'match' || !this.live) return;
       e.handled = true;
@@ -764,6 +771,9 @@ export class PartySystem {
       case 'p.rw':
         if (this.phase === 'match') this._hostRewind(id);
         break;
+      case 'p.kbw':
+        this._hostWallSlam(id, m.p);
+        break;
       case 'p.use':
         if (this.phase === 'match') this._bombPlay?.setUse(id, !!m.on);
         break;
@@ -814,17 +824,38 @@ export class PartySystem {
     this._hitCount.set(key, n + 1);
     if (this._hitCount.size > 512) this._hitCount.delete(this._hitCount.keys().next().value);
     this._hostDamage(c.shooter, c.target, Math.min(Number(c.amount) || 0, def?.damage ?? 40), c.part, c.from, c.weapon);
-    if (c.weapon === 'punch' && this.alive[c.target] !== false) this._hostKnock(c.target, cleanKnock(c.kb));
+    if (c.weapon === 'punch' && this.alive[c.target] !== false) this._hostKnock(c.target, cleanKnock(c.kb), c.shooter);
   }
 
   /** Host: a ROCKET PUNCH throws `target` back: a bot here, me here, a guest on their side. */
-  _hostKnock(target, v) {
+  _hostKnock(target, v, shooter) {
     if (!v) return;
+    // what a wall on the way will cost them, paid when they meet it
+    this._kbWall ??= new Map();
+    this._kbWall.set(target, { by: shooter, dmg: wallDamage(v), until: performance.now() / 1000 + 1.5 });
     const bot = this._bots?.get(target);
     if (bot) return startBotKnock(bot, v);
     if (target === this.me) return knockMe(this.ctx, v);
     const p = this.players.get(target);
     if (p?.peer) this.link.send(p.peer, { type: 'p.kb', v });
+  }
+
+  /** Host: a thrown player / bot hit a wall: the punch's wall damage, and everyone sees the crash. */
+  _hostWallSlam(id, pos) {
+    const w = this._kbWall?.get(id);
+    if (!w) return;
+    this._kbWall.delete(id);
+    if (performance.now() / 1000 > w.until || this.alive[id] === false || this.phase !== 'match') return;
+    const p = Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite) ? pos : null;
+    const m = { type: 'p.kbwall', p };
+    this.link?.broadcast(m);
+    this._applyWallSlam(m);
+    this._hostDamage(w.by, id, w.dmg, 'body', p ?? [0, 0, 0], 'punch');
+  }
+
+  _applyWallSlam(m) {
+    if (!m.p) return;
+    this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(m.p).clone() });
   }
 
   /** Accepted damage (a player's claim or a bot's shot) -> HP, broadcast, maybe a kill. */
@@ -972,7 +1003,12 @@ export class PartySystem {
       if (bot._kb) {
         // thrown by a punch: it flies, then walks again
         const physics = this.ctx.peek('physics');
-        for (let left = dt; left > 1e-6 && bot._kb; left -= 0.05) knockBot(bot, Math.min(0.05, left), physics);
+        for (let left = dt; left > 1e-6 && bot._kb; left -= 0.05) {
+          if (knockBot(bot, Math.min(0.05, left), physics) === 'wall') {
+            const wp = bot._kb?.wall;
+            this._hostWallSlam(id, wp ? [wp.x, wp.y, wp.z] : [bot.x, bot.y + 1.1, bot.z]);
+          }
+        }
       } else if (live) for (let left = dt; left > 1e-6 && !r.fire; left -= 0.1) r = bot.update(Math.min(0.1, left), { enemies, los, goal });
       if (r.fire) {
         this.botShots = (this.botShots ?? 0) + 1;
@@ -1106,6 +1142,9 @@ export class PartySystem {
         break;
       case 'p.kb':
         if (this.phase === 'match') knockMe(this.ctx, cleanKnock(m.v));
+        break;
+      case 'p.kbwall':
+        this._applyWallSlam(m);
         break;
       case 'p.nade':
         if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v });
@@ -2009,6 +2048,7 @@ export class PartySystem {
     this._offBoom?.();
     this._offFall?.();
     this._offRewind?.();
+    this._offKnockWall?.();
     this.link?.close();
     this.ui.dispose();
   }

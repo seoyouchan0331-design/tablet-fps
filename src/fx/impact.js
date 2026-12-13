@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SlamFx } from './slam.js';
 
 /**
  * IMPACT effects (weapons/impact.js does the punch and the slam).
@@ -77,6 +78,7 @@ export class ImpactFx {
       ev.on('player:leap', () => { this.leaping = true; this._ensure(); }),
       ev.on('player:leap-land', () => { this.leaping = false; }),
       ev.on('impact:remote', (e) => this._remote(e)),
+      ev.on('impact:wallslam', (e) => this._wallHit(e.point)),
     ];
   }
 
@@ -124,35 +126,7 @@ export class ImpactFx {
     this.sparks.visible = false;
     scene.add(this.sparks);
     this._sparkNext = 0;
-    // flame tongues for the slam: a tall four-sided spike standing on its base
-    const cone = new THREE.ConeGeometry(0.22, 1, 4, 1, true);
-    cone.translate(0, 0.5, 0);
-    this.shards = [];
-    for (let i = 0; i < SHARDS; i++) {
-      const m = new THREE.Mesh(cone, add(i % 3 === 0 ? WHITE : i % 3 === 1 ? ORANGE : MAGENTA));
-      m.visible = false;
-      m.userData = { t: 1, life: 0.4, h: 2, delay: 0 };
-      scene.add(m);
-      this.shards.push(m);
-    }
-    // the white-hot spot on the ground ahead
-    const disc = new THREE.CircleGeometry(1, 32);
-    disc.rotateX(-Math.PI / 2);
-    const dm = new THREE.MeshBasicMaterial({ color: 0xffe8f4, map: dotTexture(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.glow = new THREE.Mesh(disc, dm);
-    this.glow.visible = false;
-    this.glow.userData = { t: 1, life: 0.35 };
-    scene.add(this.glow);
-    // electric cracks on the ground
-    const cg = new THREE.BufferGeometry();
-    this._cp = new Float32Array(CRACK_SEGS * 6);
-    cg.setAttribute('position', new THREE.BufferAttribute(this._cp, 3));
-    cg.setDrawRange(0, 0);
-    this.cracks = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: CRACK, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.cracks.frustumCulled = false;
-    this.cracks.visible = false;
-    this.cracks.userData = { t: 1, life: 0.7 };
-    scene.add(this.cracks);
+    this.slamFx = new SlamFx(scene);
 
     const vm = this.ctx.peek('weapons')?.viewmodel;
     const anchor = vm?.anchor;
@@ -318,6 +292,25 @@ export class ImpactFx {
     this._shake(e.wall ? 0.65 : 0.4);
   }
 
+  /** a knocked body slammed into a wall */
+  _wallHit(p) {
+    if (!p) return;
+    this._ensure();
+    this.stats.walls = (this.stats.walls ?? 0) + 1;
+    _a.set(p.x, p.y + 1, p.z);
+    this._burst(_a, 70, null, 10, 1, [HOT, ORANGE, WHITE, MAGENTA], -8, 0.55);
+    this._burst(_a, 24, _b.set(0, 1, 0), 4, 1.4, [ORANGE, HOT], -2, 0.8);
+    const m = this._ring(_a, 2.8, 0.34, 1, 0);
+    const me = this.ctx.peek('player')?.movement?.position;
+    if (me) {
+      m.lookAt(me.x, me.y + 1.4, me.z);
+      m.rotateX(Math.PI / 2);
+      const d = Math.hypot(me.x - p.x, me.z - p.z);
+      if (d < 16) this._shake(0.55 * (1 - d / 16) + 0.1);
+    }
+    this._ring(p, 3.2, 0.42, 0.7);
+  }
+
   _slam(p, dir, mine) {
     if (!p) return;
     this._ensure();
@@ -325,52 +318,7 @@ export class ImpactFx {
     const fwd = _b.set(dir?.x ?? 0, 0, dir?.z ?? -1);
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
-    const yaw = Math.atan2(fwd.x, fwd.z);
-    // the white-hot spot, stretched forward
-    const g = this.glow;
-    g.position.set(p.x + fwd.x * 1.4, p.y + 0.06, p.z + fwd.z * 1.4);
-    g.rotation.set(0, yaw, 0);
-    g.userData.t = 0;
-    g.visible = true;
-    // flame tongues fanned out ahead, the far ones a little later
-    for (let i = 0; i < SHARDS; i++) {
-      const m = this.shards[i];
-      const a = yaw + (this._rand() - 0.5) * 2.1;
-      const d = 0.8 + this._rand() * 4.2;
-      m.position.set(p.x + Math.sin(a) * d, p.y + 0.02, p.z + Math.cos(a) * d);
-      m.rotation.set(0, a, 0);
-      m.rotateX(0.35 + this._rand() * 0.5); // leaning outward
-      Object.assign(m.userData, { t: 0, life: 0.32 + this._rand() * 0.18, h: 1.2 + this._rand() * 1.8 * (1 - d / 6), delay: d * 0.022 });
-      m.scale.set(0.01, 0.01, 0.01);
-      m.visible = true;
-    }
-    // electric cracks: a few jagged branches over the fan
-    const c = this._cp;
-    let s = 0;
-    const branches = 9;
-    for (let b = 0; b < branches && s < CRACK_SEGS; b++) {
-      const a = yaw + (b / (branches - 1) - 0.5) * 2.3 + (this._rand() - 0.5) * 0.2;
-      let x = p.x + Math.sin(a) * 0.4, z = p.z + Math.cos(a) * 0.4;
-      const reach = 3 + this._rand() * 2.5;
-      const steps = 8;
-      for (let i = 0; i < steps && s < CRACK_SEGS; i++, s++) {
-        const ja = a + (this._rand() - 0.5) * 0.9;
-        const st = reach / steps;
-        const nx = x + Math.sin(ja) * st, nz = z + Math.cos(ja) * st;
-        c.set([x, p.y + 0.04, z, nx, p.y + 0.04, nz], s * 6);
-        // a fork now and then
-        if (this._rand() < 0.25 && s + 1 < CRACK_SEGS) {
-          s++;
-          const fa = ja + (this._rand() < 0.5 ? -1 : 1) * (0.6 + this._rand() * 0.5);
-          c.set([nx, p.y + 0.04, nz, nx + Math.sin(fa) * st * 0.8, p.y + 0.04, nz + Math.cos(fa) * st * 0.8], s * 6);
-        }
-        x = nx; z = nz;
-      }
-    }
-    this.cracks.geometry.setDrawRange(0, s * 2);
-    this.cracks.geometry.attributes.position.needsUpdate = true;
-    this.cracks.userData.t = 0;
-    this.cracks.visible = true;
+    this.slamFx.fire(p, fwd);
     // embers rising, sparks thrown forward
     _a.set(p.x + fwd.x * 1.2, p.y + 0.2, p.z + fwd.z * 1.2);
     this._burst(_a, 50, _b.set(fwd.x * 0.8, 0.6, fwd.z * 0.8), 9, 1.3, [ORANGE, HOT, MAGENTA, WHITE], -7, 0.6);
@@ -434,44 +382,12 @@ export class ImpactFx {
       m.scale.x = m.scale.y = (u.w ?? 0.08) * (1 - 0.6 * k);
       if (k >= 1) m.visible = false;
     }
-    if (this.shards) this._updateWorld(dt);
+    if (this.slamFx) this._updateWorld(dt);
     this._updateView(dt);
   }
 
   _updateWorld(dt) {
-    for (const m of this.shards) {
-      const u = m.userData;
-      if (u.t >= u.life + u.delay) continue;
-      u.t += dt;
-      const tt = u.t - u.delay;
-      if (tt < 0) continue;
-      const k = Math.min(1, tt / u.life);
-      // shoots up fast, thins and fades
-      const h = u.h * (1 - (1 - Math.min(1, k * 3)) ** 2);
-      const w = 1.2 * (1 - k * 0.7);
-      m.scale.set(w, h, w);
-      m.material.opacity = 0.85 * (1 - k);
-      if (u.t >= u.life + u.delay) m.visible = false;
-    }
-    const g = this.glow;
-    if (g.visible) {
-      const u = g.userData;
-      u.t += dt;
-      const k = Math.min(1, u.t / u.life);
-      const s = 1 + 3.2 * Math.sqrt(k);
-      g.scale.set(s * 0.8, 1, s * 1.3);
-      g.material.opacity = 0.95 * (1 - k);
-      if (k >= 1) g.visible = false;
-    }
-    const c = this.cracks;
-    if (c.visible) {
-      const u = c.userData;
-      u.t += dt;
-      const k = Math.min(1, u.t / u.life);
-      // flickers like current while it fades
-      c.material.opacity = (1 - k) * (0.6 + 0.4 * Math.abs(Math.sin(u.t * 47)));
-      if (k >= 1) c.visible = false;
-    }
+    this.slamFx.update(dt);
     if (this.sparks.visible) {
       let any = false;
       const P = this._sp, V = this._sv, L = this._sl, C = this._sc;
@@ -550,9 +466,7 @@ export class ImpactFx {
     this.arcs?.removeFromParent();
     for (const m of this.rings) m.removeFromParent();
     for (const m of this.trails) m.removeFromParent();
-    for (const m of this.shards ?? []) m.removeFromParent();
-    this.glow?.removeFromParent();
-    this.cracks?.removeFromParent();
+    this.slamFx?.dispose();
     this.sparks?.removeFromParent();
   }
 }

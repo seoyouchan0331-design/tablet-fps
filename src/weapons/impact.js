@@ -1,13 +1,15 @@
 import * as THREE from 'three';
+import { KNOCK } from './knock.js';
 
 /**
  * IMPACT kit: with the gauntlet on,
  *
  *  AIM   is a ROCKET PUNCH: hold to wind it up (1 s to full), let go and the
  *        player is fired along the look, 5 m at no charge to 15 m at full. The
- *        first body in the way takes 25..50; if a wall stands behind them
- *        within 2..5 m (more with more charge) they are slammed into it for 25
- *        more. Held past 1.4 s it goes by itself. 4 s cooldown.
+ *        first body in the way takes 40..100 (a full charge kills) and is
+ *        thrown along the punch (weapons/knock.js); slammed into a wall on the
+ *        way it takes 20..40 more. Held past 1.4 s it goes by itself. 4 s
+ *        cooldown.
  *  DASH  is a SEISMIC SLAM: a leap up and forward (straight down if already in
  *        the air); landing sends a shockwave that hits everyone within 5 m
  *        for 35. 6 s cooldown. No fall damage on that landing.
@@ -19,10 +21,8 @@ import * as THREE from 'three';
  */
 export const PUNCH = {
   charge: 1.0, maxHold: 1.4, minDist: 5, maxDist: 15, time: 0.24, carry: 2, cooldown: 4,
-  min: 50, max: 100, slam: 30, slamReach: [3, 8],
-  // knockback: along the punch, faster with more charge
-  knock: [11, 20], lift: [3.5, 6],
-  damage: 130, maxClaim: 5, cycleTime: 0.01,
+  min: 40, max: 100,
+  damage: 100, maxClaim: 5, cycleTime: 0.01,
 };
 export const SLAM = {
   fwd: 9, up: 8.5, down: 22, reach: 14, cooldown: 6, radius: 5, damage: 35,
@@ -168,7 +168,7 @@ export class ImpactKit {
       const h = physics.raycast(_from, _d, len + 1.2, mask);
       if (!h.hit || !h.actor || this._hit.has(h.actor)) continue;
       this._hit.add(h.actor);
-      this._land(h, _d, physics);
+      this._land(h, _d);
       // one target: the punch stops on them
       this.punching = false;
       mv.endRush?.();
@@ -177,24 +177,17 @@ export class ImpactKit {
     this._prev.copy(_to);
   }
 
-  _land(h, dir, physics) {
+  _land(h, dir) {
     const k = this._k;
-    let amount = PUNCH.min + (PUNCH.max - PUNCH.min) * k;
-    // a wall behind them: slammed into it
-    const reach = PUNCH.slamReach[0] + (PUNCH.slamReach[1] - PUNCH.slamReach[0]) * k;
+    const amount = PUNCH.min + (PUNCH.max - PUNCH.min) * k;
     this._dir.set(dir.x, 0, dir.z);
     if (this._dir.lengthSq() < 1e-4) this._dir.set(dir.x, dir.y, dir.z);
     this._dir.normalize();
-    _from.copy(h.point).addScaledVector(this._dir, 0.6);
-    const w = physics.raycast(_from, this._dir, reach, physics.MASK?.WORLD ?? physics.MASK?.BULLET);
-    const wall = !!(w?.hit && !w.actor);
-    if (wall) {
-      amount += PUNCH.slam;
-      this.stats.wallSlams++;
-      this.ctx.events.emit('impact:wallslam', { point: w.point.clone(), normal: w.normal?.clone?.() ?? null });
-    }
+    // thrown along the punch; a wall on the way costs them more (the host pays that out)
+    const sp = KNOCK.speed[0] + (KNOCK.speed[1] - KNOCK.speed[0]) * k;
+    const lift = KNOCK.lift[0] + (KNOCK.lift[1] - KNOCK.lift[0]) * k;
     this.stats.hits++;
-    this.ctx.events.emit('impact:punch-hit', { point: h.point.clone(), dir: this._dir.clone(), wall, charge: k });
+    this.ctx.events.emit('impact:punch-hit', { point: h.point.clone(), dir: this._dir.clone(), charge: k });
     this.ctx.events.emit('damage:dealt', {
       target: h.actor,
       amount,
@@ -203,7 +196,7 @@ export class ImpactKit {
       point: h.point.clone(),
       weapon: 'punch',
       melee: true,
-      knock: [this._dir.x * (PUNCH.knock[0] + (PUNCH.knock[1] - PUNCH.knock[0]) * k), PUNCH.lift[0] + (PUNCH.lift[1] - PUNCH.lift[0]) * k, this._dir.z * (PUNCH.knock[0] + (PUNCH.knock[1] - PUNCH.knock[0]) * k)],
+      knock: [this._dir.x * sp, lift, this._dir.z * sp],
     });
   }
 

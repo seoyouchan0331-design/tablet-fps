@@ -120,7 +120,12 @@ export class DuelAudioSystem {
       ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
       ctx.events.on('melee:flip', (e) => this.running && this._flip(e)),
       ctx.events.on('gale:remote', (e) => this.running && e?.avatar?.position && this._melee('heavy', e.avatar.position)),
-      ctx.events.on('impact:remote', (e) => this.running && e?.avatar?.position && this._melee('heavy', e.avatar.position)),
+      ctx.events.on('impact:remote', (e) => this.running && e?.avatar?.position && this._impact(e.kind === 'slam' ? 'slam' : 'go', e.avatar.position)),
+      // IMPACT: a hum that climbs while the punch winds up, then booster, crunch, crash, boom
+      ctx.events.on('impact:charge', (e) => this.running && this._impactCharge(!!e?.on)),
+      ctx.events.on('impact:punch-hit', (e) => this.running && this._impact(e?.charge > 0.6 ? 'hitBig' : 'hit', e?.point)),
+      ctx.events.on('impact:wallslam', (e) => this.running && this._impact('wall', e?.point)),
+      ctx.events.on('player:leap', () => this.running && this._impact('leap')),
       ctx.events.on('flicker:remote', (e) => this.running && e?.avatar?.position && this._melee('light', e.avatar.position)),
       // the balisong's inspect: the owner's recording (its last ring lands on the
       // final flick open); faded out if the inspect is cut short
@@ -320,6 +325,57 @@ export class DuelAudioSystem {
     return { src, g };
   }
 
+  /**
+   * IMPACT gauntlet, out of the recordings already here (no knife swish):
+   *  go      the punch fires: a booster roar, low and fast, with a thump
+   *  hit     the fist lands: a crunch on a low boom (hitBig: a charged one)
+   *  wall    thrown into a wall: a heavier crunch and a crack of energy
+   *  leap    the jump: a short booster burst
+   *  slam    the landing: a deep boom, the crunch, the energy crack
+   */
+  _impact(kind, at) {
+    const fx = this._files.fx;
+    this._n++;
+    const j = 0.96 + ((this._n * 0.37) % 1) * 0.08;
+    const p = at ?? null;
+    const play = (name, level, rate, reach = 30) => fx[name] && this._voice(fx[name], p, level, rate * j, reach);
+    if (kind === 'go') {
+      play('laser_fire', 0.9, 0.62);
+      play('boom_low', 0.7, 1.7);
+    } else if (kind === 'hit' || kind === 'hitBig') {
+      const big = kind === 'hitBig';
+      play('boom_crunch', big ? 1.3 : 1.0, big ? 1.0 : 1.2);
+      play('boom_low', big ? 1.1 : 0.8, 1.25);
+    } else if (kind === 'wall') {
+      play('boom_crunch2', 1.4, 0.85, 40);
+      play('laser_impact', 0.9, 1.35, 40);
+      play('boom_low', 1.0, 1.0, 40);
+    } else if (kind === 'leap') {
+      play('laser_fire', 0.5, 0.5);
+    } else if (kind === 'slam') {
+      play('boom_low', 1.5, 0.8, 45);
+      play(this._n % 2 ? 'boom_crunch' : 'boom_crunch2', 1.2, 0.8, 45);
+      play('laser_impact', 1.0, 1.1, 45);
+    }
+  }
+
+  /** the wind-up hum: on with the charge, climbing in pitch; off on release */
+  _impactCharge(on) {
+    const fx = this._files.fx;
+    if (on && !this._chargeV && fx.laser_hum) {
+      this._chargeV = this._voice(fx.laser_hum, null, 0.45, 0.6);
+      if (this._chargeV) {
+        this._chargeV.src.loop = true;
+        const t = this.actx.currentTime;
+        this._chargeV.src.playbackRate.setValueAtTime(0.6, t);
+        this._chargeV.src.playbackRate.linearRampToValueAtTime(1.35, t + 1.0);
+      }
+    } else if (!on && this._chargeV) {
+      this._stop(this._chargeV, 0.08);
+      this._chargeV = null;
+    }
+  }
+
   /** The knife (mech.js synthKnife): an airy blade swish, heavier for the stab; `hit` the blade landing. */
   _melee(kind, at) {
     // swings: the user's recordings once decoded (knife_light / knife_heavy); the hit stays synthesised
@@ -379,6 +435,11 @@ export class DuelAudioSystem {
 
   _onFire(e) {
     if (!this.running || !e || e.empty) return;
+    if (e.kind === 'punch' || e.kind === 'slam') {
+      // the gauntlet's own sounds (_impact); the punch's booster as it goes, the slam on landing
+      this._impact(e.kind === 'punch' ? 'go' : 'slam', e.remote ? e.origin : null);
+      return;
+    }
     if (e.melee || e.weapon === 'knife' || e.weapon?.id === 'knife') {
       this._melee(e.kind === 'heavy' || e.kind === 'gale' || e.kind === 'punch' || e.kind === 'slam' ? 'heavy' : 'light', e.remote ? e.origin : null);
       return;

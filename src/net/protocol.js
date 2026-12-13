@@ -27,6 +27,7 @@ export const MSG = Object.freeze({
   FALL: 'fall', // guest -> host: I landed hard, take this off my HP
   REWIND: 'rw', // guest -> host: I rewound (FLICKER), heal me from your record
   KNOCK: 'kb', // host -> guest: a ROCKET PUNCH threw you, launch at this velocity
+  KNOCKWALL: 'kw', // guest -> host: thrown into a wall (wall damage); host -> guest: show the crash
 });
 
 const TYPES = new Set(Object.values(MSG));
