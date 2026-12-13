@@ -161,6 +161,26 @@ await p.waitForTimeout(700);
 const un = await p.evaluate(() => ({ overlay: getComputedStyle(document.querySelector('.ow-scope')).display, vm: window.__ENGINE__.ctx.viewScene.visible }));
 if (un.overlay !== 'none' || !un.vm) fail('scope picture stuck after release');
 
+// ---- kick shotgun: a shot into the floor is a jump, a flat shot a dash ---------
+await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primary: 'kick' }));
+await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'kick' && w.canFire(); }, null, { timeout: 30000 });
+const kickShot = (pitch) => p.evaluate(async (pt) => {
+  const c = window.__ENGINE__.ctx; const m = c.peek('player').movement; const w = c.peek('weapons');
+  m.pitch = pt; m.yaw = Math.PI / 2; w.refillAll();
+  await new Promise((r) => setTimeout(r, 400));
+  const y0 = m.position.y, x0 = m.position.x, z0 = m.position.z;
+  const ok = w.tryFire();
+  let rise = 0;
+  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 25)); rise = Math.max(rise, m.position.y - y0); }
+  await new Promise((r) => setTimeout(r, 900));
+  return { ok, rise: +rise.toFixed(2), moved: +Math.hypot(m.position.x - x0, m.position.z - z0).toFixed(2) };
+}, pitch);
+const kj = await kickShot(-1.4);
+const kd = await kickShot(0);
+console.log('kick', JSON.stringify({ floor: kj, flat: kd }));
+if (!kj.ok || kj.rise < 1.5) fail(`kick into the floor rose ${kj.rise} m`);
+if (!kd.ok || kd.moved < 1.5) fail(`flat kick moved ${kd.moved} m`);
+
 // ---- audio --------------------------------------------------------------------
 await p.keyboard.down('KeyW'); await p.waitForTimeout(1200); await p.keyboard.up('KeyW');
 const au = await p.evaluate(() => ({ ...window.__AUDIO__.report(), duel: typeof window.__AUDIO__._step === 'function' && !('ambience' in window.__AUDIO__) }));

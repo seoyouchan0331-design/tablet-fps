@@ -16,7 +16,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'pistol'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'pistol'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -523,6 +523,8 @@ export class WeaponSystem {
       this.sim.spawn(round);
     }
 
+    if (def.blast) this._blast(def);
+
     // ---- feedback ----
     this.viewmodel.addRecoil(pitch, yaw, first);
     const p = this.player;
@@ -549,6 +551,37 @@ export class WeaponSystem {
     // Shell leaves the port shortly after the shot, once the bolt is back.
     this._queueShell(Math.min(0.05, this._fireTimer * 0.45));
     return true;
+  }
+
+  /**
+   * Kick shotgun: push the shooter opposite the aim. The push adds to the
+   * velocity they had (a blast mid-air chains with the jump), the part that
+   * already points the same way is not stacked past the push itself, and a
+   * shot into the floor gets a little extra lift so it reads as a jump.
+   */
+  _blast(def) {
+    const mv = this.player?.movement;
+    if (!mv?.launch) return;
+    const d = this._aim.lengthSq() > 0 && def.pellets > 1 ? this._aim : this._camDir;
+    const k = def.blast;
+    const bx = -d.x * k;
+    let by = -d.y * k;
+    const bz = -d.z * k;
+    if (d.y < -0.3) by += def.blastUp * Math.min(1, (-d.y - 0.3) / 0.5);
+    const v = mv.velocity;
+    // keep what the player already had, but never more than the push along its own direction
+    const along = (v.x * bx + v.y * by + v.z * bz) / (k * k);
+    const keep = along > 1 ? 1 / along : 1;
+    let vx = v.x * keep + bx;
+    let vy = (mv.grounded ? Math.max(0, v.y) : v.y) * keep + by;
+    let vz = v.z * keep + bz;
+    const h = Math.hypot(vx, vz);
+    if (h > 14) { vx *= 14 / h; vz *= 14 / h; }
+    vy = Math.max(-14, Math.min(11, vy));
+    // on the ground a flat or upward shot becomes a low hop: ground friction would eat a pure shove at once
+    if (mv.grounded && vy < 2.4) vy = 2.4;
+    mv.launch(vx, vy, vz);
+    this.ctx.events.emit('player:blast', { vx, vy, vz });
   }
 
   _queueShell(delay) {

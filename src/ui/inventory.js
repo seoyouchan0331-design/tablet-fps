@@ -14,7 +14,7 @@ import { CATEGORIES, RARITY, getSkin, skinsFor } from '../weapons/skins.js';
 import { gunThumb } from './gunthumbs.js';
 import { el } from './util.js';
 
-const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', knife: 'KNIFE' };
+const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', knife: 'KNIFE' };
 
 const CSS = `
 .inv { flex: 1; min-height: 0; width: 100%; display: flex; gap: 14px; align-items: stretch; text-align: left; }

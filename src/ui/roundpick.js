@@ -21,7 +21,7 @@ const CSS = `
 .ow-rpick button.on small { color: var(--sel); }
 `;
 
-const LABELS = { rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', sniper: 'SNIPER', lmg: 'LMG' };
+const LABELS = { rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK' };
 
 export class RoundPick {
   /** @param {string[]} ids primaries in order   @param {(id:string)=>void} onPick */

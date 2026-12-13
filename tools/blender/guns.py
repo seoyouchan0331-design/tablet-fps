@@ -1788,9 +1788,59 @@ def lmg():
     parts.update(ar_moving(charging=False))
     return parts
 
+
+# --------------------------------------------------------------------- kick --
+def kick():
+    """KICK-2 blast shotgun on the rifle rig: short receiver, twin stubby barrels inside a vented
+    block, a flared blast cup at the muzzle (it reads as what throws you back), compact stock, 2-shell clip."""
+    ACC = 'lp_accent_kick'
+    bore = 0.075
+    body = []
+    lower_rig(body, ACC)
+    rc = side([[0.055, 0.056], [0.055, 0.1], [0.044, 0.108], [-0.15, 0.108], [-0.162, 0.098], [-0.162, 0.056]], 0.046, 'lp_body', bevel=0.003)
+    cut(rc, box('x', 0.012, 0.016, 0.044, x=0.024, y=0.082, z=-0.06))
+    body.append(rc)
+    body.append(box('lp_dark', 0.004, 0.015, 0.042, x=0.0215, y=0.082, z=-0.06, bevel=0))
+    for sx in (-1, 1):
+        body.append(side([[0.04, 0.098], [-0.14, 0.098], [-0.14, 0.088], [0.04, 0.088]], 0.002, ACC, cx=sx * 0.0236, bevel=0.0006))
+    # twin barrels
+    for sx in (-1, 1):
+        body.append(rod('lp_metal', 0.0112, -0.155, -0.41, x=sx * 0.0125, y=bore, seg=14, bevel=0.0008))
+    # vented barrel block: an accent jacket with deep cross slots
+    bl = front(octagon(0.058, 0.054, bore, k=0.3), -0.16, -0.36, ACC, bevel=0.004)
+    for sx in (-1, 1):
+        cut(bl, rod('x', 0.0122, -0.15, -0.37, x=sx * 0.0125, y=bore, seg=12))
+    for i in range(5):
+        cut(bl, box('x', 0.07, 0.008, 0.014, y=bore + 0.02, z=-0.19 - i * 0.034, bevel=0))
+        cut(bl, box('x', 0.07, 0.008, 0.014, y=bore - 0.02, z=-0.19 - i * 0.034, bevel=0))
+    body.append(bl)
+    # flared blast cup: a short cone opening forward, dark inside, accent lip
+    body.append(rod('lp_dark', 0.03, -0.37, -0.43, y=bore, seg=16, r1=0.036, bevel=0.002))
+    body.append(tube(ACC, 0.0375, 0.032, -0.426, -0.432, y=bore, seg=24, bevel=0.0008))
+    for sx in (-1, 1):
+        body.append(tube('lp_dark', 0.0105, 0.0085, -0.427, -0.431, x=sx * 0.0125, y=bore, seg=12, bevel=0))
+    # top heat fins over the block (low: clear of the sight window)
+    for i in range(4):
+        body.append(box('lp_metal', 0.044, 0.006, 0.006, y=bore + 0.031, z=-0.2 - i * 0.04, bevel=0.001))
+    # compact stock with a thick pad
+    st = side([[0.05, 0.1], [0.2, 0.102], [0.204, 0.096], [0.204, 0.022], [0.17, 0.018], [0.1, 0.05], [0.05, 0.044]], 0.036, ACC, bevel=0.004, segs=2)
+    cut(st, side([[0.11, 0.086], [0.18, 0.088], [0.18, 0.04], [0.15, 0.044]], 0.05, 'x'))
+    body.append(st)
+    body.append(box('lp_grip', 0.04, 0.09, 0.02, y=0.06, z=0.212, bevel=0.004, segs=2))
+    red_dot(body, ACC, 0.142, -0.004, 0.0145, 0.016, 0.04, -0.024, 0.108)
+    parts = {'body': assemble('body', body)}
+    # 2-shell clip (frame: magSeat): a stubby block with two shell heads showing at the top
+    clip = [box('lp_dark', 0.03, 0.07, 0.05, y=-0.03, z=-0.006, bevel=0.003),
+            box(ACC, 0.034, 0.012, 0.054, y=-0.068, z=-0.006, bevel=0.002)]
+    for sz in (-0.018, 0.006):
+        clip.append(rod_y('lp_metal', 0.0085, 0.004, 0.008, z=sz, seg=12, bevel=0))
+    parts['magazine'] = assemble('magazine', clip)
+    parts.update(ar_moving(charging=False))
+    return parts
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
-            'rifle@hellfire': rifle_hellfire, 'lmg': lmg}
+            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

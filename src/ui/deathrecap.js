@@ -25,7 +25,7 @@ const CSS = `
 @media (max-height: 560px) { .ow-dr { top: 12%; padding: 8px 14px; } .ow-dr .t { font-size: 17px; } }
 `;
 
-const CLASS = { rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', sniper: 'SNIPER', lmg: 'LMG', pistol: 'PISTOL' };
+const CLASS = { rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', pistol: 'PISTOL' };
 
 /** The recap's text, as data (unit tested). */
 export function recapText({ weapon, headshot, distance, hits = [], oppHp }) {

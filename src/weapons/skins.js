@@ -43,13 +43,13 @@
  */
 
 /** The guns in the inventory, in menu order. */
-export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper'];
+export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick'];
 
 /** Inventory columns: [label, weapon ids]. */
 export const CATEGORIES = [
   ['SIDEARMS', ['pistol']],
   ['SMGS', ['smg']],
-  ['SHOTGUNS', ['shotgun']],
+  ['SHOTGUNS', ['shotgun', 'kick']],
   ['RIFLES', ['rifle']],
   ['LMGS', ['lmg']],
   ['SNIPERS', ['sniper']],
@@ -74,7 +74,7 @@ const BASE = {
   grip: [0x23272c, 0.85, 0.0],
   glow: [0xfff2d0, 0.4, 0.0],
 };
-export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff };
+export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8 };
 
 const DEFAULT = { id: 'default', label: 'STANDARD', rarity: 'base', parts: {} };
 

@@ -383,6 +383,38 @@ WEAPON_DEFS.sniper = {
 };
 
 /**
+ * Kick shotgun: two shells, and every shot throws the shooter the other way.
+ * Fired at the floor it is a rocket jump, in the air a second jump, at a
+ * wall a dash. 7 pellets x 18: a kill up close with most of them, weak past
+ * 10 m. `blast` is the push in m/s along the reverse of the aim.
+ */
+WEAPON_DEFS.kick = {
+  ...WEAPON_DEFS.shotgun,
+  id: 'kick',
+  label: 'KICK-2',
+  class: 'shotgun',
+  pump: false,
+  rpm: 170,
+  magSize: 2,
+  reserve: 24,
+  pellets: 7,
+  pelletSpread: 2.4,
+  pelletSpreadAds: 1.8,
+  damage: 18,
+  dropoff: 0.3,
+  maxRange: 40,
+  blast: 9.5, // m/s of push per shot, opposite the aim
+  blastUp: 2.0, // extra lift when the shot points down
+  recoil: { ...WEAPON_DEFS.shotgun.recoil, pitch: 0.045, kickBack: 0.06, punch: 1.1, patternLength: 2, patternSeed: 0x6b1c2e },
+  shake: 0.22,
+  adsTime: 0.18,
+  reloadTac: 1.7,
+  reloadEmpty: 1.7,
+  drawTime: 0.5,
+  magLen: 0.09,
+};
+
+/**
  * Light machine gun: a 100-round box, 4 body shots like the rifle but a bit
  * slower (720 rpm). The price is weight: 0.38 s to aim, 0.9 s to draw, 88%
  * move speed while it is in hand, a recoil that keeps climbing through a long
