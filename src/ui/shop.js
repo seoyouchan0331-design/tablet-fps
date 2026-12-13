@@ -17,7 +17,7 @@ import { bundleItems, dailyOffers, featured, msToMidnight, priceOf } from '../sh
 import { gunThumb } from './gunthumbs.js';
 import { el } from './util.js';
 
-const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', knife: 'KNIFE' };
+const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', knife: 'KNIFE' };
 const CONFIRM_MS = 3500;
 
 const CSS = `

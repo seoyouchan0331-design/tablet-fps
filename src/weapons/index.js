@@ -16,7 +16,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'pistol'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'pistol'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -92,6 +92,9 @@ export class WeaponSystem {
     this._switchTimer = 0;
     this._switchTo = null;
     this._reloadPhase = null;
+    /** railgun: 0..1 while the trigger is held, the value the last shot left with */
+    this._charge = 0;
+    this._chargeShot = 1;
 
     this._muzzle = new THREE.Vector3();
     this._dir = new THREE.Vector3();
@@ -223,6 +226,18 @@ export class WeaponSystem {
 
   get current() {
     return this.state?.def ?? null;
+  }
+
+  /** Player speed factor for the gun in hand: its weight, and a railgun slows the shooter while it charges. */
+  get moveScale() {
+    const def = this.current;
+    if (!def || this.holstered) return 1;
+    return (def.moveScale ?? 1) * (1 - 0.35 * this._charge);
+  }
+
+  /** 0..1 railgun charge (0 for every other gun). */
+  get charge() {
+    return this._charge;
   }
 
   get weaponIds() {
@@ -469,7 +484,9 @@ export class WeaponSystem {
     cam.updateMatrixWorld();
     this._camDir.set(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
     this._dir.copy(this._camDir);
-    const spreadRad = this._spread * DEG;
+    const charged = def.chargeTime ? this._charge : 1;
+    this._chargeShot = charged;
+    const spreadRad = this._spread * DEG * (def.chargeTime ? 1 - 0.9 * charged : 1);
     if (spreadRad > 1e-5) {
       const d = this.rng.disc(this._disc ?? (this._disc = { x: 0, y: 0 }));
       this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
@@ -493,8 +510,8 @@ export class WeaponSystem {
       tracerFrom: this._muzzle,
       dir: this._dir,
       speed: def.muzzleVelocity,
-      damage: def.damage,
-      penetration: def.penetration,
+      damage: def.damageMin != null ? def.damageMin + (def.damage - def.damageMin) * charged : def.damage,
+      penetration: def.penetration * (def.chargeTime ? 0.3 + 0.7 * charged : 1),
       dragK: def.dragK,
       dropoff: def.dropoff,
       maxRange: def.maxRange,
@@ -582,6 +599,16 @@ export class WeaponSystem {
     if (mv.grounded && vy < 2.4) vy = 2.4;
     mv.launch(vx, vy, vz);
     this.ctx.events.emit('player:blast', { vx, vy, vz });
+  }
+
+  /** The railgun's coils: a low idle glow that climbs with the charge and flares on the shot. */
+  _chargeGlow(dt) {
+    const m = this.mats?.cache?.get('rail:glow');
+    if (!m) return;
+    this._railFlash = Math.max(0, (this._railFlash ?? 0) - dt * 4);
+    if (this._sinceShot < 0.02 && this.activeId === 'rail') this._railFlash = 1;
+    m.emissive.copy(m.color);
+    m.emissiveIntensity = 0.5 + 3.2 * this._charge * this._charge + 4 * this._railFlash;
   }
 
   _queueShell(delay) {
@@ -835,7 +862,11 @@ export class WeaponSystem {
       st.trigger = input.fire && this.canFire();
       // Auto-reload on a dry trigger pull, like every modern shooter.
       if (input.firePressed && st.empty) this.reload();
-    } else if (this.debugMode) {
+    } else if (this._charge > 0) {
+      this._charge = 0;
+      this.ctx.events.emit('weapon:charge', { on: false, weapon: def.id });
+    }
+    if (this.debugMode && !live) {
       this._runDebug(ctx);
       st.trigger = this._sinceShot < 0.09;
     }
@@ -867,6 +898,19 @@ export class WeaponSystem {
           }
         }
         break;
+      case 'charge': {
+        // hold to charge (chargeTime to full), let go to fire; a tap fires a weak shot
+        const can = s.chambered && this._fireTimer <= 0 && !this.reloading && !this.switching;
+        if (held && can) {
+          if (this._charge === 0) this.ctx.events.emit('weapon:charge', { on: true, weapon: def.id });
+          this._charge = Math.min(1, this._charge + dt / def.chargeTime + 1e-4);
+        } else if (this._charge > 0) {
+          if (!held && can) this.tryFire();
+          this._charge = 0;
+          this.ctx.events.emit('weapon:charge', { on: false, weapon: def.id });
+        }
+        break;
+      }
       default: // semi
         if (pressed) this.tryFire();
         break;
@@ -888,6 +932,7 @@ export class WeaponSystem {
     const vm = this.viewmodel;
     if (!vm) return;
     vm.update(dt, this._state);
+    this._chargeGlow(dt);
 
     // ---- muzzle flash / audio, now that the pose is final ---------------
     if (this._pendingShots > 0) {
@@ -897,6 +942,7 @@ export class WeaponSystem {
       this._firePayload.weapon = def;
       this._firePayload.skinFx = this._shotFx(def.id);
       this._firePayload.seed = this._fireSeed >>> 0;
+      this._firePayload.charge = def.chargeTime ? this._chargeShot : 1;
       for (let i = 0; i < this._pendingShots; i++) {
         ctx.events.emit('weapon:fire', this._firePayload);
       }

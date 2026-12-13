@@ -787,7 +787,7 @@ export class PartySystem {
       alive: { [c.shooter]: true, [c.target]: true },
       lastFire: { [c.shooter]: shot.prev },
       cycleTime: () => def?.cycleTime ?? 0.05,
-      lineOfSight: (a, b) => physics.lineOfSight(this._v1.fromArray(a), this._v2.fromArray(b)),
+      lineOfSight: (a, b) => def?.pierce || physics.lineOfSight(this._v1.fromArray(a), this._v2.fromArray(b)),
     });
     if (!res.ok) return;
     const key = `${c.shooter}:${c.seq}`;

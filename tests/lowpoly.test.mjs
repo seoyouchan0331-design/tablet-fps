@@ -84,7 +84,7 @@ for (const id of ['rifle', 'smg', 'pistol']) {
   });
 }
 
-for (const id of ['shotgun', 'sniper', 'lmg', 'kick']) {
+for (const id of ['shotgun', 'sniper', 'lmg', 'kick', 'rail']) {
   test(`${id}: rides the rifle rig with its own muzzle`, () => {
     const ref = buildRifle();
     const lp = lowpoly(id);
@@ -105,7 +105,7 @@ for (const id of ['shotgun', 'sniper', 'lmg', 'kick']) {
 
 test('sculpted guns: every part has the shading attributes, and code-built extras are unshaded', async () => {
   const { hasSculpted } = await import('../src/weapons/models/sculpted.js');
-  for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'lmg', 'kick']) {
+  for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'lmg', 'kick', 'rail']) {
     assert.ok(hasSculpted(id), id);
     const lp = lowpoly(id);
     assert.ok(lp.sculpted, id);

@@ -43,7 +43,7 @@
  */
 
 /** The guns in the inventory, in menu order. */
-export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick'];
+export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick', 'rail'];
 
 /** Inventory columns: [label, weapon ids]. */
 export const CATEGORIES = [
@@ -52,7 +52,7 @@ export const CATEGORIES = [
   ['SHOTGUNS', ['shotgun', 'kick']],
   ['RIFLES', ['rifle']],
   ['LMGS', ['lmg']],
-  ['SNIPERS', ['sniper']],
+  ['SNIPERS', ['sniper', 'rail']],
   ['MELEE', ['knife']],
 ];
 
@@ -74,7 +74,10 @@ const BASE = {
   grip: [0x23272c, 0.85, 0.0],
   glow: [0xfff2d0, 0.4, 0.0],
 };
-export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8 };
+export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff };
+
+/** Guns whose standard look has its own energy colour (the railgun's coils). */
+const GLOW = { rail: [0x4fdcff, 0.4, 0.0] };
 
 const DEFAULT = { id: 'default', label: 'STANDARD', rarity: 'base', parts: {} };
 
@@ -225,7 +228,7 @@ export function slotOf(key) {
 
 /** [colour, roughness, metalness, glow, edge] of one slot of a gun wearing a skin. */
 export function slotLook(gun, id, slot) {
-  const base = slot === 'accent' ? [ACCENT[gun] ?? 0x888888, 0.45, 0.05] : BASE[slot] ?? BASE.body;
+  const base = slot === 'accent' ? [ACCENT[gun] ?? 0x888888, 0.45, 0.05] : (slot === 'glow' && GLOW[gun]) || (BASE[slot] ?? BASE.body);
   const p = getSkin(gun, id).parts?.[slot];
   return [p?.color ?? base[0], p?.rough ?? base[1], p?.metal ?? base[2], p?.glow ?? (slot === 'glow' ? 1.5 : 0), p?.edge ?? 0.2];
 }

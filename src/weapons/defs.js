@@ -383,6 +383,51 @@ WEAPON_DEFS.sniper = {
 };
 
 /**
+ * Charge railgun: hold the trigger to charge (1 s to full), let go to fire a
+ * bolt that goes through one wall. Damage climbs from 30 (a tap) to 100 (a
+ * full charge: any hit kills); the spread closes as it charges, so the
+ * reticle tightening IS the charge meter. The coils glow brighter while it
+ * charges and the shooter slows down, so the other side can see it coming.
+ */
+WEAPON_DEFS.rail = {
+  ...RIFLE,
+  id: 'rail',
+  label: 'RG-7 VOLT',
+  class: 'rail',
+  caliber: 'slug',
+  rpm: 75, // 0.8 s between bolts
+  modes: ['charge'],
+  burstCount: 1,
+  burstRpm: 75,
+  chargeTime: 1.0,
+  magSize: 4,
+  reserve: 20,
+  muzzleVelocity: 2400,
+  damage: 100,
+  damageMin: 30,
+  penetration: 4, // through one wall at full charge (scaled by the charge)
+  pierce: true, // hits claimed through a wall are real: the host skips line of sight
+  dropoff: 1,
+  maxRange: 420,
+  dragK: 0,
+  tracerEvery: 1000, // the beam is the tracer (fx/beam.js)
+  spreadHip: 2.4,
+  spreadAds: 0.3,
+  spreadPerShot: 1.5,
+  spreadMax: 4,
+  spreadDecay: 6,
+  recoil: { ...RIFLE.recoil, pitch: 0.06, yaw: 0.01, kickBack: 0.07, kickUp: 0.024, roll: 0.07, punch: 0.9, weight: 1.8,
+    freq: 7, damping: 0.4, patternLength: 4, patternSeed: 0x2c7f9a, climbShape: [1], drift: 0.3 },
+  shake: 0.2,
+  adsTime: 0.26,
+  adsFov: 0.7,
+  reloadTac: 2.4,
+  reloadEmpty: 2.8,
+  drawTime: 0.7,
+  magLen: 0.11,
+};
+
+/**
  * Kick shotgun: two shells, and every shot throws the shooter the other way.
  * Fired at the floor it is a rocket jump, in the air a second jump, at a
  * wall a dash. 7 pellets x 18: a kill up close with most of them, weak past

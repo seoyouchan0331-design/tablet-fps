@@ -1838,9 +1838,65 @@ def kick():
     parts.update(ar_moving(charging=False))
     return parts
 
+
+# --------------------------------------------------------------------- rail --
+def rail():
+    """RG-7 VOLT railgun on the rifle rig: a boxy receiver, two flat rails over and under the bore with
+    glowing coil rings between them (lp_glow: the game drives their glow with the charge), a muzzle yoke,
+    a power cell for a magazine and a compact stock."""
+    ACC = 'lp_accent_rail'
+    GLOW = 'lp_glow'
+    bore = 0.075
+    body = []
+    lower_rig(body, ACC)
+    rc = side([[0.055, 0.056], [0.055, 0.1], [0.044, 0.106], [-0.17, 0.106], [-0.182, 0.096], [-0.182, 0.05]], 0.044, 'lp_body', bevel=0.003)
+    cut(rc, box('x', 0.012, 0.012, 0.06, x=0.023, y=0.09, z=-0.08))
+    body.append(rc)
+    body.append(box(GLOW, 0.004, 0.006, 0.058, x=0.0205, y=0.09, z=-0.08, bevel=0))
+    body.append(box(GLOW, 0.004, 0.006, 0.058, x=-0.0205, y=0.09, z=-0.08, bevel=0))
+    for sx in (-1, 1):
+        body.append(side([[0.04, 0.072], [-0.16, 0.072], [-0.16, 0.06], [0.04, 0.06]], 0.002, ACC, cx=sx * 0.0225, bevel=0.0006))
+    # capacitor housing where the rails leave the receiver
+    body.append(front(octagon(0.056, 0.064, bore, k=0.35), -0.17, -0.215, ACC, bevel=0.004))
+    # the two rails: flat bars with a bevelled edge, a slot of light between them along the bore
+    for dy in (-1, 1):
+        r = box('lp_metal', 0.03, 0.01, 0.45, y=bore + dy * 0.0225, z=-0.435, bevel=0.002, segs=2)
+        for i in range(7):
+            cut(r, box('x', 0.034, 0.004, 0.012, y=bore + dy * 0.0275, z=-0.25 - i * 0.055, bevel=0))
+        body.append(r)
+    body.append(box(GLOW, 0.006, 0.033, 0.43, y=bore, z=-0.44, bevel=0))
+    # coil rings: square loops wrapping both rails, glowing
+    for i in range(5):
+        z = -0.25 - i * 0.075
+        body.append(front([(-0.022, bore + 0.034), (0.022, bore + 0.034), (0.022, bore - 0.034), (-0.022, bore - 0.034)],
+                          z - 0.006, z + 0.006, GLOW, bevel=0.0015))
+        for sx in (-1, 1):
+            body.append(box('lp_dark', 0.004, 0.06, 0.016, x=sx * 0.0235, y=bore, z=z, bevel=0.001))
+    # muzzle yoke closing the rails, accent, with a glowing aperture ring
+    yk = box(ACC, 0.046, 0.066, 0.02, y=bore, z=-0.655, bevel=0.004)
+    cut(yk, rod('x', 0.008, -0.64, -0.67, y=bore, seg=12))
+    body.append(yk)
+    body.append(tube(GLOW, 0.011, 0.008, -0.666, -0.664, y=bore, seg=16, bevel=0))
+    # cable running from the cell up to the capacitor on the left
+    body.append(rod('lp_dark', 0.0035, -0.03, -0.17, x=-0.024, y=0.06, seg=8, bevel=0))
+    # compact stock
+    st = side([[0.05, 0.1], [0.22, 0.104], [0.224, 0.098], [0.224, 0.014], [0.19, 0.01], [0.12, 0.05], [0.05, 0.044]], 0.034, ACC, bevel=0.004, segs=2)
+    cut(st, side([[0.1, 0.088], [0.2, 0.09], [0.2, 0.03], [0.17, 0.034], [0.11, 0.06]], 0.05, 'x'))
+    body.append(st)
+    body.append(box('lp_grip', 0.04, 0.094, 0.018, y=0.058, z=0.232, bevel=0.004, segs=2))
+    red_dot(body, ACC, 0.142, -0.004, 0.0145, 0.016, 0.04, -0.024, 0.106)
+    parts = {'body': assemble('body', body)}
+    # power cell (frame: magSeat)
+    cell = [box('lp_dark', 0.028, 0.1, 0.05, y=-0.045, z=-0.006, bevel=0.003),
+            box(GLOW, 0.03, 0.05, 0.02, y=-0.05, z=-0.006, bevel=0.001),
+            box(ACC, 0.032, 0.012, 0.054, y=-0.098, z=-0.006, bevel=0.002)]
+    parts['magazine'] = assemble('magazine', cell)
+    parts.update(ar_moving(charging=False))
+    return parts
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
-            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick}
+            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

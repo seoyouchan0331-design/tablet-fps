@@ -10,6 +10,7 @@ import { Ambience } from './ambience.js';
 import { spawnImpact } from './impacts.js';
 import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
+import { Beams } from './beam.js';
 import { skinTracer, skinMuzzle } from './skinfx.js';
 import { explode } from './explosions.js';
 import { V, cone } from './util.js';
@@ -168,6 +169,7 @@ export class FxSystem {
     on('bullet:impact', (e) => this.onImpact(e));
     on('bullet:tracer', (e) => this.tracer(e.from, e.to, e.speed, e.skinFx));
     on('weapon:fire', (e) => this.onWeaponFire(e));
+    this.beams = new Beams(ctx.scene, ctx.peek('physics'));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
     on('actor:death', (e) => this.onActorDeath(e));
@@ -406,6 +408,14 @@ export class FxSystem {
       light: e.light,
       scale: e.flashScale,
     });
+    // a railgun's bolt: from the gun to where the shot stops (through one wall)
+    const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
+    if (wid === 'rail') {
+      if (firstPerson) {
+        (this._beamDir ??= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(this.ctx.camera.quaternion);
+        this.beams.fire(e.origin, this._camPos, this._beamDir, e.charge ?? 1);
+      } else this.beams.fire(e.origin, e.origin, e.dir, e.charge ?? 1);
+    }
     // the local player's skin adds its shards (only the first-person gun: others keep the standard look)
     if (e.skinFx && firstPerson) {
       this._toView(e.origin, e.dir);
@@ -792,6 +802,7 @@ export class FxSystem {
     this._syncLighting(ctx);
     this.lights.update(dt);
     this.viewLights?.update(dt);
+    this.beams?.update(dt);
     this._runScript(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, this.now, ctx.camera, ctx.scene);
@@ -1276,6 +1287,7 @@ export class FxSystem {
   /* ===================================================================== */
 
   dispose() {
+    this.beams?.dispose();
     for (const off of this._off ?? []) off();
     this._off = [];
     this._hazeOff?.();

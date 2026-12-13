@@ -181,6 +181,29 @@ console.log('kick', JSON.stringify({ floor: kj, flat: kd }));
 if (!kj.ok || kj.rise < 1.5) fail(`kick into the floor rose ${kj.rise} m`);
 if (!kd.ok || kd.moved < 1.5) fail(`flat kick moved ${kd.moved} m`);
 
+// ---- railgun: hold to charge, release fires a beam; a tap is a weak shot -------
+await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primary: 'rail' }));
+await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'rail' && w.canFire(); }, null, { timeout: 30000 });
+const railShot = (holdMs) => p.evaluate((ms) => new Promise((done) => {
+  const c = window.__ENGINE__.ctx; const w = c.peek('weapons'); const fx = c.peek('fx');
+  const beams0 = fx.beams.stats.fired; let peak = 0; let speed = 1;
+  const tick = setInterval(() => { peak = Math.max(peak, w.charge); speed = Math.min(speed, w.moveScale); }, 20);
+  const off = c.events.on('weapon:fire', (e) => {
+    off?.(); clearInterval(tick);
+    setTimeout(() => done({ charge: +e.charge.toFixed(2), peak: +peak.toFixed(2), beams: fx.beams.stats.fired - beams0, speed: +speed.toFixed(2) }), 50);
+  });
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+  setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' })), ms);
+  setTimeout(() => { clearInterval(tick); done({ none: true, peak }); }, ms + 3000);
+}), holdMs);
+const rFull = await railShot(1300);
+await p.waitForTimeout(1200);
+const rTap = await railShot(60);
+console.log('rail', JSON.stringify({ full: rFull, tap: rTap }));
+if (rFull.none || rFull.charge < 0.95 || rFull.beams < 1) fail(`full rail charge ${JSON.stringify(rFull)}`);
+if (!(rFull.speed < 0.75)) fail('charging did not slow the shooter');
+if (rTap.none || rTap.charge > 0.3) fail(`tap rail ${JSON.stringify(rTap)}`);
+
 // ---- audio --------------------------------------------------------------------
 await p.keyboard.down('KeyW'); await p.waitForTimeout(1200); await p.keyboard.up('KeyW');
 const au = await p.evaluate(() => ({ ...window.__AUDIO__.report(), duel: typeof window.__AUDIO__._step === 'function' && !('ambience' in window.__AUDIO__) }));

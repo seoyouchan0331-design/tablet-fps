@@ -691,7 +691,7 @@ export class MatchSystem {
       alive: this.alive,
       lastFire: { [c.shooter]: shot.prev },
       cycleTime: () => def?.cycleTime ?? 0.05,
-      lineOfSight: (a, b) => physics.lineOfSight(this._v1.fromArray(a), this._v2.fromArray(b)),
+      lineOfSight: (a, b) => def?.pierce || physics.lineOfSight(this._v1.fromArray(a), this._v2.fromArray(b)),
     });
     if (!res.ok) return;
     if (!this._hits.take(c.shooter, c.seq, maxHits)) return; // shot already used up

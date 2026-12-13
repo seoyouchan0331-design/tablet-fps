@@ -330,7 +330,7 @@ export class PlayerSystem {
     this.movement.latchInput(ctx.time.frame);
     if (!this.controlEnabled) return;
     this.movement.adsAmount = this.adsAmount;
-    this.movement.weightScale = this.ctx.peek('weapons')?.current?.moveScale ?? 1;
+    this.movement.weightScale = this.ctx.peek('weapons')?.moveScale ?? 1;
     this.movement.step(h);
   }
 
