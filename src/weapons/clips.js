@@ -112,9 +112,17 @@ export class Clip {
         o.parts.draw = lerp(a.draw ?? 0, b.draw ?? 0, w);
         o.parts.pump = lerp(a.pump ?? 0, b.pump ?? 0, w);
         o.parts.brk = lerp(a.brk ?? 0, b.brk ?? 0, w);
+        // the gun turning in the hand about its trigger guard (revolver twirls)
+        o.parts.spinX = lerp(a.spinX ?? 0, b.spinX ?? 0, w);
+        o.parts.spinY = lerp(a.spinY ?? 0, b.spinY ?? 0, w);
+        o.parts.spinZ = lerp(a.spinZ ?? 0, b.spinZ ?? 0, w);
+        // the shooting hand's pose while the gun turns in it (null: on the grip)
+        o.parts.rpose = (w < 0.5 ? a.rpose : b.rpose) ?? null;
       });
     } else {
       out.parts.lift = out.parts.draw = out.parts.pump = out.parts.brk = 0;
+      out.parts.spinX = out.parts.spinY = out.parts.spinZ = 0;
+      out.parts.rpose = null;
     }
     return out;
   }
@@ -127,7 +135,7 @@ export function makeSampleResult() {
     rot: [0, 0, 0],
     lhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'wrap', weight: 0 },
     rhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'grip', weight: 0 },
-    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0, pump: 0, brk: 0 },
+    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0, pump: 0, brk: 0, spinX: 0, spinY: 0, spinZ: 0, rpose: null },
   };
 }
 

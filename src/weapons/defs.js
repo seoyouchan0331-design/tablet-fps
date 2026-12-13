@@ -581,9 +581,9 @@ WEAPON_DEFS.hook = {
     flip: 0.36, patternLength: 6, patternSeed: 0x6a2f11 },
   reloadTac: 2.3,
   reloadEmpty: 2.3,
-  drawTime: 0.6,
+  drawTime: 0.75,
   holsterTime: 0.32,
-  inspectTime: 3.4,
+  inspectTime: 8.4,
   magLen: 0.04,
   grapple: { range: 34, speed: 80, accel: 44, maxSpeed: 18, reel: 15, hold: 2.4, cooldown: 3.5, release: 2.2 },
 };

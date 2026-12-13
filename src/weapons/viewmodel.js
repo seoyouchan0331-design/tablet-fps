@@ -55,6 +55,8 @@ const ONE_HAND = new Set(['pistol', 'hook']);
 /** Break-top revolver: how far the barrel tips open (rad), and how far the hammer falls on a shot. */
 const BREAK_OPEN = 1.05;
 const HAMMER_FALL = 0.62;
+/** Where a twirling gun turns: the trigger guard, where the index finger hooks it (weapon space). */
+const SPIN_PIVOT = new THREE.Vector3(0, -0.012, -0.016);
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 const _m = new THREE.Matrix4();
 const _axisX = new THREE.Vector3(1, 0, 0);
@@ -949,6 +951,9 @@ export class Viewmodel {
     this.rig.updateMatrix();
     this.rig.updateMatrixWorld(true);
 
+    /* -------- the gun turning in the hand (twirls) -------------------- */
+    this._spinGun(w, res);
+
     /* -------- hands (first: the magazine can be held by one) ---------- */
     this._solveHands(w, res);
 
@@ -1078,6 +1083,30 @@ export class Viewmodel {
     magGroup.quaternion.copy(_q2);
   }
 
+  /**
+   * Twirls: the clip turns the gun about its trigger guard (the finger in it)
+   * while the hand stays where the clip puts it. The arm solves to the rig, not
+   * to the gun's group, so only the gun moves.
+   */
+  _spinGun(w, res) {
+    const g = w.group;
+    const on = res.active && (res.parts.spinX || res.parts.spinY || res.parts.spinZ);
+    if (!on) {
+      if (w._spun) {
+        g.position.set(0, 0, 0);
+        g.quaternion.identity();
+        w._spun = false;
+      }
+      return;
+    }
+    w._spun = true;
+    _e.set(res.parts.spinX, res.parts.spinY, res.parts.spinZ, 'XYZ');
+    g.quaternion.setFromEuler(_e);
+    // rotate about the pivot: p = pivot - R * pivot
+    _v.copy(SPIN_PIVOT).applyQuaternion(g.quaternion);
+    g.position.copy(SPIN_PIVOT).sub(_v);
+  }
+
   _solveHands(w, res) {
     // Shoulders are body-fixed: express the camera-space anchor in rig space.
     _q.copy(this.rig.quaternion).invert();
@@ -1097,11 +1126,12 @@ export class Viewmodel {
       this.armR.solve(this._handPos, this._handQuat);
       if (r.pose === 'grip') this.armR.setTrigger(0);
     } else {
-      if (this.armR.pose !== 'grip') this.armR.setPose('grip');
+      const rp = (res.active && res.parts.rpose) || 'grip';
+      if (this.armR.pose !== rp) this.armR.setPose(rp);
       this._handPos.fromArray(gR.pos);
       handBasis(this._handQuat, gR.finger ?? [0, -0.35, -0.94], gR.back ?? [0.95, 0.25, 0.18]);
       this.armR.solve(this._handPos, this._handQuat);
-      this.armR.setTrigger(this.triggerT);
+      if (rp === 'grip') this.armR.setTrigger(this.triggerT);
     }
 
     // ---- support hand: grip, or wherever the clip puts it ----
