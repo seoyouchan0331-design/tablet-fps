@@ -43,7 +43,7 @@ export function skinTracer(fx, from, to, speed, sf) {
   s.stretch = 0.34;
   s.life = life;
   s.drag = 0.02;
-  s.r0 = 1; s.g0 = 0.3 + 0.7 * tg; s.b0 = 0.2 + 0.6 * tb; s.i0 = 26;
+  s.r0 = sf.core?.[0] ?? 1; s.g0 = sf.core?.[1] ?? 0.3 + 0.7 * tg; s.b0 = sf.core?.[2] ?? 0.2 + 0.6 * tb; s.i0 = 26;
   s.r1 = tr; s.g1 = tg; s.b1 = tb; s.i1 = 18;
   s.alphaCurve = 0.25;
   s.soft = 0.1;

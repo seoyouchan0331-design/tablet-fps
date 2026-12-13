@@ -556,7 +556,7 @@ WEAPON_DEFS.twin = {
   noChamber: true,
   reserve: 240,
   muzzleVelocity: 420,
-  damage: 9,
+  damage: 11,
   headMult: 2,
   penetration: 0.1,
   dropoff: 0.35,

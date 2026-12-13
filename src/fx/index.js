@@ -11,7 +11,7 @@ import { spawnImpact } from './impacts.js';
 import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
 /** FLICKER pulse rounds: a short cyan streak (drawn by the skin tracer with these colours). */
-const TWIN_TRACER = { tracer: [0.25, 0.95, 1], glint: [0.7, 1, 1] };
+const TWIN_TRACER = { tracer: [0.2, 0.9, 1], glint: [0.25, 0.85, 1], core: [0.35, 0.95, 1] };
 const wid = (w) => (typeof w === 'string' ? w : w?.id);
 import { Beams } from './beam.js';
 import { Stars } from './stars.js';
@@ -431,6 +431,8 @@ export class FxSystem {
       } else this.beams.fire(e.origin, e.origin, e.dir, 0.35 + 0.65 * k, col, opt);
       return;
     }
+    // FLICKER: no white flash or smoke, the cyan tracer is the shot
+    if (wid === 'twin') return;
     this.muzzleFlash({
       position: e.origin,
       direction: e.dir,
