@@ -469,6 +469,9 @@ export class Input {
     ts.fireTap = false;
     this._syncHeld('Mouse0', ts.fire || tap || this._mouseBtn.has(0));
     this._syncHeld('TouchSprint', ts.sprint);
+    const altTap = ts.altTap;
+    ts.altTap = false;
+    this._syncHeld('TouchAlt', ts.alt || altTap);
   }
 
   _syncHeld(code, want) {
@@ -536,7 +539,7 @@ export class Input {
   }
 
   get ads() {
-    return this.down.has('Mouse2') || this.action('ads');
+    return this.down.has('Mouse2') || this.down.has('TouchAlt') || this.action('ads');
   }
 
   /** Normalised WASD + left-stick movement, clamped to the unit disc so

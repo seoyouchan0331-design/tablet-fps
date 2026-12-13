@@ -26,6 +26,7 @@ import { RoundsMode } from './rounds.js';
 import { validateHit, HitLedger } from './validate.js';
 import { KNIFE } from '../weapons/knife.js';
 import { ABILITIES } from '../weapons/abilities.js';
+import { cleanKnock, knockMe } from '../weapons/knock.js';
 import { ClockSync } from './interp.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Lobby } from '../ui/lobby.js';
@@ -730,6 +731,7 @@ export class MatchSystem {
       part: e.headshot ? 'head' : 'body',
       amount: e.amount ?? 0,
     };
+    if (e.knock) claim.kb = e.knock;
     // the number on screen: what the host will take (a headshot's multiplier, an execute), not the raw round
     const shown = applyDamage((this.hp[this.other] ?? MAX_HP) > 0 ? (this.hp[this.other] ?? MAX_HP) : MAX_HP, claim.amount, claim.part, this._claimDef(claim.weapon)).amount;
     if (shown > 0) e.amount = shown;
@@ -768,6 +770,11 @@ export class MatchSystem {
     if (r.killed) {
       this.alive[c.target] = false;
       this._broadcastRound(this.mode.kill(c.target));
+    } else if (c.weapon === 'punch') {
+      // a ROCKET PUNCH throws them back
+      const v = cleanKnock(c.kb);
+      if (v && c.target === this.role) knockMe(this.ctx, v);
+      else if (v) this._send(MSG.KNOCK, { v });
     }
   }
 
@@ -1072,6 +1079,9 @@ export class MatchSystem {
       }
       case MSG.HEAL:
         if (this.role === 'guest') this._applyHeal(m);
+        break;
+      case MSG.KNOCK:
+        if (this.role === 'guest') knockMe(this.ctx, cleanKnock(m.v));
         break;
       case MSG.REWIND:
         if (this.role === 'host') this._hostRewind('guest');

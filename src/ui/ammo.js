@@ -107,6 +107,8 @@ export class AmmoPanel {
       setText(this.cur, ammo);
     }
     setText(this.res, Math.max(0, s.reserve | 0));
+    setStyle(this.res, 'display', s.ammoRegen ? 'none' : '');
+    setStyle(this.sep, 'display', s.ammoRegen ? 'none' : '');
     this._fitName(String(s.weaponName ?? s.name ?? 'M4A1'));
     setText(this.mode, s.fireMode ?? 'AUTO');
 
@@ -155,7 +157,7 @@ export class AmmoPanel {
     }
 
     // --- reload state -----------------------------------------------------
-    setStyle(this.reload, 'display', reloading || (ammo === 0 && !reloading) ? '' : 'none');
+    setStyle(this.reload, 'display', !s.ammoRegen && (reloading || ammo === 0) ? '' : 'none');
     setText(this.reload, reloading ? 'RELOADING' : 'PRESS R TO RELOAD');
     if (!reloading && ammo === 0) {
       // pulse the prompt so an empty gun is impossible to miss

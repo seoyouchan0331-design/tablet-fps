@@ -24,6 +24,7 @@ import { smoothRtt } from '../net/ice.js';
 import { validateHit } from '../match/validate.js';
 import { KNIFE } from '../weapons/knife.js';
 import { ABILITIES } from '../weapons/abilities.js';
+import { cleanKnock, knockMe, startBotKnock, knockBot } from '../weapons/knock.js';
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
@@ -813,6 +814,17 @@ export class PartySystem {
     this._hitCount.set(key, n + 1);
     if (this._hitCount.size > 512) this._hitCount.delete(this._hitCount.keys().next().value);
     this._hostDamage(c.shooter, c.target, Math.min(Number(c.amount) || 0, def?.damage ?? 40), c.part, c.from, c.weapon);
+    if (c.weapon === 'punch' && this.alive[c.target] !== false) this._hostKnock(c.target, cleanKnock(c.kb));
+  }
+
+  /** Host: a ROCKET PUNCH throws `target` back: a bot here, me here, a guest on their side. */
+  _hostKnock(target, v) {
+    if (!v) return;
+    const bot = this._bots?.get(target);
+    if (bot) return startBotKnock(bot, v);
+    if (target === this.me) return knockMe(this.ctx, v);
+    const p = this.players.get(target);
+    if (p?.peer) this.link.send(p.peer, { type: 'p.kb', v });
   }
 
   /** Accepted damage (a player's claim or a bot's shot) -> HP, broadcast, maybe a kill. */
@@ -957,7 +969,11 @@ export class PartySystem {
         goal = plan.goal;
         this._bombPlay.setUse(id, plan.use);
       }
-      if (live) for (let left = dt; left > 1e-6 && !r.fire; left -= 0.1) r = bot.update(Math.min(0.1, left), { enemies, los, goal });
+      if (bot._kb) {
+        // thrown by a punch: it flies, then walks again
+        const physics = this.ctx.peek('physics');
+        for (let left = dt; left > 1e-6 && bot._kb; left -= 0.05) knockBot(bot, Math.min(0.05, left), physics);
+      } else if (live) for (let left = dt; left > 1e-6 && !r.fire; left -= 0.1) r = bot.update(Math.min(0.1, left), { enemies, los, goal });
       if (r.fire) {
         this.botShots = (this.botShots ?? 0) + 1;
         const seq = (bot._seq = (bot._seq ?? 0) + 1);
@@ -1087,6 +1103,9 @@ export class PartySystem {
         break;
       case 'p.hp':
         this._applyHp(m);
+        break;
+      case 'p.kb':
+        if (this.phase === 'match') knockMe(this.ctx, cleanKnock(m.v));
         break;
       case 'p.nade':
         if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v });
@@ -1745,6 +1764,7 @@ export class PartySystem {
       amount: e.amount ?? 0,
       t: this.ctx.time.raw,
     };
+    if (e.knock) claim.kb = e.knock;
     // the number on screen: what the host will take (a headshot's multiplier, an execute), not the raw round
     const shown = applyDamage((this.hp[id] ?? MAX_HP) > 0 ? (this.hp[id] ?? MAX_HP) : MAX_HP, claim.amount, claim.part, this._claimDef(claim.weapon)).amount;
     if (shown > 0) e.amount = shown;

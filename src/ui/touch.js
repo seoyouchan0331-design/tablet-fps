@@ -219,6 +219,12 @@ export class TouchControls {
       if (btn?.dataset.zone === 'fire') {
         ts.start(t.identifier, t.clientX, t.clientY, 'fire');
         this.fireBtn.classList.add('held');
+      } else if (btn?.dataset.action === 'ads' && this._holdAlt()) {
+        // a hold-to-charge aim button (ROCKET PUNCH): held while the finger is down,
+        // and that finger still turns the view as it drags
+        if (this.input._adsToggled) this.input.toggleAds(false);
+        ts.start(t.identifier, t.clientX, t.clientY, 'alt');
+        btn.classList.add('held');
       } else if (btn) {
         this._press(btn, t.identifier);
       } else {
@@ -228,9 +234,19 @@ export class TouchControls {
     }
   }
 
+  /** Does the gun in hand charge on a held aim button? */
+  _holdAlt() {
+    const wp = this.ctx.peek('weapons');
+    return !!(wp && !wp.holstered && wp.state?.def?.holdAlt);
+  }
+
   /** A button goes down, held by `id` (a touch, or 'mouse'). */
   _press(btn, id) {
-    if (btn.dataset.action === 'ads') {
+    if (btn.dataset.action === 'ads' && this._holdAlt()) {
+      this.input.touchButton('Mouse2', true); // a mouse click holds it like a finger
+      btn.classList.add('held');
+      this._held.set(id, btn);
+    } else if (btn.dataset.action === 'ads') {
       this.input.toggleAds();
     } else if (btn.dataset.action === 'fps') {
       this._detail = !this._detail;
@@ -250,7 +266,7 @@ export class TouchControls {
     if (!btn) return;
     if (LEAN_SIDE[btn.dataset.code]) this.input.touchLean(LEAN_SIDE[btn.dataset.code], false);
     else {
-      this.input.touchButton(btn.dataset.code, false);
+      this.input.touchButton(btn.dataset.code ?? 'Mouse2', false);
       btn.classList.remove('held');
     }
     this._held.delete(id);
@@ -312,6 +328,7 @@ export class TouchControls {
       this._release(t.identifier);
     }
     if (!ts.fire) this.fireBtn.classList.remove('held');
+    if (!ts.alt && !this._held.size) this.adsBtn.classList.remove('held');
   }
 
   /** Called from the HUD's lateUpdate with unscaled dt. */
@@ -365,6 +382,9 @@ export class TouchControls {
     }
     if (this.dashBtn && this.dashBtn.textContent !== dashLabel) this.dashBtn.textContent = dashLabel;
     this.adsBtn.classList.toggle('empty', (hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy) || (!!twin && wp.twin.rewindLeft > 0) || (!!fist && wp.impact.punchLeft > 0));
+    // nothing to reload on a gun whose rounds come back by themselves
+    const rl = this.buttons.get('reload');
+    if (rl) rl.classList.toggle('empty', !!(!wp?.holstered && wp?.state?.def?.regen));
     const nades = this.ctx.peek('grenades');
     if (nades && this.nadeBtn) {
       const label = `NADE ${nades.count}`;

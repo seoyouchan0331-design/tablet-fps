@@ -19,8 +19,10 @@ import * as THREE from 'three';
  */
 export const PUNCH = {
   charge: 1.0, maxHold: 1.4, minDist: 5, maxDist: 15, time: 0.24, carry: 2, cooldown: 4,
-  min: 25, max: 50, slam: 25, slamReach: [2, 5],
-  damage: 75, maxClaim: 5, cycleTime: 0.01,
+  min: 50, max: 100, slam: 30, slamReach: [3, 8],
+  // knockback: along the punch, faster with more charge
+  knock: [11, 20], lift: [3.5, 6],
+  damage: 130, maxClaim: 5, cycleTime: 0.01,
 };
 export const SLAM = {
   fwd: 9, up: 8.5, down: 22, reach: 14, cooldown: 6, radius: 5, damage: 35,
@@ -201,6 +203,7 @@ export class ImpactKit {
       point: h.point.clone(),
       weapon: 'punch',
       melee: true,
+      knock: [this._dir.x * (PUNCH.knock[0] + (PUNCH.knock[1] - PUNCH.knock[0]) * k), PUNCH.lift[0] + (PUNCH.lift[1] - PUNCH.lift[0]) * k, this._dir.z * (PUNCH.knock[0] + (PUNCH.knock[1] - PUNCH.knock[0]) * k)],
     });
   }
 
@@ -215,7 +218,8 @@ export class ImpactKit {
     this._fireEv.weapon.label = 'SEISMIC SLAM';
     this._fireEv.kind = 'slam';
     this.ctx.events.emit('weapon:fire', this._fireEv);
-    this.ctx.events.emit('impact:slam', { position: p.clone ? p.clone() : new THREE.Vector3(p.x, p.y, p.z) });
+    const yaw = this.ctx.peek('player')?.movement?.yaw ?? 0;
+    this.ctx.events.emit('impact:slam', { position: p.clone ? p.clone() : new THREE.Vector3(p.x, p.y, p.z), dir: new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)) });
     const hit = new Set();
     const mask = physics.MASK?.BULLET;
     const N = 24;

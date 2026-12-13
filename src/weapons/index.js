@@ -346,6 +346,7 @@ export class WeaponSystem {
     // magazine capacity rather than overflowing the pip strip.
     h.ammo = Math.min(a.mag, a.magSize);
     h.reserve = a.reserve;
+    h.ammoRegen = !!s.def.regen && !this.holstered; // no reserve, no reload: rounds come back by themselves
     h.magSize = a.magSize;
     h.reloading = this.reloading;
     // 0..1 through the active reload clip; the bar is meaningless otherwise.
@@ -449,6 +450,7 @@ export class WeaponSystem {
   reload() {
     const s = this.state;
     if (!s || this.reloading || this.switching) return false;
+    if (s.def.regen) return false; // rounds come back by themselves: nothing to load
     if (s.mag >= s.def.magSize - (s.def.noChamber && s.chambered ? 1 : 0) || s.reserve <= 0) return false;
     if (s.def.pump) {
       // a tube: shells go in one at a time ('magin' each), chained in _onClipEvent

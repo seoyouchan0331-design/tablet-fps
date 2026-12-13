@@ -294,6 +294,7 @@ export class Bot {
 
   place(x, z, yaw = 0, y = 0) {
     this._sideGoal = null;
+    this._kb = null; // a punch's flight ends with a respawn
     this.x = x;
     this.y = y;
     this.z = z;

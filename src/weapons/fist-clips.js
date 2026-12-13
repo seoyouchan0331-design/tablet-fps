@@ -9,7 +9,8 @@
  *           flight, back to the guard
  *  leap     SEISMIC SLAM in the air: the fist goes up overhead
  *  smash    landing: down into the ground, a bounce, back to the guard
- *  reload   wrist turned up to the eye, the knuckle row checked, two pumps
+ *  (no reload: the rounds come back by themselves; the reload clips stay only
+ *   so the clip table is complete)
  *  draw     up from below with a hook, settles into the guard
  *  holster  dropped out of sight
  *  inspect  barrels to the camera, flex, palm up, a slow turn, a jab, guard
@@ -26,34 +27,42 @@ export function buildFistClips(nodes, def) {
     events: [],
   });
 
-  // wound back; the shudder grows with the hold
-  const cock = v3(0.05, -0.04, 0.12);
-  const cockR = v3(0.25, -0.45, 0.35);
-  const charge = [k(0, rest.p, rest.r), k(0.28, cock, cockR, 'out')];
+  // ROCKET PUNCH wind-up (ref. frames 0.3-1.6 s): the fist swings back to the
+  // right edge and up, turned so its side faces the eye; the shudder grows
+  // with the hold
+  const cock = v3(0.075, 0.035, 0.11);
+  const cockR = v3(0.18, -0.95, 0.3);
+  const charge = [k(0, rest.p, rest.r), k(0.16, v3(0.03, -0.01, 0.05), v3(0.05, -0.4, 0.15), 'out'), k(0.36, cock, cockR, 'smooth')];
   for (let i = 0; i < 11; i++) {
-    const t = 0.32 + i * 0.1;
-    const a = 0.003 + i * 0.0008;
-    charge.push(k(t, v3(cock[0] + (i % 2 ? a : -a), cock[1] + (i % 3 ? a : -a), cock[2]), cockR));
+    const t = 0.42 + i * 0.09;
+    const a = 0.002 + i * 0.0011;
+    charge.push(k(t, v3(cock[0] + (i % 2 ? a : -a), cock[1] + (i % 3 ? a : -a) * 0.8, cock[2] + (i % 2 ? -a : a) * 0.5), v3(cockR[0] + (i % 2 ? a : -a) * 2, cockR[1], cockR[2])));
   }
   charge.push(k(1.45, cock, cockR));
   const chargeClip = new Clip('charge', 1.45, { weapon: charge, events: [] });
 
-  const out = v3(-0.05, 0.035, -0.2);
-  const outR = v3(-0.08, 0.25, -0.1);
-  const punch = new Clip('punch', 0.5, {
-    weapon: [k(0, cock, cockR), k(0.05, out, outR, 'out'), k(0.28, v3(out[0], out[1], out[2] + 0.02), outR), k(0.5, rest.p, rest.r, 'smooth')],
+  // released (ref. 1.7-2.1 s): driven out to just right of the crosshair,
+  // knuckles leading, held through the rush, then back to the guard
+  const out = v3(-0.065, 0.04, -0.23);
+  const outR = v3(-0.06, 0.32, -0.18);
+  const punch = new Clip('punch', 0.62, {
+    weapon: [k(0, cock, cockR), k(0.045, out, outR, 'out'), k(0.3, v3(out[0] + 0.005, out[1] - 0.005, out[2] + 0.02), outR), k(0.62, rest.p, rest.r, 'smooth')],
     events: [],
   });
 
-  const up = v3(-0.02, 0.16, 0.02);
-  const upR = v3(1.0, 0.1, 0.2);
+  // SEISMIC SLAM (ref. 0.3-1.0 s): the fist goes up and out of the top
+  // right as the jump starts and stays raised in the air
+  const up = v3(0.01, 0.2, 0.03);
+  const upR = v3(1.2, 0.1, 0.3);
   const leap = new Clip('leap', 2.0, {
-    weapon: [k(0, rest.p, rest.r), k(0.22, up, upR, 'out'), k(2.0, up, upR)],
+    weapon: [k(0, rest.p, rest.r), k(0.08, v3(0.02, -0.03, 0.04), v3(-0.2, 0, 0.1), 'out'), k(0.3, up, upR, 'smooth'), k(2.0, v3(up[0], up[1] + 0.01, up[2]), upR)],
     events: [],
   });
-  const smash = new Clip('smash', 0.55, {
-    weapon: [k(0, up, upR), k(0.06, v3(-0.03, -0.12, -0.12), v3(-0.9, 0.1, 0.1), 'in'), k(0.14, v3(-0.02, -0.08, -0.1), v3(-0.7, 0.05, 0.05), 'out'),
-      k(0.55, rest.p, rest.r, 'smooth')],
+  // landing (ref. 1.0-1.5 s): swung down to the middle, knuckles to the
+  // ground and facing the eye; a short bounce, back to the guard
+  const smash = new Clip('smash', 0.6, {
+    weapon: [k(0, up, upR), k(0.06, v3(-0.1, -0.03, -0.12), v3(-1.3, 0.05, 0.1), 'in'), k(0.16, v3(-0.09, -0.01, -0.11), v3(-1.15, 0.05, 0.08), 'out'),
+      k(0.6, rest.p, rest.r, 'smooth')],
     events: [],
   });
 

@@ -6,6 +6,7 @@
  *  'stick' — floating joystick anchored where the finger landed → `axis`, `sprint`
  *  'look'  — drag deltas in CSS px → `consume()`
  *  'fire'  — held → `fire`; dragging it also looks (shoot while tracking)
+ *  'alt'   — held → `alt` (a hold-to-charge aim button); dragging it also looks
  */
 export const STICK_RADIUS = 60; // CSS px for full deflection
 const SPRINT_AT = 0.95;
@@ -16,6 +17,8 @@ export class TouchState {
     this.sprint = false;
     this.fire = false;
     this.fireTap = false;
+    this.alt = false;
+    this.altTap = false;
     /** For drawing the floating stick. */
     this.stick = { active: false, ox: 0, oy: 0, x: 0, y: 0 };
     this._fingers = new Map(); // id -> { zone, x, y }
@@ -36,6 +39,9 @@ export class TouchState {
     } else if (zone === 'fire') {
       this.fire = true;
       this.fireTap = true; // a tap shorter than a frame still fires once (read by the input)
+    } else if (zone === 'alt') {
+      this.alt = true;
+      this.altTap = true;
     } else if (zone !== 'look') {
       return;
     }
@@ -76,12 +82,16 @@ export class TouchState {
     } else if (f.zone === 'fire') {
       this.fire = false;
       for (const g of this._fingers.values()) if (g.zone === 'fire') this.fire = true;
+    } else if (f.zone === 'alt') {
+      this.alt = false;
+      for (const g of this._fingers.values()) if (g.zone === 'alt') this.alt = true;
     }
   }
 
   cancelAll() {
     for (const id of [...this._fingers.keys()]) this.end(id);
     this.fireTap = false;
+    this.altTap = false;
     this._look.x = this._look.y = 0;
   }
 

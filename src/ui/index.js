@@ -568,6 +568,7 @@ export class UiSystem {
       if (ws.mode) s.fireMode = ws.mode;
       if (ws.ammo !== undefined) s.ammo = ws.ammo;
       if (ws.reserve !== undefined) s.reserve = ws.reserve;
+      s.ammoRegen = !!ws.ammoRegen;
       if (ws.magSize !== undefined) s.magSize = ws.magSize;
       if (ws.reloading !== undefined) s.reloading = !!ws.reloading;
       if (ws.reloadProgress !== undefined) s.reloadProgress = ws.reloadProgress;

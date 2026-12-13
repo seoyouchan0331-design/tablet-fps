@@ -26,6 +26,7 @@ export const MSG = Object.freeze({
   LASERAIM: 'lp', // guest -> host: my beam's foot
   FALL: 'fall', // guest -> host: I landed hard, take this off my HP
   REWIND: 'rw', // guest -> host: I rewound (FLICKER), heal me from your record
+  KNOCK: 'kb', // host -> guest: a ROCKET PUNCH threw you, launch at this velocity
 });
 
 const TYPES = new Set(Object.values(MSG));

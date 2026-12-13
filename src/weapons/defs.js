@@ -660,6 +660,7 @@ WEAPON_DEFS.fist = {
   punch: true, // the aim button winds up a ROCKET PUNCH
   gauntlet: true, // the viewmodel: the hand is inside it
   dashLabel: 'SLAM',
+  holdAlt: true, // the aim button is held (and dragged to turn) while the punch charges
   altLabel: 'PUNCH',
   reloadTac: 1.0,
   reloadEmpty: 1.0,
