@@ -1,3 +1,4 @@
+import { buildRevolverClips } from './revolver-clips.js';
 import { smootherstep, easeOutBack, easeOutCubic, clamp01, lerp } from './mathx.js';
 
 /**
@@ -110,9 +111,10 @@ export class Clip {
         o.parts.lift = lerp(a.lift ?? 0, b.lift ?? 0, w);
         o.parts.draw = lerp(a.draw ?? 0, b.draw ?? 0, w);
         o.parts.pump = lerp(a.pump ?? 0, b.pump ?? 0, w);
+        o.parts.brk = lerp(a.brk ?? 0, b.brk ?? 0, w);
       });
     } else {
-      out.parts.lift = out.parts.draw = out.parts.pump = 0;
+      out.parts.lift = out.parts.draw = out.parts.pump = out.parts.brk = 0;
     }
     return out;
   }
@@ -125,7 +127,7 @@ export function makeSampleResult() {
     rot: [0, 0, 0],
     lhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'wrap', weight: 0 },
     rhand: { pos: [0, 0, 0], finger: [0, 0, 0], back: [0, 0, 0], pose: 'grip', weight: 0 },
-    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0, pump: 0 },
+    parts: { mag: 0, magVisible: true, charge: 0, bolt: 0, slide: 0, lift: 0, draw: 0, pump: 0, brk: 0 },
   };
 }
 
@@ -352,6 +354,7 @@ export function buildClips(nodes, def) {
   });
 
   const clips = { reloadTac, reloadEmpty, inspect, draw, holster };
+  if (def.revolver && nodes.breakPivot) return buildRevolverClips(nodes, def);
   if (nodes.boltHandlePivot && nodes.gripR) clips.cycle = buildBoltCycle(nodes);
   if (def.pump && nodes.pumpRest) {
     clips.cycle = buildPumpCycle(nodes, def);

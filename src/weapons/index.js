@@ -571,7 +571,7 @@ export class WeaponSystem {
     this._fireSeed = seed;
 
     // Shell leaves the port shortly after the shot, once the bolt is back.
-    this._queueShell(Math.min(0.05, this._fireTimer * 0.45));
+    if (!def.revolver) this._queueShell(Math.min(0.05, this._fireTimer * 0.45));
     return true;
   }
 
@@ -643,6 +643,9 @@ export class WeaponSystem {
         break;
       case 'magdrop':
         if (isReload) this._dropMagazine();
+        break;
+      case 'eject':
+        if (isReload) this._ejectCylinder();
         break;
       case 'magin':
         if (isReload && s.def.pump) {
@@ -724,6 +727,26 @@ export class WeaponSystem {
       s.chambered = true;
     }
     this._shotIndex = 0;
+  }
+
+  /** Break-top revolver: the six empties fly out of the back of the tipped cylinder. */
+  _ejectCylinder() {
+    const vm = this.viewmodel;
+    const shell = vm.active?.shell;
+    const p = this._shellPayload;
+    for (let i = 0; i < 6; i++) {
+      vm.chamberWorld(p.position, i, this._tmp);
+      p.velocity.copy(this._tmp).multiplyScalar(1.4 + this.rng.float() * 0.9);
+      p.velocity.x += 0.4 + this.rng.signed() * 0.4;
+      p.velocity.y += 0.9;
+      const pv = this.player?.velocity;
+      if (pv) p.velocity.add(pv);
+      p.weapon = this.current;
+      p.caseLen = shell?.caseLen ?? 0.032;
+      p.caseRadius = shell?.rimR ?? 0.006;
+      p.spin = 14 + this.rng.float() * 20;
+      this.ctx.events.emit('weapon:shell', p);
+    }
   }
 
   _emitReload(phase) {

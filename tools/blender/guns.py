@@ -1894,80 +1894,116 @@ def rail():
     parts.update(ar_moving(charging=False))
     return parts
 
+HOOK_HINGE = (0.0, 0.0, -0.04)      # lowpoly.js HOOK_HINGE: the break-top hinge
+HOOK_HAMMER = (0.0, 0.03, 0.05)     # lowpoly.js HOOK_HAMMER: the hammer pivot
+
+def shift(o, frame):
+    """Move a part authored in weapon space into its node's frame (subtract the node position)."""
+    from mathutils import Matrix
+    x, y, z = frame
+    o.data.transform(Matrix.Translation(B(-x, -y, -z)))
+    return o
+
 def hook():
-    """HK-6 TETHER grapple revolver on the pistol rig: a top-strap frame over a fluted six-shot cylinder,
-    a ribbed barrel, the hook launcher tube under it with the three-pronged hook folded in its mouth
-    (its own part: the game hides it while the hook is out on the rope), hammer, raked grip."""
+    """HK-6 TETHER grapple revolver, a long-barrel break-top six-shooter. The fixed half is the lower frame,
+    standing breech with the stirrup latch, trigger guard and a curved walnut grip with a steel butt; the
+    `break` part (barrel, top strap, cylinder, hook launcher) tips down on the hinge in front of the trigger
+    guard to reload. The hook rides in the launcher mouth under the muzzle (its own part)."""
     ACC = 'lp_accent_hook'
     body = []
-    fr = side([[0.058, 0.014], [0.05, 0.05], [0.034, 0.056], [-0.034, 0.056], [-0.04, 0.048], [-0.04, 0.004],
-               [-0.006, 0.004], [0.004, -0.002], [0.022, -0.004]], 0.02, 'lp_body', bevel=0.0022)
-    # cylinder window, so the cylinder reads through the frame from the side
-    cut(fr, side([[0.016, 0.044], [-0.032, 0.044], [-0.032, 0.006], [0.016, 0.006]], 0.03, 'x'))
+    # lower frame + standing breech (the top strap of the break latches onto it)
+    fr = side([[0.058, 0.014], [0.05, 0.052], [0.026, 0.056], [0.016, 0.052], [0.016, 0.006], [-0.034, 0.005],
+               [-0.044, 0.002], [-0.046, -0.006], [-0.006, -0.004], [0.004, -0.002], [0.022, -0.004]], 0.02, 'lp_body', bevel=0.002)
+    cut(fr, rod_x('x', 0.0058, -0.02, 0.02, y=0.0, z=-0.04, seg=12))
     body.append(fr)
-    # recoil shield ring and a frame pin
     body.append(rod('lp_dark', 0.0035, 0.016, 0.02, y=0.024, seg=10, bevel=0))
-    # cylinder: six flats, fluted between the chambers, chamber mouths on the front face, accent band
+    # hinge knuckles either side of the break's lug, and the pin
+    for sx in (-1, 1):
+        body.append(rod_x('lp_body', 0.0062, sx * 0.0065, sx * 0.0105, y=0.0, z=-0.04, seg=14, bevel=0.0006))
+    body.append(rod_x('lp_metal', 0.0026, -0.0115, 0.0115, y=0.0, z=-0.04, seg=10, bevel=0))
+    # stirrup latch on the standing breech, its arms down the frame sides
+    body.append(box('lp_metal', 0.02, 0.006, 0.012, y=0.058, z=0.022, bevel=0.0015))
+    for sx in (-1, 1):
+        body.append(box('lp_metal', 0.003, 0.018, 0.006, x=sx * 0.0105, y=0.048, z=0.024, bevel=0.0008))
+    body.append(rod_x('lp_dark', 0.0022, -0.0125, 0.0125, y=0.044, z=0.024, seg=8, bevel=0))
+    # trigger guard (round bow)
+    tg = side([[0.004, 0.004], [0.004, -0.028], [-0.006, -0.036], [-0.026, -0.034], [-0.034, -0.022], [-0.036, -0.004]], 0.009, 'lp_body', bevel=0.002)
+    cut(tg, side([[-0.002, 0.008], [-0.002, -0.025], [-0.009, -0.03], [-0.023, -0.028], [-0.029, -0.019], [-0.031, 0.008]], 0.03, 'x'))
+    body.append(tg)
+    # curved walnut grip: the backstrap sweeps back and rolls under into a rounded butt
+    body.append(side([[0.016, 0.008], [0.058, 0.014], [0.068, -0.02], [0.08, -0.06], [0.088, -0.086], [0.08, -0.098],
+                      [0.062, -0.1], [0.048, -0.094], [0.042, -0.06], [0.032, -0.032], [0.022, -0.024], [0.012, -0.004]],
+                     0.029, 'lp_grip', bevel=0.0055, segs=3, angle=30))
+    # steel grip frame: backstrap and butt cap, a lanyard ring, the grip screw
+    body.append(side([[0.058, 0.014], [0.064, 0.016], [0.074, -0.02], [0.093, -0.086], [0.087, -0.09], [0.068, -0.02]], 0.022, 'lp_metal', bevel=0.0015))
+    body.append(side([[0.046, -0.094], [0.064, -0.1], [0.082, -0.099], [0.09, -0.09], [0.093, -0.098], [0.082, -0.106], [0.062, -0.107], [0.044, -0.1]],
+                     0.026, 'lp_metal', bevel=0.0015))
+    body.append(tube('lp_metal', 0.0055, 0.0035, 0.002, -0.002, x=0, y=-0.11, seg=12, bevel=0))
+    for sx in (-1, 1):
+        body.append(rod_x('lp_metal', 0.0032, sx * 0.0145, sx * 0.0156, y=-0.05, z=0.058, seg=10, bevel=0))
+        body.append(rod_x(ACC, 0.0016, sx * 0.0153, sx * 0.0162, y=-0.05, z=0.058, seg=8, bevel=0))
+    parts = {'body': assemble('body', body)}
+
+    # ---- the break: everything that tips on the hinge
+    br = []
     cy = 0.024
-    cyl = rod('lp_metal', 0.019, 0.014, -0.032, y=cy, seg=6, bevel=0.0018, segs=2)
+    cyl = rod('lp_metal', 0.019, 0.014, -0.031, y=cy, seg=6, bevel=0.0018, segs=2)
     for i in range(6):
         a = math.pi / 6 + i * math.pi / 3
         cut(cyl, rod('x', 0.0042, 0.02, -0.04, x=math.cos(a) * 0.0205, y=cy + math.sin(a) * 0.0205, seg=8))
-        a2 = i * math.pi / 3
-        cut(cyl, rod('x', 0.0034, -0.026, -0.04, x=math.cos(a2) * 0.0115, y=cy + math.sin(a2) * 0.0115, seg=8))
-    body.append(cyl)
-    body.append(tube(ACC, 0.0196, 0.0165, -0.03, -0.034, y=cy, seg=24, bevel=0))
-    body.append(rod('lp_dark', 0.004, -0.032, -0.038, y=cy, seg=8, bevel=0))
-    # barrel: round, a vented top rib, crown, front sight blade
-    br = rod('lp_metal', 0.0088, -0.034, -0.137, y=0.036, seg=14, bevel=0.001)
-    cut(br, rod('x', 0.0042, -0.12, -0.14, y=0.036, seg=10))
-    body.append(br)
-    rib = box('lp_body', 0.007, 0.007, 0.1, y=0.046, z=-0.086, bevel=0.0012)
-    for i in range(5):
-        cut(rib, box('x', 0.01, 0.004, 0.008, y=0.049, z=-0.05 - i * 0.017, bevel=0))
-    body.append(rib)
-    body.append(box(ACC, 0.0035, 0.009, 0.012, y=0.053, z=-0.128, bevel=0.0008))
-    # rear sight notch on the top strap
-    rs = box('lp_dark', 0.012, 0.005, 0.008, y=0.058, z=0.028, bevel=0.0008)
-    cut(rs, box('x', 0.003, 0.008, 0.012, y=0.06, z=0.028))
-    body.append(rs)
-    # the hook launcher: a tube under the barrel, braced to it, accent mouth ring, a spool on the side
-    body.append(tube('lp_dark', 0.0108, 0.0068, -0.034, -0.11, y=0.012, seg=16, bevel=0))
-    for z in (-0.05, -0.09):
-        body.append(box('lp_body', 0.006, 0.016, 0.008, y=0.025, z=z, bevel=0.001))
-    body.append(tube(ACC, 0.0126, 0.0072, -0.106, -0.114, y=0.012, seg=16, bevel=0))
-    body.append(rod('lp_metal', 0.0085, -0.05, -0.074, x=0.012, y=0.01, seg=12, bevel=0.0008))
-    body.append(rod(ACC, 0.0088, -0.058, -0.066, x=0.012, y=0.01, seg=12, bevel=0))
-    # trigger guard (rounded), grip with panels, accent backstrap and butt cap
-    tg = side([[0.004, 0.004], [0.004, -0.03], [-0.006, -0.036], [-0.03, -0.034], [-0.038, -0.024], [-0.038, 0.004]], 0.01, 'lp_body', bevel=0.002)
-    cut(tg, side([[-0.002, 0.008], [-0.002, -0.026], [-0.01, -0.03], [-0.026, -0.028], [-0.032, -0.02], [-0.032, 0.008]], 0.03, 'x'))
-    body.append(tg)
-    body.append(side([[0.016, 0.008], [0.058, 0.014], [0.086, -0.088], [0.078, -0.094], [0.046, -0.094], [0.036, -0.06],
-                      [0.03, -0.034], [0.022, -0.026], [0.012, -0.004]], 0.028, 'lp_grip', bevel=0.004, segs=3, angle=30))
+        a2 = math.pi / 2 + i * math.pi / 3
+        cut(cyl, rod('x', 0.0036, -0.026, -0.04, x=math.cos(a2) * 0.0115, y=cy + math.sin(a2) * 0.0115, seg=8))
+    br.append(cyl)
+    br.append(tube(ACC, 0.0196, 0.0165, -0.029, -0.033, y=cy, seg=24, bevel=0))
+    br.append(rod('lp_dark', 0.004, -0.031, -0.036, y=cy, seg=8, bevel=0))
+    # top strap with the rear sight notch at its tail (it latches over the standing breech)
+    ts = box('lp_body', 0.016, 0.009, 0.064, y=0.0505, z=-0.012, bevel=0.0018)
+    cut(ts, box('x', 0.003, 0.006, 0.014, y=0.056, z=0.016))
+    br.append(ts)
+    # frame front: the barrel lug that runs down to the hinge knuckle
+    lug = side([[-0.031, 0.002], [-0.031, 0.056], [-0.048, 0.053], [-0.05, 0.03], [-0.046, 0.006], [-0.04, -0.005], [-0.034, -0.004]], 0.012, 'lp_body', bevel=0.0015)
+    br.append(lug)
     for sx in (-1, 1):
-        body.append(side([[0.03, -0.012], [0.054, -0.008], [0.072, -0.076], [0.05, -0.08], [0.04, -0.05]], 0.0025, 'lp_grip', cx=sx * 0.0141, bevel=0.0008))
-    body.append(side([[0.058, 0.014], [0.066, 0.017], [0.093, -0.086], [0.086, -0.091]], 0.024, ACC, bevel=0.002))
-    body.append(side([[0.046, -0.092], [0.09, -0.09], [0.088, -0.1], [0.05, -0.1]], 0.03, 'lp_dark', bevel=0.002))
-    parts = {'body': assemble('body', body)}
-    # hammer (slide frame: bore at rest)
-    parts['slide'] = assemble('slide', [side([[0.048, 0.0], [0.06, 0.02], [0.068, 0.023], [0.066, 0.013], [0.056, -0.008]], 0.006, 'lp_metal', bevel=0.0012),
-                                        box('lp_dark', 0.007, 0.003, 0.006, y=0.022, z=0.064, bevel=0.0006)])
-    # speed loader (magSeat frame: the cylinder's rear face)
-    ld = [rod(ACC, 0.0042, -0.001, -0.031, x=math.cos(i * math.pi / 3) * 0.0115, y=math.sin(i * math.pi / 3) * 0.0115, seg=8, bevel=0.0006)
-          for i in range(6)]
+        br.append(side([[-0.031, 0.008], [-0.031, 0.056], [-0.046, 0.054], [-0.048, 0.01]], 0.003, 'lp_body', cx=sx * 0.0085, bevel=0.0008))
+    # long round barrel, slight taper, crowned muzzle; a ventless top rib and a blade sight
+    bl = rod('lp_metal', 0.0088, -0.046, -0.172, y=0.036, r1=0.0078, seg=16, bevel=0.001)
+    cut(bl, rod('x', 0.0042, -0.16, -0.18, y=0.036, seg=10))
+    br.append(bl)
+    br.append(rod('lp_metal', 0.0094, -0.044, -0.052, y=0.036, seg=16, bevel=0.0008))
+    br.append(box('lp_body', 0.005, 0.0075, 0.118, y=0.0465, z=-0.105, bevel=0.0012))
+    br.append(side([[-0.158, 0.05], [-0.162, 0.058], [-0.168, 0.058], [-0.168, 0.05]], 0.0028, ACC, bevel=0.0005))
+    # the hook launcher in place of an ejector housing: tube under the barrel, web to it, accent mouth, line spool
+    br.append(tube('lp_dark', 0.0098, 0.0066, -0.05, -0.148, y=0.016, seg=16, bevel=0))
+    br.append(box('lp_body', 0.006, 0.012, 0.09, y=0.026, z=-0.098, bevel=0.001))
+    br.append(tube(ACC, 0.0116, 0.007, -0.146, -0.153, y=0.016, seg=16, bevel=0))
+    br.append(rod('lp_metal', 0.0082, -0.062, -0.084, x=0.012, y=0.014, seg=12, bevel=0.0008))
+    br.append(rod(ACC, 0.0085, -0.069, -0.077, x=0.012, y=0.014, seg=12, bevel=0))
+    parts['break'] = shift(assemble('break', br), HOOK_HINGE)
+
+    # hammer: a long checkered spur, in its pivot frame
+    hx, hy, hz = HOOK_HAMMER
+    hm = side([[0.046, 0.026], [0.056, 0.05], [0.066, 0.06], [0.076, 0.062], [0.078, 0.057], [0.068, 0.05], [0.062, 0.038], [0.058, 0.024]],
+              0.006, 'lp_metal', bevel=0.0012)
+    for i in range(3):
+        cut(hm, box('x', 0.01, 0.0012, 0.003, y=0.0605 + i * 0.0006, z=0.068 + i * 0.0035, bevel=0))
+    parts['slide'] = shift(assemble('slide', [hm, rod_x('lp_dark', 0.0035, -0.0035, 0.0035, y=hy, z=hz, seg=10, bevel=0)]), HOOK_HAMMER)
+    # speed loader (magSeat frame: the cylinder's rear face): six brass rounds, a dark plate, a knob
+    ld = [rod(ACC, 0.0042, -0.001, -0.031, x=math.cos(math.pi / 2 + i * math.pi / 3) * 0.0115, y=math.sin(math.pi / 2 + i * math.pi / 3) * 0.0115,
+              seg=8, bevel=0.0006) for i in range(6)]
     ld.append(rod('lp_dark', 0.014, 0.0, 0.006, seg=12, bevel=0.001))
     ld.append(rod('lp_metal', 0.005, 0.006, 0.016, seg=10, bevel=0.001))
     parts['magazine'] = assemble('magazine', ld)
     parts['trigger'] = assemble('trigger', [side([[0.004, 0.004], [0.004, -0.004], [0.0005, -0.014], [-0.004, -0.0205],
                                                   [-0.0062, -0.0185], [-0.0025, -0.009], [-0.0035, 0.004]], 0.0055, 'lp_metal', bevel=0.0008)])
     # the hook, folded in the launcher's mouth (weapon frame): a cone nose and three swept prongs
-    hk = [rod('lp_metal', 0.0062, -0.112, -0.122, y=0.012, seg=10, bevel=0.0006),
-          rod('lp_metal', 0.0062, -0.122, -0.134, y=0.012, r1=0.0015, seg=10, bevel=0)]
+    hz0, hy0 = -0.153, 0.016
+    hk = [rod('lp_metal', 0.0062, hz0 + 0.006, hz0 - 0.004, y=hy0, seg=10, bevel=0.0006),
+          rod('lp_metal', 0.0062, hz0 - 0.004, hz0 - 0.016, y=hy0, r1=0.0015, seg=10, bevel=0)]
     for i in range(3):
         a = math.pi / 2 + i * 2 * math.pi / 3
         px, py = math.cos(a), math.sin(a)
-        hk.append(seg_rod(ACC, 0.0018, (px * 0.004, 0.012 + py * 0.004, -0.128), (px * 0.0095, 0.012 + py * 0.0095, -0.114), seg=6))
-        hk.append(seg_rod(ACC, 0.0016, (px * 0.0095, 0.012 + py * 0.0095, -0.114), (px * 0.0085, 0.012 + py * 0.0085, -0.108), seg=6))
+        hk.append(seg_rod(ACC, 0.0018, (px * 0.004, hy0 + py * 0.004, hz0 - 0.01), (px * 0.0095, hy0 + py * 0.0095, hz0 + 0.004), seg=6))
+        hk.append(seg_rod(ACC, 0.0016, (px * 0.0095, hy0 + py * 0.0095, hz0 + 0.004), (px * 0.0085, hy0 + py * 0.0085, hz0 + 0.01), seg=6))
     parts['hook'] = assemble('hook', hk)
     return parts
 
@@ -2025,7 +2061,7 @@ def uv_shade(objs):
         o.data.uv_layers['UVMap'].active_render = True
 
 NODE_OF = {'magazine': 'magSeat', 'charging': 'chargeRest', 'bolt': 'boltRest', 'trigger': 'triggerPivot',
-           'selector': 'selectorPivot', 'slide': 'slideRest', 'pump': 'pumpRest', 'boltHandle': 'boltHandlePivot'}
+           'selector': 'selectorPivot', 'slide': 'slideRest', 'pump': 'pumpRest', 'boltHandle': 'boltHandlePivot', 'break': 'breakPivot'}
 
 def _euler(rx, ry, rz):
     cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)

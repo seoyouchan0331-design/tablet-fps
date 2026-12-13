@@ -50,6 +50,11 @@ const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
+/** Guns held one-handed: the support hand only shows while a clip uses it. */
+const ONE_HAND = new Set(['pistol', 'hook']);
+/** Break-top revolver: how far the barrel tips open (rad), and how far the hammer falls on a shot. */
+const BREAK_OPEN = 1.05;
+const HAMMER_FALL = 0.62;
 const _e = new THREE.Euler(0, 0, 0, 'XYZ');
 const _m = new THREE.Matrix4();
 const _axisX = new THREE.Vector3(1, 0, 0);
@@ -432,6 +437,14 @@ export class Viewmodel {
     if (parts.selector && n.selectorPivot) applyNode(parts.selector, n.selectorPivot);
     if (parts.boltHandle && n.boltHandlePivot) applyNode(parts.boltHandle, n.boltHandlePivot);
     if (parts.pump && n.pumpRest) applyNode(parts.pump, n.pumpRest);
+    if (parts.break && n.breakPivot) {
+      // break-top: the barrel half tips on the hinge, and the hook rides in its launcher
+      applyNode(parts.break, n.breakPivot);
+      if (parts.hook) {
+        parts.break.add(parts.hook);
+        parts.hook.position.fromArray(n.breakPivot.pos).negate();
+      }
+    }
 
     const entry = {
       id: model.id,
@@ -461,7 +474,13 @@ export class Viewmodel {
       triggerPull: model.nodes.triggerPull ?? -0.3,
       magLen: model.magSize?.len ?? 0.2,
       shell: model.shell,
-      lhandPose: model.id === 'pistol' ? 'cup' : 'clamp',
+      lhandPose: ONE_HAND.has(model.id) ? 'cup' : 'clamp',
+      oneHand: ONE_HAND.has(model.id),
+      // break-top revolver: hinge, the cylinder's live rear face, the hammer that falls and re-cocks
+      breakPivot: n.breakPivot ? new THREE.Vector3().fromArray(n.breakPivot.pos) : null,
+      seatLive: new THREE.Vector3(),
+      seatQLive: new THREE.Quaternion(),
+      hammer: !!n.hammer,
     };
     this._fitSupportHand(entry);
     this.weapons.set(model.id, entry);
@@ -521,7 +540,7 @@ export class Viewmodel {
     }
     const hg = sup?.handguardR && hg0 ? { ...hg0, r: sup.handguardR } : hg0;
     const gL = w.gripL;
-    if (!hg || !gL || w.id === 'pistol') return;
+    if (!hg || !gL || w.oneHand) return;
     const std = this.armL;
     if (w.armL) this.armL = w.armL;
     try {
@@ -624,7 +643,7 @@ export class Viewmodel {
       this.armL.root.visible = true;
     }
     // The FITTED clamp for this weapon, not the authored one — see _fitSupportHand.
-    this.armL.setPose(w.lhandPose ?? (id === 'pistol' ? 'cup' : 'clamp'));
+    this.armL.setPose(w.lhandPose ?? (ONE_HAND.has(id) ? 'cup' : 'clamp'));
     return w;
   }
 
@@ -688,7 +707,7 @@ export class Viewmodel {
       r.kickBack * scale * jitter * wp
     );
     this.recRot.kick(
-      (pitch * 5.5 + r.pitch * 1.4) * scale * jitter * wr,
+      (pitch * 5.5 + r.pitch * 1.4 + (r.flip ?? 0)) * scale * jitter * wr,
       (-yaw * 4.5 - this.rng.signed() * r.yaw * 0.8) * scale * wr,
       (this.rng.signed() * 0.4 + 0.6) * r.roll * scale * wr
     );
@@ -971,7 +990,10 @@ export class Viewmodel {
         w.model.nodes.boltRest.pos[2] + w.boltTravel.z * boltOff
       );
     }
-    if (p.slide) {
+    if (p.slide && w.hammer) {
+      // the hammer falls on the shot and the thumb rolls it back to full cock
+      p.slide.rotation.x = -HAMMER_FALL * boltOff;
+    } else if (p.slide) {
       p.slide.position.set(
         w.model.nodes.slideRest.pos[0] + w.slideTravel.x * boltOff,
         w.model.nodes.slideRest.pos[1] + w.slideTravel.y * boltOff,
@@ -1007,6 +1029,17 @@ export class Viewmodel {
       p.selector.rotation.x = lerp(-0.95, 0, clamp01(this.selectorLive ?? 1));
     }
 
+    // Break-top: tip the barrel half on its hinge; the cylinder's rear face (the seat) goes with it.
+    if (p.break) {
+      p.break.rotation.x = -BREAK_OPEN * (res.active ? res.parts.brk : 0);
+      _v.copy(w.magSeatPos).sub(w.breakPivot).applyQuaternion(p.break.quaternion).add(w.breakPivot);
+      w.seatLive.copy(_v);
+      w.seatQLive.copy(p.break.quaternion).multiply(w.magSeatQuat);
+    } else {
+      w.seatLive.copy(w.magSeatPos);
+      w.seatQLive.copy(w.magSeatQuat);
+    }
+
     // Magazine: seated, in the support hand, or hidden.
     if (p.magazine) {
       const inHand = res.active ? res.parts.mag : 0;
@@ -1017,8 +1050,8 @@ export class Viewmodel {
         // Follow the support hand: the magazine is gripped by its spine.
         this._magFromHand(w, p.magazine, inHand);
       } else {
-        p.magazine.position.copy(w.magSeatPos);
-        p.magazine.quaternion.copy(w.magSeatQuat);
+        p.magazine.position.copy(w.seatLive);
+        p.magazine.quaternion.copy(w.seatQLive);
       }
     }
   }
@@ -1030,10 +1063,18 @@ export class Viewmodel {
     // by thin air behind the hand.
     _q.copy(this._handQuatL);
     _v.copy(this._handPosL);
+    if (w.breakPivot) {
+      // revolver speed loader: pinched at the fingertips, kept square to the cylinder
+      _v2.set(0, -0.012, -0.072).applyQuaternion(_q);
+      _v.add(_v2);
+      magGroup.position.lerpVectors(w.seatLive, _v, weight);
+      magGroup.quaternion.copy(w.seatQLive);
+      return;
+    }
     _v2.set(0, w.magLen * 0.62, -0.062).applyQuaternion(_q);
     _v.add(_v2);
-    magGroup.position.lerpVectors(w.magSeatPos, _v, weight);
-    _q2.copy(w.magSeatQuat).slerp(_q, weight);
+    magGroup.position.lerpVectors(w.seatLive, _v, weight);
+    _q2.copy(w.seatQLive).slerp(_q, weight);
     magGroup.quaternion.copy(_q2);
   }
 
@@ -1068,7 +1109,7 @@ export class Viewmodel {
     let pos = gL.pos;
     let finger = gL.finger ?? [0.82, 0.5, -0.28];
     let back = gL.back ?? [-0.5, 0.32, -0.8];
-    let pose = w.lhandPose ?? (w.id === 'pistol' ? 'cup' : 'clamp');
+    let pose = w.lhandPose ?? (w.oneHand ? 'cup' : 'clamp');
     if (res.active && res.lhand.weight > 0.5) {
       pos = res.lhand.pos;
       finger = res.lhand.finger;
@@ -1080,7 +1121,7 @@ export class Viewmodel {
     }
     // The pistol is held one-handed: the support hand only shows while a clip
     // actually uses it (reload, inspect), never on the grip.
-    const showL = w.id !== 'pistol' || (res.active && res.lhand.weight > 0.5);
+    const showL = !w.oneHand || (res.active && res.lhand.weight > 0.5);
     this.armL.root.visible = showL;
     if (!showL) return;
     this._handPosL.set(pos[0], pos[1], pos[2]);
@@ -1199,6 +1240,19 @@ export class Viewmodel {
     if (!w) return out.set(0, 0, 0);
     w.group.updateMatrixWorld();
     out.copy(w.eject).applyMatrix4(w.group.matrixWorld);
+    return out;
+  }
+
+  /** A revolver chamber's mouth at the rear of the (tipped) cylinder, in world space. */
+  chamberWorld(out, i, dirOut) {
+    const w = this.active;
+    if (!w) return out.set(0, 0, 0);
+    w.group.updateMatrixWorld();
+    const a = Math.PI / 2 + (i * Math.PI) / 3;
+    out.set(Math.cos(a) * 0.0115, Math.sin(a) * 0.0115, 0.004).applyQuaternion(w.seatQLive).add(w.seatLive);
+    out.applyMatrix4(w.group.matrixWorld);
+    // out of the rear of the cylinder (seat +z), in world space
+    if (dirOut) dirOut.set(0, 0, 1).applyQuaternion(w.seatQLive).transformDirection(w.group.matrixWorld);
     return out;
   }
 

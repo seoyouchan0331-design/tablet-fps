@@ -78,6 +78,10 @@ export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgu
 
 /** Guns whose standard look has its own energy colour (the railgun's coils). */
 const GLOW = { rail: [0x4fdcff, 0.4, 0.0] };
+/** Guns whose standard look has its own base slots (the grapple revolver: polished steel, walnut grip). */
+const GUN_BASE = {
+  hook: { body: [0x5c636d, 0.32, 0.8], metal: [0x9aa3ae, 0.22, 0.9], grip: [0x6b3a22, 0.6, 0.0] },
+};
 
 const DEFAULT = { id: 'default', label: 'STANDARD', rarity: 'base', parts: {} };
 
@@ -228,7 +232,7 @@ export function slotOf(key) {
 
 /** [colour, roughness, metalness, glow, edge] of one slot of a gun wearing a skin. */
 export function slotLook(gun, id, slot) {
-  const base = slot === 'accent' ? [ACCENT[gun] ?? 0x888888, 0.45, 0.05] : (slot === 'glow' && GLOW[gun]) || (BASE[slot] ?? BASE.body);
+  const base = slot === 'accent' ? [ACCENT[gun] ?? 0x888888, 0.45, 0.05] : (slot === 'glow' && GLOW[gun]) || GUN_BASE[gun]?.[slot] || (BASE[slot] ?? BASE.body);
   const p = getSkin(gun, id).parts?.[slot];
   return [p?.color ?? base[0], p?.rough ?? base[1], p?.metal ?? base[2], p?.glow ?? (slot === 'glow' ? 1.5 : 0), p?.edge ?? 0.2];
 }

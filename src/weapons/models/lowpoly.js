@@ -28,7 +28,7 @@ import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } 
 // mag seat, hand targets, bolt travel) with their own muzzle position.
 const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, hook: buildPistol };
 /** Muzzle crown z for the guns that override the rifle's. */
-export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66 };
+export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, hook: -0.172 };
 
 /** Extrude a [z, y] side profile to `width` along X, centred on x = cx. */
 function side(points, width, cx = 0, bevel = 0.0012) {
@@ -400,38 +400,53 @@ function railBody() {
   reticle(a, 0, 0.142, -0.024);
   return a;
 }
-/** Grapple revolver: pistol rig, a six-shot cylinder, a long barrel and the hook launcher under it. */
+/** Grapple revolver rig: the break-top hinge (front of the frame, under the cylinder) and the hammer pivot. */
+export const HOOK_HINGE = [0, 0.0, -0.04];
+export const HOOK_HAMMER = [0, 0.03, 0.05];
+/**
+ * Grapple revolver, the fixed half of a break-top: the lower frame and standing
+ * breech with the barrel latch on top, trigger guard and a curved wooden grip.
+ * The barrel, top strap, cylinder and the hook launcher are the `break` part.
+ */
 function hookBody() {
   const a = new Assembly('lp-hook-body');
-  // frame: top strap over the cylinder window, recoil shield, grip frame
-  a.add(side([[0.058, 0.014], [0.05, 0.05], [0.034, 0.056], [-0.034, 0.056], [-0.04, 0.048], [-0.04, 0.004], [-0.006, 0.004], [0.004, -0.002], [0.022, -0.004]], 0.02), 'lp_body');
-  // cylinder (six flats) with an accent front ring
-  const cyl = new THREE.CylinderGeometry(0.019, 0.019, 0.04, 6);
-  cyl.rotateX(Math.PI / 2);
-  a.add(cyl, 'lp_metal', { y: 0.024, z: -0.012 });
-  a.add(rodZ(0.0195, 0.0195, 0.004, 12), 'lp_accent', { y: 0.024, z: -0.033 });
-  // barrel with a top rib and front sight
-  a.add(rodZ(0.0085, 0.0085, 0.104, 10), 'lp_metal', { y: 0.036, z: -0.087 });
-  a.add(box(0.006, 0.006, 0.1, 0.001), 'lp_body', { y: 0.046, z: -0.087 });
-  a.add(box(0.004, 0.008, 0.01, 0.001), 'lp_accent', { y: 0.052, z: -0.13 });
-  // hook launcher under the barrel
-  a.add(rodZ(0.0105, 0.0105, 0.078, 10), 'lp_dark', { y: 0.012, z: -0.075 });
-  a.add(rodZ(0.012, 0.012, 0.006, 10), 'lp_accent', { y: 0.012, z: -0.112 });
-  // trigger guard, grip, backstrap
-  a.add(box(0.011, 0.004, 0.05, 0.001), 'lp_body', { y: -0.03, z: -0.008 });
-  a.add(box(0.011, 0.03, 0.005, 0.001), 'lp_body', { y: -0.016, z: -0.034 });
-  a.add(side([[0.018, 0.006], [0.058, 0.014], [0.086, -0.088], [0.078, -0.094], [0.046, -0.094], [0.014, -0.004]], 0.028), 'lp_grip');
-  a.add(side([[0.058, 0.014], [0.066, 0.016], [0.092, -0.086], [0.086, -0.09]], 0.026), 'lp_accent');
+  a.add(side([[0.058, 0.014], [0.05, 0.05], [0.026, 0.054], [0.016, 0.05], [0.016, 0.004], [-0.034, 0.004], [-0.044, 0.0], [-0.044, -0.006], [-0.006, -0.004], [0.004, -0.002], [0.022, -0.004]], 0.02), 'lp_body');
+  a.add(rodZ(0.005, 0.005, 0.022, 10), 'lp_metal', { y: 0.0, z: -0.04, ry: Math.PI / 2 });
+  a.add(box(0.018, 0.006, 0.012, 0.001), 'lp_metal', { y: 0.057, z: 0.022 });
+  // trigger guard, grip, butt cap
+  a.add(box(0.011, 0.004, 0.044, 0.001), 'lp_body', { y: -0.03, z: -0.008 });
+  a.add(box(0.011, 0.03, 0.005, 0.001), 'lp_body', { y: -0.016, z: -0.03 });
+  a.add(side([[0.018, 0.006], [0.058, 0.014], [0.07, -0.03], [0.088, -0.084], [0.076, -0.096], [0.05, -0.094], [0.04, -0.05], [0.014, -0.004]], 0.028), 'lp_grip');
+  a.add(side([[0.07, -0.03], [0.074, -0.03], [0.092, -0.084], [0.086, -0.09]], 0.026), 'lp_metal');
+  a.add(side([[0.05, -0.094], [0.078, -0.096], [0.076, -0.102], [0.05, -0.1]], 0.03), 'lp_metal');
   return a;
 }
-/** The revolver's hammer, in the slide frame (bore at rest). */
+/** The tipping half (hinge frame): cylinder, top strap, a long ribbed barrel, the launcher under it. */
+function hookBreak() {
+  const a = new Assembly('lp-hook-break');
+  const [, hy, hz] = HOOK_HINGE;
+  const at = (o) => ({ ...o, y: (o.y ?? 0) - hy, z: (o.z ?? 0) - hz });
+  const cyl = new THREE.CylinderGeometry(0.019, 0.019, 0.044, 6);
+  cyl.rotateX(Math.PI / 2);
+  a.add(cyl, 'lp_metal', at({ y: 0.024, z: -0.009 }));
+  a.add(box(0.016, 0.009, 0.06, 0.001), 'lp_body', at({ y: 0.05, z: -0.012 }));
+  a.add(side([[-0.031, 0.0], [-0.031, 0.056], [-0.046, 0.054], [-0.05, 0.004]], 0.02), 'lp_body', at({}));
+  a.add(rodZ(0.0085, 0.0075, 0.126, 12), 'lp_metal', at({ y: 0.036, z: -0.109 }));
+  a.add(box(0.006, 0.007, 0.124, 0.001), 'lp_body', at({ y: 0.047, z: -0.108 }));
+  a.add(box(0.003, 0.009, 0.01, 0.001), 'lp_accent', at({ y: 0.053, z: -0.164 }));
+  a.add(rodZ(0.0095, 0.0095, 0.1, 10), 'lp_dark', at({ y: 0.016, z: -0.098 }));
+  a.add(rodZ(0.011, 0.011, 0.006, 10), 'lp_accent', at({ y: 0.016, z: -0.15 }));
+  a.add(rodZ(0.008, 0.008, 0.016, 10), 'lp_accent', at({ x: 0.011, y: 0.014, z: -0.07 }));
+  return a;
+}
+/** The revolver's hammer, in its pivot frame (HOOK_HAMMER): a long spur. */
 function hookHammer() {
   const a = new Assembly('lp-hook-hammer');
-  a.add(side([[0.048, 0.0], [0.06, 0.02], [0.066, 0.022], [0.064, 0.012], [0.056, -0.008]], 0.006), 'lp_metal');
+  a.add(side([[-0.004, -0.004], [0.006, 0.02], [0.018, 0.032], [0.024, 0.03], [0.016, 0.016], [0.008, -0.006]], 0.006), 'lp_metal');
   return a;
 }
 /** The hook folded in the launcher's mouth (weapon frame); hidden while it is out on the rope. */
-export function hookHead(a = new Assembly('lp-hook-head'), z = -0.118, y = 0.012) {
+export function hookHead(a = new Assembly('lp-hook-head'), z = -0.153, y = 0.016) {
   a.add(rodZ(0.004, 0.009, 0.018, 8), 'lp_metal', { y, z: z - 0.009 });
   for (let i = 0; i < 3; i++) {
     const t = (i / 3) * Math.PI * 2;
@@ -568,7 +583,15 @@ export function lowpoly(id, key = id) {
   if (id === 'hook') {
     moving.magazine = hookLoader();
     moving.hook = hookHead();
-    nodes = { ...nodes, magSeat: { pos: [0, 0.024, 0.008], rot: [0, 0, 0] }, slideTravel: [0, 0, 0.003] };
+    moving.break = hookBreak();
+    nodes = {
+      ...nodes,
+      magSeat: { pos: [0, 0.024, 0.008], rot: [0, 0, 0] },
+      slideRest: { pos: HOOK_HAMMER, rot: [0, 0, 0] },
+      slideTravel: [0, 0, 0],
+      breakPivot: { pos: HOOK_HINGE, rot: [0, 0, 0] },
+      hammer: true,
+    };
   }
   if (id === 'sniper') {
     moving.boltHandle = sniperBoltHandle();
