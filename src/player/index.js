@@ -397,7 +397,14 @@ export class PlayerSystem {
       // Fall damage — CoD only hurts you past a real drop.
       const L = CAMERA.land;
       if (speed > L.damageSpeed) {
-        this.health.damage((speed - L.damageSpeed) * L.damagePerSpeed, null, { type: 'fall' });
+        // in a party or duel the host owns everyone's HP: it takes the fall
+        // (else this bar alone would empty and the player would be dead here
+        // and alive everywhere else, a ghost that can't shoot or hook)
+        const f = (this._fallPayload ??= { amount: 0, handled: false, position: m.position });
+        f.amount = (speed - L.damageSpeed) * L.damagePerSpeed;
+        f.handled = false;
+        this.ctx.events.emit('player:fall', f);
+        if (!f.handled) this.health.damage(f.amount, null, { type: 'fall' });
       }
       if (mag > 0.35) this.movement._footHold = FOOTSTEP.landHold;
     }

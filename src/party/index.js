@@ -112,6 +112,7 @@ export class PartySystem {
     this._nades = new Map(); // grenade id -> thrower id (host)
     this._offNade = ctx.events.on('grenade:throw', (e) => this._onLocalNade(e));
     this._offBoom = ctx.events.on('grenade:explode', (e) => this._onBoom(e));
+    this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
     this._onPageHide = () => this.link?.close();
     globalThis.addEventListener?.('pagehide', this._onPageHide);
   }
@@ -745,6 +746,9 @@ export class PartySystem {
         break;
       case 'p.hit':
         if (this.phase === 'match' && m.shooter === id) this._hostHit(m);
+        break;
+      case 'p.fall':
+        this._hostFall(id, m.amount);
         break;
       case 'p.use':
         if (this.phase === 'match') this._bombPlay?.setUse(id, !!m.on);
@@ -1563,6 +1567,23 @@ export class PartySystem {
     return s ? { x: s.x, y: s.y, z: s.z } : null;
   }
 
+  /** A hard landing: the host takes it off my HP (no fall damage outside a live match). */
+  _onLocalFall(e) {
+    if (!this.active || !e) return;
+    e.handled = true;
+    if (this.phase !== 'match' || !this.live || this.alive[this.me] === false) return;
+    if (this.host) this._hostFall(this.me, e.amount);
+    else this.link?.send({ type: 'p.fall', amount: e.amount });
+  }
+
+  /** Host: `id` landed hard (their own kill if it empties them). */
+  _hostFall(id, amount) {
+    const a = Math.min(200, Number(amount) || 0);
+    if (this.phase !== 'match' || !this.live || this.alive[id] === false || a <= 0) return;
+    const q = this._where(id);
+    this._hostDamage(id, id, a, 'body', q ? [q.x, q.y, q.z] : [0, 0, 0], 'fall');
+  }
+
   /** Host: whoever drops past the map's floor of the void dies (nobody's kill). */
   _hostFalls() {
     const ky = MAPS[this.settings.map]?.layout.killY;
@@ -1887,6 +1908,7 @@ export class PartySystem {
     this._offFire?.();
     this._offNade?.();
     this._offBoom?.();
+    this._offFall?.();
     this.link?.close();
     this.ui.dispose();
   }

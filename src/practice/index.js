@@ -60,6 +60,12 @@ export class PracticeSystem {
       if (dmg < 1 || !this.physics.lineOfSight(new THREE.Vector3(b.x, b.y + 0.2, b.z), chest)) return;
       ctx.events.emit('damage:dealt', { target: this.dummy, amount: dmg, headshot: false, point: chest, weapon: 'grenade' });
     });
+    // free play has no match to bring me back: a fall that empties the bar
+    // respawns me here (a party or duel takes over before this can fire)
+    this._meBackAt = 0;
+    this._offMe = ctx.events.on('player:death', () => {
+      if (this.active && !ctx.peek('party')?.active) this._meBackAt = ctx.time.elapsed + RESPAWN_S;
+    });
     this.active = true;
     this._place(0);
   }
@@ -73,6 +79,11 @@ export class PracticeSystem {
   }
 
   update(dt, ctx) {
+    if (this._meBackAt && ctx.time.elapsed >= this._meBackAt) {
+      this._meBackAt = 0;
+      const pl = ctx.peek('player');
+      if (pl?.health?.dead) pl.respawn(0);
+    }
     if (!this.active) return;
     this.avatar.tick(dt);
     const now = ctx.time.elapsed;
@@ -108,6 +119,7 @@ export class PracticeSystem {
 
   dispose() {
     this._off?.();
+    this._offMe?.();
     this.avatar.dispose();
   }
 }

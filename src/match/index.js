@@ -189,6 +189,7 @@ export class MatchSystem {
       this._send(MSG.NADE, { gid: e.gid, o: e.origin, v: e.vel });
     });
     this._offBoom = ctx.events.on('grenade:explode', (e) => this._onBoom(e));
+    this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
     // Closing the tab / app: tell the other side right away (best effort).
     this._onPageHide = () => this.transport?.close();
     globalThis.addEventListener?.('pagehide', this._onPageHide);
@@ -773,6 +774,22 @@ export class MatchSystem {
     this._pw.tick();
   }
 
+  /** A hard landing in a duel: the host owns HP, so it goes there (none outside a live round). */
+  _onLocalFall(e) {
+    if (!e || !['connecting', 'lobby', 'match', 'results'].includes(this.phase)) return;
+    e.handled = true;
+    if (this.phase !== 'match' || !this.live || this.mode?.state !== 'live') return;
+    if (this.role === 'host') this._hostFall(this.role, e.amount);
+    else this._send(MSG.FALL, { amount: e.amount });
+  }
+
+  _hostFall(victim, amount) {
+    const a = Math.min(200, Number(amount) || 0);
+    if (a <= 0 || !this.mode || !this.live || this.mode.state !== 'live') return;
+    const q = victim === this.role ? this.ctx.peek('player')?.position : this.ctx.peek('opponent')?.avatar?.position;
+    this._hostHurt(victim, a, q ? [q.x, q.y, q.z] : [0, 0, 0], 'fall');
+  }
+
   /** Host: damage from no bullet (a blast, a beam): HP, both sides told, maybe the round. */
   _hostHurt(victim, amount, from, weapon) {
     if (!this.alive[victim]) return;
@@ -988,6 +1005,9 @@ export class MatchSystem {
       case MSG.LASER:
         if (this.role === 'host') this._pw?.fire(this.other, m.b);
         break;
+      case MSG.FALL:
+        if (this.role === 'host') this._hostFall(this.other, m.amount);
+        break;
       case MSG.LASERAIM:
         if (this.role === 'host') this._pw?.aim(this.other, m.b);
         break;
@@ -1084,6 +1104,7 @@ export class MatchSystem {
     this._offFire?.();
     this._offNade?.();
     this._offBoom?.();
+    this._offFall?.();
     this.transport?.close();
     this.lobby.dispose();
     this.roundPick.dispose();

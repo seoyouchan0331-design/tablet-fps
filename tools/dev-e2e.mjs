@@ -343,6 +343,24 @@ const mp = await p.evaluate(async () => {
 });
 console.log('health pack in a match:', JSON.stringify(mp));
 if (mp.hp < 79 || mp.bar < 79) fail('the host did not heal me from the pack');
+// a hard landing in a match goes through the host: a deadly drop is a real death
+// (it used to empty only my own bar: dead here, alive to the host, no hook, no gun)
+const fd = await p.evaluate(async () => {
+  const e = window.__ENGINE__.ctx; const P = e.peek('party'); const pl = e.peek('player');
+  const deaths0 = P.stats?.[P.me]?.deaths ?? P.score?.[P.me]?.d ?? null;
+  pl.movement.teleport(pl.position.x, pl.position.y + 70, pl.position.z);
+  const t0 = performance.now();
+  let sawHost = false;
+  while (performance.now() - t0 < 12000) {
+    if (P.alive[P.me] === false) sawHost = true;
+    if (sawHost && P.alive[P.me] !== false && !pl.health.dead) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return { sawHost, alive: P.alive[P.me], dead: pl.health.dead, hp: P.hp[P.me], bar: pl.health.value, deaths0 };
+});
+console.log('fall in a match:', JSON.stringify(fd));
+if (!fd.sawHost) fail('a deadly fall in a match was not a death on the host');
+if (fd.dead || fd.alive === false) fail('not back after a fall death in a match');
 // team deathmatch: a teammate's body takes no bullets (no hit marker, no damage), an enemy's does
 await startSolo({ mode: 'tdm', map: 'town', bots: 3 });
 await p.waitForFunction(() => window.__ENGINE__.ctx.peek('party').live === true, null, { timeout: 120000, polling: 500 });
