@@ -204,7 +204,7 @@ await p.waitForTimeout(1200);
 const rTap = await railShot(60);
 console.log('rail', JSON.stringify({ full: rFull, tap: rTap }));
 if (rFull.none || rFull.charge < 0.95 || rFull.beams < 1) fail(`full rail charge ${JSON.stringify(rFull)}`);
-if (!(rFull.speed < 0.75)) fail('charging did not slow the shooter');
+if (!(rFull.speed < 0.8)) fail('charging did not slow the shooter');
 if (rTap.none || rTap.charge > 0.3) fail(`tap rail ${JSON.stringify(rTap)}`);
 
 // ---- grapple revolver: the aim button throws the hook, the rope pulls the player in -----

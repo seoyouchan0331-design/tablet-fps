@@ -528,7 +528,7 @@ export class Lobby {
     const pick = (label, ids, cur, act, fn) => {
       el('div', 'ui-lbl', box, label);
       const row = el('div', 'row', box);
-      for (const id of ids) this._btn(row, id.toUpperCase(), `${act}-${id}`, () => { fn(id); this.showMenu(); }).classList.toggle('on', cur === id);
+      for (const id of ids) this._btn(row, id === 'hook' ? 'GRAPPLE' : id.toUpperCase(), `${act}-${id}`, () => { fn(id); this.showMenu(); }).classList.toggle('on', cur === id);
     };
     const save = () => { try { localStorage.setItem('tfps.loadout', JSON.stringify({ primary: this.primary, secondary: this.secondary })); } catch { /* private mode */ } };
     pick('PRIMARY', Loadout.PRIMARIES, this.primary, 'mm-primary', (id) => {
@@ -632,7 +632,7 @@ export class Lobby {
     // the secondary: one button on the primary's line that cycles (phones have no room for another line)
     const secs = Loadout.SECONDARIES.filter((id) => id !== this.primary);
     const sec = secs.includes(this.secondary) ? this.secondary : 'pistol';
-    const sb = this._btn(lo, `2ND: ${sec.toUpperCase()} ▸`, 'secondary', () => {
+    const sb = this._btn(lo, `2ND: ${sec === 'hook' ? 'GRAPPLE' : sec.toUpperCase()} ▸`, 'secondary', () => {
       this.secondary = secs[(secs.indexOf(sec) + 1) % secs.length];
       this.on.secondary?.(this.secondary);
       this.showLobby(s);

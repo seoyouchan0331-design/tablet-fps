@@ -4,6 +4,7 @@
  * Closing without a choice keeps the current primary (rifle by default).
  */
 import { el } from './util.js';
+import { Loadout } from '../weapons/loadout.js';
 
 const CSS = `
 .ow-loadout { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center;
@@ -72,8 +73,8 @@ export class LoadoutPicker {
     el('div', 'sub', this.root, 'SECONDARY');
     const srow = el('div', 'row', this.root);
     this.secs = new Map();
-    for (const id of ['pistol', 'smg', 'shotgun']) {
-      const b = el('button', 'sec', srow, id.toUpperCase());
+    for (const id of Loadout.SECONDARIES) {
+      const b = el('button', 'sec', srow, id === 'hook' ? 'GRAPPLE' : id.toUpperCase());
       b.type = 'button';
       b.dataset.act = `practice-secondary-${id}`;
       b.addEventListener('click', () => this.selectSecondary(id));

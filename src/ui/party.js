@@ -194,7 +194,7 @@ export class PartyUI {
     // the secondary: one button on the primary's line that cycles (phones have no room for another line)
     const secs = Loadout.SECONDARIES.filter((id) => id !== this.primary);
     const sec = secs.includes(this.secondary) ? this.secondary : 'pistol';
-    const sb = this._btn(lo, `2ND: ${sec.toUpperCase()} ▸`, 'secondary', () => {
+    const sb = this._btn(lo, `2ND: ${sec === 'hook' ? 'GRAPPLE' : sec.toUpperCase()} ▸`, 'secondary', () => {
       this.secondary = secs[(secs.indexOf(sec) + 1) % secs.length];
       this.on.secondary?.(this.secondary);
       this.showLobby(s);

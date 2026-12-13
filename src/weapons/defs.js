@@ -395,16 +395,16 @@ WEAPON_DEFS.rail = {
   label: 'RG-7 VOLT',
   class: 'rail',
   caliber: 'slug',
-  rpm: 75, // 0.8 s between bolts
+  rpm: 90, // 0.67 s between bolts
   modes: ['charge'],
   burstCount: 1,
-  burstRpm: 75,
-  chargeTime: 1.0,
-  magSize: 4,
-  reserve: 20,
+  burstRpm: 90,
+  chargeTime: 0.8,
+  magSize: 5,
+  reserve: 25,
   muzzleVelocity: 2400,
   damage: 100,
-  damageMin: 30,
+  damageMin: 40,
   penetration: 4, // through one wall at full charge (scaled by the charge)
   pierce: true, // hits claimed through a wall are real: the host skips line of sight
   dropoff: 1,

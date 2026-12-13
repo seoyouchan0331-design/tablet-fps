@@ -236,7 +236,7 @@ export class WeaponSystem {
   get moveScale() {
     const def = this.current;
     if (!def || this.holstered) return 1;
-    return (def.moveScale ?? 1) * (1 - 0.35 * this._charge);
+    return (def.moveScale ?? 1) * (1 - 0.25 * this._charge);
   }
 
   /** 0..1 railgun charge (0 for every other gun). */
