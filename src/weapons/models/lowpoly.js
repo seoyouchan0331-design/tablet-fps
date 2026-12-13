@@ -540,13 +540,19 @@ function starPalm() {
   a.add(box(0.004, 0.004, 0.004, 0), 'lp_dark', { x: 0.03, y: -0.01, z: 0.07 });
   return a;
 }
-/** Three stars fanned between the fingers, faces toward the eye, the front one in the throwing grip. */
+/** Three stars pinched between thumb and fingers, stacked and fanned out a little like a hand of cards. */
+/**
+ * The seat turns the fan to lie flat (face up, leaned a little toward the
+ * eye) at the fingertips, left of the palm-down hand (def hipRot): found by
+ * eye against the reference, in the pistol grip hand's weapon space.
+ */
+export const STAR_SEAT = { pos: [-0.0127, 0.045, -0.0471], rot: [-1.73, 1.014, 0.192] };
 function starFan() {
   const a = new Assembly('lp-star-fan');
   const [x, y, z] = STAR_HOLD;
-  const r = 0.042;
-  // [dx, dy, dz, spin, tilt]: the front one high, the others peeking out behind and to the side
-  const fan = [[0.0, 0.0, 0.0, 0.2, 0.0], [0.016, -0.01, 0.012, 1.1, 0.15], [0.03, -0.022, 0.024, 2.0, 0.3]];
+  const r = 0.054;
+  // [dx, dy, dz, spin, tilt]: stacked along the face normal (z), each slid out a little further
+  const fan = [[0.0, 0.0, 0.0, 0.25, 0], [0.008, 0.01, -0.006, 0.9, 0.04], [0.016, 0.02, -0.012, 1.55, 0.08]];
   for (const [dx, dy, dz, spin, tilt] of fan) starFace(a, r, x + dx, y + dy, z + dz, spin, tilt);
   return a;
 }
@@ -673,8 +679,8 @@ export function lowpoly(id, key = id) {
     moving.trigger = speck('lp-star-trigger');
     nodes = {
       ...nodes,
-      muzzle: STAR_HOLD,
-      magSeat: { pos: [0, 0, 0], rot: [0, 0, 0] },
+      muzzle: STAR_HOLD.map((v, i) => v + STAR_SEAT.pos[i]),
+      magSeat: STAR_SEAT,
       slideTravel: [0, 0, 0],
     };
   }

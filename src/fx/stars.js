@@ -19,6 +19,9 @@ const EASE = 6; // metres to blend from the gun onto the real path
 const R = 0.16; // drawn radius (bigger than a real star: it must read at range)
 
 const _q = new THREE.Quaternion();
+const _n = new THREE.Vector3();
+const _y = new THREE.Vector3();
+const _mb = new THREE.Matrix4();
 const _qs = new THREE.Quaternion();
 const _z = new THREE.Vector3(0, 0, 1);
 const _d = new THREE.Vector3();
@@ -124,7 +127,13 @@ export class Stars {
 
   _place(m, pos, dir, age) {
     m.position.copy(pos);
-    _q.setFromUnitVectors(_z, dir);
+    // flat, like a thrown plate: the face turned up (square to the flight), spinning about that
+    _n.set(0, 1, 0).addScaledVector(dir, -dir.y);
+    if (_n.lengthSq() < 1e-4) _n.set(1, 0, 0);
+    _n.normalize();
+    _y.crossVectors(_n, dir);
+    _mb.makeBasis(dir, _y, _n);
+    _q.setFromRotationMatrix(_mb);
     _qs.setFromAxisAngle(_z, -age * SPIN);
     m.quaternion.copy(_q).multiply(_qs);
     m.scale.setScalar(R);

@@ -3,9 +3,10 @@
  * pinched between its fingers (the model's "magazine"), the left hand is not
  * used. The whole weapon track moves the hand.
  *
- *  throw    a cocked wrist snaps forward and a little down: one star goes
- *  fan      the hand swings out to the right, palm turned flat, and sweeps
- *           across to the left: three go at once
+ *  throw    the arm shoots out at the crosshair, palm flat; the wrist snaps
+ *           once per star of the volley
+ *  fan      a flat backhand sweep from across the body out to the right:
+ *           three go at once
  *  draw     the hand comes up from the hip with the stars fanned out
  *  holster  back down to the belt
  *  reload   down to the belt pouch (out of sight), back with a fresh fan
@@ -20,46 +21,53 @@ export function buildStarClips(nodes, def) {
   const rest = { p: v3(0, 0, 0), r: v3(0, 0, 0) };
 
   /* ------------------------------------------------------------ throw */
-  const T = 0.13;
+  // One clip for the whole three-star volley (the weapon system starts it on
+  // the first star only): the arm shoots out toward the crosshair, palm flat,
+  // and the wrist snaps once per star, then the hand comes back with a fresh stack.
+  const T = 0.42;
+  const out = (dz = 0) => ({ p: v3(0.0, 0.07, -0.12 + dz), r: v3(-0.05, 0.0, -0.15) });
   const throwClip = new Clip('throw', T, {
     weapon: [
       { t: 0, ...rest },
-      // cock the wrist back and up
-      { t: 0.03, p: v3(0.012, 0.022, 0.03), r: v3(0.45, -0.05, 0.18), ease: 'out' },
-      // snap: forward and down past the rest
-      { t: 0.065, p: v3(-0.012, -0.012, -0.07), r: v3(-0.45, 0.08, -0.22), ease: 'smooth' },
-      { t: T, ...rest, ease: 'out' },
+      { t: 0.035, ...out(0), ease: 'out' },
+      { t: 0.055, ...out(-0.025), ease: 'out' },
+      { t: 0.075, ...out(0.005) },
+      { t: 0.12, ...out(-0.025), ease: 'out' },
+      { t: 0.14, ...out(0.005) },
+      { t: 0.19, ...out(-0.03), ease: 'out' },
+      { t: 0.25, ...out(-0.01) },
+      { t: T, ...rest, ease: 'smooth' },
     ],
     parts: [
       { t: 0, mag: 0, magVisible: 1, rpose: P },
-      // the front star leaves the fingers at the snap; the next slides up into place
-      { t: 0.055, mag: 0, magVisible: 1, rpose: P },
-      { t: 0.06, mag: 0, magVisible: 0, rpose: 'open' },
-      { t: 0.105, mag: 0, magVisible: 0, rpose: P },
-      { t: 0.11, mag: 0, magVisible: 1, rpose: P },
+      { t: 0.03, mag: 0, magVisible: 1, rpose: P },
+      { t: 0.035, mag: 0, magVisible: 0, rpose: 'open' },
+      { t: 0.33, mag: 0, magVisible: 0, rpose: 'open' },
+      { t: 0.335, mag: 0, magVisible: 1, rpose: P },
       { t: T, mag: 0, magVisible: 1, rpose: P },
     ],
     events: [],
   });
 
   /* -------------------------------------------------------------- fan */
-  const F = 0.34;
+  // A backhand sweep, flat like skimming a stone: the hand pulls in across
+  // the body, then whips out to the right; the three leave mid-sweep.
+  const F = 0.46;
   const fan = new Clip('fan', F, {
     weapon: [
       { t: 0, ...rest },
-      // out to the right, the palm rolled flat, wrist cocked back
-      { t: 0.07, p: v3(0.07, 0.02, 0.02), r: v3(0.1, 0.55, -1.2), ease: 'out' },
-      // the sweep across: the stars leave on the way
-      { t: 0.14, p: v3(-0.06, 0.0, -0.06), r: v3(-0.05, -0.55, -1.25), ease: 'smooth' },
-      { t: 0.22, p: v3(-0.09, -0.02, -0.04), r: v3(-0.1, -0.7, -1.1), ease: 'out' },
+      { t: 0.03, p: v3(-0.06, 0.03, 0.02), r: v3(0.35, 0.0, 0.25), ease: 'out' },
+      { t: 0.09, p: v3(0.06, 0.06, -0.1), r: v3(-0.25, 0.0, -0.2), ease: 'smooth' },
+      { t: 0.16, p: v3(0.14, 0.05, -0.08), r: v3(-0.55, 0.0, -0.3), ease: 'out' },
+      { t: 0.24, p: v3(0.15, 0.04, -0.07), r: v3(-0.6, 0.0, -0.3) },
       { t: F, ...rest, ease: 'smooth' },
     ],
     parts: [
       { t: 0, mag: 0, magVisible: 1, rpose: P },
-      { t: 0.1, mag: 0, magVisible: 1, rpose: P },
-      { t: 0.105, mag: 0, magVisible: 0, rpose: 'open' },
-      { t: 0.27, mag: 0, magVisible: 0, rpose: P },
-      { t: 0.3, mag: 0, magVisible: 1, rpose: P },
+      { t: 0.045, mag: 0, magVisible: 1, rpose: P },
+      { t: 0.05, mag: 0, magVisible: 0, rpose: 'open' },
+      { t: 0.38, mag: 0, magVisible: 0, rpose: 'open' },
+      { t: 0.385, mag: 0, magVisible: 1, rpose: P },
       { t: F, mag: 0, magVisible: 1, rpose: P },
     ],
     events: [],

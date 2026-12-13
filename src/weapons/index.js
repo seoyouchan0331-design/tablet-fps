@@ -581,7 +581,7 @@ export class WeaponSystem {
     this._sinceShot = 0;
     this.stats.fired++;
     // thrown stars: the hand flicks one out (a fanned throw plays its own sweep)
-    if (def.thrown && !this._yawOff) this.viewmodel.play('throw');
+    if (def.thrown && !this._yawOff && this.viewmodel.clipName !== 'throw') this.viewmodel.play('throw');
     this._pendingShots++;
     this._pendingFirst = this._pendingFirst || first;
     this._fireSeed = seed;

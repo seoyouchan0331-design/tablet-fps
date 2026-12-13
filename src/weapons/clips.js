@@ -105,7 +105,7 @@ export class Clip {
     if (this.parts) {
       sampleTrack(this.parts, t, out, (a, b, w, o) => {
         o.parts.mag = lerp(a.mag ?? 0, b.mag ?? 0, w);
-        o.parts.magVisible = (b.magVisible ?? a.magVisible ?? 1) > 0.5 || w < 0.5;
+        o.parts.magVisible = (b.magVisible ?? a.magVisible ?? 1) > 0.5 || (w < 0.5 && (a.magVisible ?? 1) > 0.5);
         o.parts.charge = lerp(a.charge ?? 0, b.charge ?? 0, w);
         o.parts.bolt = lerp(a.bolt ?? 0, b.bolt ?? 0, w);
         o.parts.slide = lerp(a.slide ?? 0, b.slide ?? 0, w);
