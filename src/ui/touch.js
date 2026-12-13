@@ -348,9 +348,16 @@ export class TouchControls {
     const adsLabel = (!wp?.holstered && wp?.state?.def?.altLabel) || 'ADS';
     if (this.adsBtn.textContent !== adsLabel) this.adsBtn.textContent = adsLabel;
     // DASH says GALE while the stars are out (it is a blade rush then)
-    const dashLabel = (!wp?.holstered && wp?.state?.def?.dashLabel) || 'DASH';
+    let dashLabel = (!wp?.holstered && wp?.state?.def?.dashLabel) || 'DASH';
+    // BLINK shows its charges; REWIND dims while it cools down
+    const twin = !wp?.holstered && wp?.state?.def?.blink;
+    if (twin) dashLabel = `${dashLabel} ${Math.floor(wp.twin.charges)}`;
+    if (twin && this.dashBtn) {
+      const deg = Math.round((wp.twin.blinkMeter / 3) * 360);
+      setStyle(this.dashBtn, 'background', `conic-gradient(rgba(61,242,255,.45) ${deg}deg, rgba(10,14,18,.28) ${deg}deg)`);
+    }
     if (this.dashBtn && this.dashBtn.textContent !== dashLabel) this.dashBtn.textContent = dashLabel;
-    this.adsBtn.classList.toggle('empty', hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy);
+    this.adsBtn.classList.toggle('empty', (hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy) || (!!twin && wp.twin.rewindLeft > 0));
     const nades = this.ctx.peek('grenades');
     if (nades && this.nadeBtn) {
       const label = `NADE ${nades.count}`;

@@ -32,7 +32,7 @@ const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun',
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 /** Guns that play another gun's recording, pitched: [file id, rate, level]. The LMG is a deeper, heavier rifle. */
-const SHOT_ALIAS = { lmg: ['rifle', 0.86, 0.92], kick: ['shotgun', 0.92, 1.0], rail: ['sniper', 1.3, 0.85], hook: ['pistol', 0.74, 1.05] };
+const SHOT_ALIAS = { lmg: ['rifle', 0.86, 0.92], kick: ['shotgun', 0.92, 1.0], rail: ['sniper', 1.3, 0.85], hook: ['pistol', 0.74, 1.05], twin: ['pistol', 1.4, 0.62] };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
 /** Synthesised footsteps, all of them (own and opponents'): they sat too loud over the guns. */
 const STEP_GAIN = 0.45;
@@ -120,6 +120,7 @@ export class DuelAudioSystem {
       ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
       ctx.events.on('melee:flip', (e) => this.running && this._flip(e)),
       ctx.events.on('gale:remote', (e) => this.running && e?.avatar?.position && this._melee('heavy', e.avatar.position)),
+      ctx.events.on('flicker:remote', (e) => this.running && e?.avatar?.position && this._melee('light', e.avatar.position)),
       // the balisong's inspect: the owner's recording (its last ring lands on the
       // final flick open); faded out if the inspect is cut short
       ctx.events.on('melee:inspect', (e) => {

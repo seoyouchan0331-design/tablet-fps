@@ -16,6 +16,7 @@
  *
  * Transport: `?net=bc` BroadcastChannel tabs (tests), else PeerJS.
  */
+import { HpLog } from '../weapons/twin.js';
 import * as THREE from 'three';
 import { openPartyHost, openPartyGuest, OfflineHub } from '../net/party.js';
 import { makeRoomCode } from '../net/roomcode.js';
@@ -114,6 +115,14 @@ export class PartySystem {
     this._offNade = ctx.events.on('grenade:throw', (e) => this._onLocalNade(e));
     this._offBoom = ctx.events.on('grenade:explode', (e) => this._onBoom(e));
     this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
+    this._hpLog = new HpLog();
+    // REWIND (FLICKER): the host owns health, so it heals from its own record
+    this._offRewind = ctx.events.on('player:rewind', (e) => {
+      if (this.phase !== 'match' || !this.live) return;
+      e.handled = true;
+      if (this.host) this._hostRewind(this.me);
+      else this._send({ type: 'p.rw' });
+    });
     this._onPageHide = () => this.link?.close();
     globalThis.addEventListener?.('pagehide', this._onPageHide);
   }
@@ -750,6 +759,9 @@ export class PartySystem {
         break;
       case 'p.fall':
         this._hostFall(id, m.amount);
+        break;
+      case 'p.rw':
+        if (this.phase === 'match') this._hostRewind(id);
         break;
       case 'p.use':
         if (this.phase === 'match') this._bombPlay?.setUse(id, !!m.on);
@@ -1444,6 +1456,7 @@ export class PartySystem {
     const e = this._fireEv ?? (this._fireEv = { remote: true, weapon: 'rifle', origin: new THREE.Vector3(), dir: new THREE.Vector3(), seed: 0, flashScale: 0.8 });
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
     if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: av });
+    if (e.weapon === 'blink' || e.weapon === 'rewind') return void this.ctx.events.emit('flicker:remote', { avatar: av, kind: e.weapon });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     av.setWeapon?.(e.weapon);
@@ -1592,12 +1605,24 @@ export class PartySystem {
   _applyHeal(m) {
     if (!Number.isInteger(m.id) || !Number.isFinite(m.hp)) return;
     this.hp[m.id] = m.hp;
-    this.ctx.peek('pickups')?.take(m.pack);
+    // pack -1: a REWIND heal, no pack taken and no pickup sound
+    if (m.pack >= 0) this.ctx.peek('pickups')?.take(m.pack);
     if (m.id === this.me) {
       const h = this.ctx.peek('player')?.health;
       if (h && m.hp > h.value) h.heal(m.hp - h.value);
-      this.ctx.events.emit('pickup:health', { amount: PACK.heal });
+      if (m.pack >= 0) this.ctx.events.emit('pickup:health', { amount: PACK.heal });
     }
+  }
+
+  /** Host: a REWIND — health back to the best of now and 3 s ago. */
+  _hostRewind(id) {
+    if (!this.live || this.alive[id] === false) return;
+    const hp = this.hp[id] ?? MAX_HP;
+    const to = Math.min(MAX_HP, this._hpLog.target(id, performance.now() / 1000, hp));
+    if (!(to > hp)) return;
+    const m = { type: 'p.heal', id, hp: to, pack: -1 };
+    this.link?.broadcast(m);
+    this._applyHeal(m);
   }
 
   /** Host: where a player stands (me, a bot, or a guest's newest state). */
@@ -1908,6 +1933,7 @@ export class PartySystem {
         : this._bombPlay ? { where: (id) => this._where(id), using: this._bombPlay.using } : undefined;
       this._hostEvents(this.rules.tick(wallDt, w));
       this._hostPickups();
+      this._hpLog.tick(wall, (fn) => { for (const id of this.players.keys()) fn(id, this.hp[id] ?? MAX_HP, this.alive[id] !== false); });
       this._hostFalls();
       this._hostPower();
       this._stepBots(wallDt, raw);
@@ -1961,6 +1987,7 @@ export class PartySystem {
     this._offNade?.();
     this._offBoom?.();
     this._offFall?.();
+    this._offRewind?.();
     this.link?.close();
     this.ui.dispose();
   }

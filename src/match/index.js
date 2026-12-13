@@ -16,6 +16,7 @@
  * Transport: `?net=bc` uses BroadcastChannel (two tabs, automated tests);
  * otherwise PeerJS WebRTC.
  */
+import { HpLog } from '../weapons/twin.js';
 import { grappleState, grappleIn } from '../party/wire.js';
 import * as THREE from 'three';
 import { MSG } from '../net/protocol.js';
@@ -191,6 +192,14 @@ export class MatchSystem {
     });
     this._offBoom = ctx.events.on('grenade:explode', (e) => this._onBoom(e));
     this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
+    this._hpLog = new HpLog();
+    // REWIND (FLICKER): the host owns health, so it heals from its own record
+    this._offRewind = ctx.events.on('player:rewind', (e) => {
+      if (this.phase !== 'match' || !this.live) return;
+      e.handled = true;
+      if (this.role === 'host') this._hostRewind('host');
+      else this._send(MSG.REWIND, {});
+    });
     // Closing the tab / app: tell the other side right away (best effort).
     this._onPageHide = () => this.transport?.close();
     globalThis.addEventListener?.('pagehide', this._onPageHide);
@@ -635,6 +644,7 @@ export class MatchSystem {
     });
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
     if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: opp.avatar });
+    if (e.weapon === 'blink' || e.weapon === 'rewind') return void this.ctx.events.emit('flicker:remote', { avatar: opp.avatar, kind: e.weapon });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     opp.avatar.setWeapon?.(e.weapon);
@@ -902,12 +912,24 @@ export class MatchSystem {
   _applyHeal(m) {
     if (m.role !== 'host' && m.role !== 'guest' || !Number.isFinite(m.hp)) return;
     this.hp[m.role] = m.hp;
-    this.ctx.peek('pickups')?.take(m.pack);
+    // pack -1: a REWIND heal, no pack taken and no pickup sound
+    if (m.pack >= 0) this.ctx.peek('pickups')?.take(m.pack);
     if (m.role === this.role) {
       const h = this.ctx.peek('player')?.health;
       if (h && m.hp > h.value) h.heal(m.hp - h.value);
-      this.ctx.events.emit('pickup:health', { amount: PACK.heal });
+      if (m.pack >= 0) this.ctx.events.emit('pickup:health', { amount: PACK.heal });
     }
+  }
+
+  /** Host: a REWIND — health back to the best of now and 3 s ago. */
+  _hostRewind(role) {
+    if (!this.live || !this.alive[role]) return;
+    const hp = this.hp[role] ?? MAX_HP;
+    const to = Math.min(MAX_HP, this._hpLog.target(role, performance.now() / 1000, hp));
+    if (!(to > hp)) return;
+    const m = { role, hp: to, pack: -1 };
+    this._send(MSG.HEAL, m);
+    this._applyHeal(m);
   }
 
   /** I died: say how, and swing the view to the killer. */
@@ -1050,6 +1072,9 @@ export class MatchSystem {
       case MSG.HEAL:
         if (this.role === 'guest') this._applyHeal(m);
         break;
+      case MSG.REWIND:
+        if (this.role === 'host') this._hostRewind('guest');
+        break;
       case MSG.POWER:
         if (this.role === 'guest') this._applyPower(m);
         break;
@@ -1119,6 +1144,7 @@ export class MatchSystem {
     if (this.role === 'host' && this.mode) {
       this._broadcastRound(this.mode.tick(rawDt, this.hp));
       this._hostPickups();
+      this._hpLog.tick(performance.now() / 1000, (fn) => { for (const r of ['host', 'guest']) fn(r, this.hp[r] ?? MAX_HP, this.alive[r] !== false); });
       this._hostFalls();
       this._hostPower();
     }
@@ -1156,6 +1182,7 @@ export class MatchSystem {
     this._offNade?.();
     this._offBoom?.();
     this._offFall?.();
+    this._offRewind?.();
     this.transport?.close();
     this.lobby.dispose();
     this.roundPick.dispose();

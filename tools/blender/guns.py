@@ -2100,9 +2100,78 @@ def hook():
     parts['hook'] = assemble('hook', hk)
     return parts
 
+# --------------------------------------------------------------------- twin --
+def twin():
+    """FLICKER twin pistol, one of a pair (the left hand holds its mirror image). A compact energy
+    sidearm on the pistol rig: a white upper shell with a wedge nose, a cyan light strip down each flank
+    and hexagonal cells at the rear; a charcoal lower that runs on under the muzzle into a squat emitter
+    lug with a glowing ring; an angular guard; a raked grip with a cyan line up the backstrap; an
+    energy cell for a magazine."""
+    ACC = 'lp_accent_twin'
+    GLOW = 'lp_glow'
+    body = []
+    # lower frame: under the slide, on past the muzzle into the emitter lug
+    fr = side([[0.058, 0.016], [0.058, 0.026], [-0.096, 0.026], [-0.112, 0.022], [-0.122, 0.012], [-0.124, -0.002],
+               [-0.116, -0.014], [-0.084, -0.018], [-0.046, -0.014], [-0.04, 0.004], [-0.006, 0.006], [0.004, -0.002],
+               [0.022, -0.004]], 0.027, 'lp_body', bevel=0.0026, segs=2)
+    # a groove along each flank of the lug, with a light in it
+    for sx in (-1, 1):
+        cut(fr, box('x', 0.004, 0.004, 0.06, x=sx * 0.0135, y=0.004, z=-0.082, bevel=0))
+        body.append(box(GLOW, 0.002, 0.0026, 0.058, x=sx * 0.0128, y=0.004, z=-0.082, bevel=0))
+    body.append(fr)
+    # emitter ring on the lug's face
+    body.append(tube('lp_dark', 0.0085, 0.0048, -0.121, -0.127, y=0.005, seg=20, bevel=0.0006))
+    body.append(tube(GLOW, 0.0062, 0.0046, -0.125, -0.128, y=0.005, seg=20, bevel=0))
+    # angular trigger guard
+    tg = side([[0.004, 0.002], [0.004, -0.03], [-0.008, -0.037], [-0.032, -0.034], [-0.042, -0.02], [-0.042, 0.0]], 0.012, 'lp_body', bevel=0.002)
+    cut(tg, side([[-0.002, 0.01], [-0.002, -0.025], [-0.01, -0.03], [-0.029, -0.028], [-0.035, -0.018], [-0.035, 0.01]], 0.03, 'x'))
+    body.append(tg)
+    # raked grip, a dark panel each side, a cyan line up the backstrap, a heavy butt
+    body.append(side([[0.016, 0.008], [0.058, 0.014], [0.084, -0.082], [0.09, -0.092], [0.08, -0.1], [0.046, -0.1],
+                      [0.036, -0.06], [0.03, -0.034], [0.022, -0.026], [0.012, -0.004]], 0.029, 'lp_grip', bevel=0.004, segs=3, angle=30))
+    for sx in (-1, 1):
+        body.append(side([[0.03, -0.014], [0.052, -0.01], [0.07, -0.074], [0.05, -0.08], [0.04, -0.05]], 0.0025, 'lp_dark', cx=sx * 0.0145, bevel=0.0008))
+    body.append(side([[0.06, 0.012], [0.064, 0.013], [0.088, -0.08], [0.084, -0.082]], 0.012, GLOW, bevel=0.0006))
+    body.append(side([[0.044, -0.096], [0.092, -0.094], [0.094, -0.104], [0.082, -0.11], [0.044, -0.108]], 0.031, ACC, bevel=0.002))
+    parts = {'body': assemble('body', body)}
+
+    # ---- slide (frame slideRest: the bore at rest), the white upper shell
+    top = 0.017
+    sl = side([[0.052, -0.01], [0.052, top - 0.005], [0.046, top], [-0.074, top], [-0.112, 0.006], [-0.13, -0.002], [-0.13, -0.01]],
+              0.0262, 'lp_metal', bevel=0.0024, segs=2)
+    for sx in (-1, 1):
+        # two slanted cuts near the rear, and the groove for the light strip
+        for i in range(2):
+            cut(sl, box('x', 0.004, 0.02, 0.0028, x=sx * 0.0128, y=0.006, z=0.03 - i * 0.008, rz=0.0, bevel=0))
+        cut(sl, box('x', 0.0036, 0.0036, 0.1, x=sx * 0.013, y=-0.002, z=-0.052, bevel=0))
+    # the top: two vents toward the nose, a rear notch
+    for i in range(2):
+        cut(sl, box('x', 0.012, 0.008, 0.008, y=top, z=-0.035 - i * 0.014, bevel=0))
+    cut(sl, rod('x', 0.006, -0.12, -0.14, seg=12))
+    slide = [sl]
+    for sx in (-1, 1):
+        slide.append(box(GLOW, 0.0024, 0.0028, 0.098, x=sx * 0.0124, y=-0.002, z=-0.052, bevel=0))
+        # hexagonal cell at the rear of each flank, in a dark rim
+        slide.append(rod_x('lp_dark', 0.0086, sx * 0.0126, sx * 0.0142, y=0.003, z=0.022, seg=6, bevel=0.0005))
+        slide.append(rod_x(GLOW, 0.0058, sx * 0.0138, sx * 0.0148, y=0.003, z=0.022, seg=6, bevel=0))
+    for i in range(2):
+        slide.append(box(GLOW, 0.01, 0.003, 0.006, y=top - 0.004, z=-0.035 - i * 0.014, bevel=0))
+    slide.append(rod('lp_dark', 0.006, -0.11, -0.134, seg=12, bevel=0.0006))
+    slide.append(box('lp_dark', 0.012, 0.005, 0.008, y=top + 0.002, z=0.044, bevel=0.001))
+    slide.append(box(ACC, 0.0035, 0.004, 0.004, y=top + 0.003, z=-0.066, bevel=0.0006))
+    parts['slide'] = assemble('slide', slide)
+    # energy cell (frame magSeat): a dark case with a window of light and an accent foot
+    mag = [side([[0.016, 0.006], [0.016, -0.1], [-0.016, -0.1], [-0.016, 0.006]], 0.019, 'lp_dark', bevel=0.002),
+           box(GLOW, 0.0205, 0.05, 0.012, y=-0.06, z=0.002, bevel=0.0008),
+           side([[0.02, -0.098], [0.02, -0.11], [0.016, -0.113], [-0.018, -0.113], [-0.02, -0.108], [-0.02, -0.098]], 0.023, ACC, bevel=0.002)]
+    parts['magazine'] = assemble('magazine', mag)
+    parts['trigger'] = assemble('trigger', [side([[0.004, 0.004], [0.004, -0.004], [0.0005, -0.014], [-0.004, -0.0205],
+                                                  [-0.0062, -0.0185], [-0.0025, -0.009], [-0.0035, 0.004]], 0.0055, 'lp_metal', bevel=0.0008)])
+    return parts
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
-            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'beam': beam, 'hook': hook}
+            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'beam': beam, 'hook': hook, 'twin': twin}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

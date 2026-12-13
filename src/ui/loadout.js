@@ -50,6 +50,7 @@ const CARDS = [
   ['rail', 'RAILGUN', 'Hold to charge · pierces a wall'],
   ['beam', 'BEAM', 'Heats up on target · x3 under half HP'],
   ['star', 'TRI-STAR', '3 stars a throw · aim button fans them'],
+  ['twin', 'FLICKER', 'Twin pistols · BLINK x3 · aim button rewinds'],
 ];
 
 export class LoadoutPicker {

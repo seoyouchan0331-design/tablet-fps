@@ -64,6 +64,15 @@ const _m = new THREE.Matrix4();
 const _axisX = new THREE.Vector3(1, 0, 0);
 const _axisY = new THREE.Vector3(0, 1, 0);
 const _axisZ = new THREE.Vector3(0, 0, 1);
+const _m2 = new THREE.Matrix4();
+const _m3 = new THREE.Matrix4();
+const _qk = new THREE.Quaternion();
+const _pk = new THREE.Vector3();
+const _one = new THREE.Vector3(1, 1, 1);
+/** Camera-space mirror (x -> -x): the left gun of a pair is the right one reflected. */
+const MIRROR_X = new THREE.Matrix4().makeScale(-1, 1, 1);
+/** Per-gun kick of a dual pair: how far back (m) and up (rad) a shot throws that gun. */
+const TWIN_KICK = { back: 0.034, pitch: 0.2, roll: 0.06, time: 0.11 };
 
 /**
  * Re-shape the curvature vertex masks baked by `materials.bakeMasks`.
@@ -337,6 +346,9 @@ export class Viewmodel {
     this.rigOverride = null;
     this._scriptedFire = -1;
     this._scriptShots = 0;
+    /** Dual pistols: which gun fired last (1 right, 0 left) and each gun's kick (0..1). */
+    this.twinSide = 1;
+    this._twinKick = [0, 0];
   }
 
   /* ====================================================================== */
@@ -488,8 +500,44 @@ export class Viewmodel {
       hammer: !!n.hammer,
     };
     this._fitSupportHand(entry);
+    if (def?.dual) this._makeTwin(entry);
     this.weapons.set(model.id, entry);
     return entry;
+  }
+
+  /**
+   * DUAL PISTOLS. The left gun is a clone of the right one (shared geometry and
+   * materials) parented to the anchor and placed every frame at the right gun's
+   * camera-space transform reflected in x. A negative-determinant matrix makes
+   * the renderer flip the winding itself, so the mirrored gun is lit correctly.
+   * The clone's objects are paired with the originals so moving parts (slide,
+   * trigger, cell) follow.
+   */
+  _makeTwin(w) {
+    const twin = w.group.clone(true);
+    twin.name = `${w.group.name}-left`;
+    twin.matrixAutoUpdate = false;
+    twin.visible = false;
+    this.anchor.add(twin);
+    const src = [];
+    const dst = [];
+    w.group.traverse((o) => src.push(o));
+    twin.traverse((o) => dst.push(o));
+    w.twin = twin;
+    w.twinPairs = src.map((o, i) => [o, dst[i]]).slice(1);
+    w.twinMuzzle = new THREE.Vector3();
+    w.dual = true;
+    w.oneHand = false;
+  }
+
+  /** The kick of one gun of a pair, as a local transform (pos/quat) about the grip. */
+  _twinKickLocal(side, pos, quat) {
+    const k = this._twinKick[side];
+    // out fast, back with a small overshoot
+    const a = k > 0.7 ? (1 - k) / 0.3 : k / 0.7;
+    pos.set(0, a * 0.006, a * TWIN_KICK.back);
+    _e.set(a * TWIN_KICK.pitch, 0, a * TWIN_KICK.roll, 'XYZ');
+    quat.setFromEuler(_e);
   }
 
   /**
@@ -630,9 +678,14 @@ export class Viewmodel {
   setActive(id) {
     const w = this.weapons.get(id);
     if (!w || w === this.active) return this.active;
-    if (this.active) this.active.group.visible = false;
+    if (this.active) {
+      this.active.group.visible = false;
+      if (this.active.twin) this.active.twin.visible = false;
+    }
     this.active = w;
     w.group.visible = true;
+    if (w.twin) w.twin.visible = true;
+    this._twinKick[0] = this._twinKick[1] = 0;
     this.recPos.reset();
     this.recRot.reset();
     this.settle.reset();
@@ -724,6 +777,7 @@ export class Viewmodel {
       this.rng.signed() * 0.003 * scale * ws
     );
     this.boltCycle = 1;
+    if (w.dual) this._twinKick[this.twinSide ? 1 : 0] = 1;
   }
 
   jump() {
@@ -963,6 +1017,9 @@ export class Viewmodel {
     /* -------- moving parts -------------------------------------------- */
     this._updateParts(w, dt, s, res);
 
+    /* -------- the left gun of a pair ------------------------------------ */
+    if (w.dual) this._placeTwin(w, dt, res);
+
     /* -------- reticle -------------------------------------------------- */
     this._updateReticle(w, ads);
 
@@ -1094,6 +1151,11 @@ export class Viewmodel {
   _spinGun(w, res) {
     const g = w.group;
     const on = res.active && (res.parts.spinX || res.parts.spinY || res.parts.spinZ);
+    if (w.dual) {
+      // each gun of a pair: its own kick, then the clip's twirl
+      this._twinSpin(g, 1, res, on);
+      return;
+    }
     if (!on) {
       if (w._spun) {
         g.position.set(0, 0, 0);
@@ -1108,6 +1170,86 @@ export class Viewmodel {
     // rotate about the pivot: p = pivot - R * pivot
     _v.copy(SPIN_PIVOT).applyQuaternion(g.quaternion);
     g.position.copy(SPIN_PIVOT).sub(_v);
+  }
+
+  /** Kick(side) · twirl, written into `obj`'s position/quaternion. */
+  _twinSpin(obj, side, res, on) {
+    if (on) {
+      _e.set(res.parts.spinX, res.parts.spinY, res.parts.spinZ, 'XYZ');
+      _q.setFromEuler(_e);
+      _v.copy(SPIN_PIVOT).applyQuaternion(_q);
+      _v2.copy(SPIN_PIVOT).sub(_v);
+    } else {
+      _q.identity();
+      _v2.set(0, 0, 0);
+    }
+    _m2.compose(_v2, _q, _one);
+    this._twinKickLocal(side, _pk, _qk);
+    // kick about the grip, not the gun's origin
+    _v.copy(SPIN_PIVOT).applyQuaternion(_qk);
+    _pk.add(SPIN_PIVOT).sub(_v);
+    _m3.compose(_pk, _qk, _one).multiply(_m2);
+    _m3.decompose(obj.position, obj.quaternion, _v3);
+  }
+
+  /** Mirror a rig-space point into the left gun's rig-space spot. */
+  _mirrorRigPoint(out) {
+    out.applyMatrix4(this.rig.matrix);
+    out.x = -out.x;
+    _m.copy(this.rig.matrix).invert();
+    return out.applyMatrix4(_m);
+  }
+
+  _mirrorRigDir(out) {
+    out.applyQuaternion(this.rig.quaternion);
+    out.x = -out.x;
+    _q2.copy(this.rig.quaternion).invert();
+    return out.applyQuaternion(_q2);
+  }
+
+  _placeTwin(w, dt, res) {
+    const k = this._twinKick;
+    const fall = dt / TWIN_KICK.time;
+    k[0] = Math.max(0, k[0] - fall);
+    k[1] = Math.max(0, k[1] - fall);
+    const on = res.active && (res.parts.spinX || res.parts.spinY || res.parts.spinZ);
+    // left gun local = kick(L)·twirl; world = anchor · S · rig · local
+    const t = w.twin;
+    this._twinSpin(t, 0, res, on);
+    _m2.compose(t.position, t.quaternion, _one);
+    t.matrix.copy(MIRROR_X).multiply(this.rig.matrix).multiply(_m2);
+    t.updateMatrixWorld(true);
+    t.visible = w.group.visible;
+    for (let i = 0; i < w.twinPairs.length; i++) {
+      const [a, b] = w.twinPairs[i];
+      b.position.copy(a.position);
+      b.quaternion.copy(a.quaternion);
+      b.scale.copy(a.scale);
+      b.visible = a.visible;
+    }
+    // the left hand on the left gun's grip: the right hand's target with the
+    // LEFT kick, reflected (pos, and the finger/back axes)
+    const gR = w.gripR;
+    this._twinKickLocal(0, _pk, _qk);
+    _v.copy(SPIN_PIVOT).applyQuaternion(_qk);
+    _pk.add(SPIN_PIVOT).sub(_v);
+    this._handPosL.fromArray(gR.pos).applyQuaternion(_qk).add(_pk);
+    this._mirrorRigPoint(this._handPosL);
+    const f = this._lhandFinger;
+    const b = this._lhandBack;
+    _v.fromArray(gR.finger ?? [0, -0.35, -0.94]).applyQuaternion(_qk);
+    this._mirrorRigDir(_v).toArray(f);
+    _v.fromArray(gR.back ?? [0.95, 0.25, 0.18]).applyQuaternion(_qk);
+    this._mirrorRigDir(_v).toArray(b);
+    handBasis(this._handQuatL, f, b);
+    _v.copy(this.shoulderR);
+    _v.x = -_v.x;
+    _q.copy(this.rig.quaternion).invert();
+    this.armL.shoulder.copy(_v.sub(this.rig.position).applyQuaternion(_q));
+    this.armL.root.visible = true;
+    if (this.armL.pose !== this.armR.pose) this.armL.setPose(this.armR.pose);
+    this.armL.solve(this._handPosL, this._handQuatL);
+    if (this.armR.pose === 'grip') this.armL.setTrigger(this.triggerT);
   }
 
   _solveHands(w, res) {
@@ -1133,9 +1275,18 @@ export class Viewmodel {
       if (this.armR.pose !== rp) this.armR.setPose(rp);
       this._handPos.fromArray(gR.pos);
       handBasis(this._handQuat, gR.finger ?? [0, -0.35, -0.94], gR.back ?? [0.95, 0.25, 0.18]);
+      if (w.dual) {
+        // the hand rides its gun's kick
+        this._twinKickLocal(1, _pk, _qk);
+        _v.copy(SPIN_PIVOT).applyQuaternion(_qk);
+        _pk.add(SPIN_PIVOT).sub(_v);
+        this._handPos.applyQuaternion(_qk).add(_pk);
+        this._handQuat.premultiply(_qk);
+      }
       this.armR.solve(this._handPos, this._handQuat);
       if (rp === 'grip') this.armR.setTrigger(this.triggerT);
     }
+    if (w.dual) return; // the left hand is placed with the left gun (_placeTwin)
 
     // ---- support hand: grip, or wherever the clip puts it ----
     const gL = w.gripL;
@@ -1263,7 +1414,8 @@ export class Viewmodel {
     const w = this.active;
     if (!w) return out.set(0, 0, 0);
     w.group.updateMatrixWorld();
-    out.copy(w.muzzle).applyMatrix4(w.group.matrixWorld);
+    const g = w.twin && this.twinSide === 0 ? w.twin : w.group;
+    out.copy(w.muzzle).applyMatrix4(g.matrixWorld);
     // viewScene space == world space because the anchor tracks the camera.
     return out;
   }
@@ -1300,7 +1452,8 @@ export class Viewmodel {
   boreDir(out) {
     const w = this.active;
     if (!w) return out.set(0, 0, -1);
-    out.set(0, 0, -1).transformDirection(w.group.matrixWorld).normalize();
+    const g = w.twin && this.twinSide === 0 ? w.twin : w.group;
+    out.set(0, 0, -1).transformDirection(g.matrixWorld).normalize();
     return out;
   }
 

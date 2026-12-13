@@ -10,9 +10,13 @@ import { Ambience } from './ambience.js';
 import { spawnImpact } from './impacts.js';
 import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
+/** FLICKER pulse rounds: a short cyan streak (drawn by the skin tracer with these colours). */
+const TWIN_TRACER = { tracer: [0.25, 0.95, 1], glint: [0.7, 1, 1] };
+const wid = (w) => (typeof w === 'string' ? w : w?.id);
 import { Beams } from './beam.js';
 import { Stars } from './stars.js';
 import { GaleFx } from './gale.js';
+import { FlickerFx } from './flicker.js';
 
 /** Execution beam colours: cool violet when it starts, white-hot crimson at full heat. */
 const BEAM_COLD = new THREE.Color(0x9a5cff);
@@ -173,11 +177,12 @@ export class FxSystem {
     };
     this._off = [];
     on('bullet:impact', (e) => this.onImpact(e));
-    on('bullet:tracer', (e) => this.tracer(e.from, e.to, e.speed, e.skinFx));
+    on('bullet:tracer', (e) => this.tracer(e.from, e.to, e.speed, e.skinFx ?? (wid(e.weapon) === 'twin' ? TWIN_TRACER : null)));
     on('weapon:fire', (e) => this.onWeaponFire(e));
     this.beams = new Beams(ctx.scene, ctx.peek('physics'));
     this.stars = new Stars(ctx.scene, ctx.peek('physics'));
     this.gale = new GaleFx(ctx);
+    this.flicker = new FlickerFx(ctx);
     on('projectile:stuck', (e) => this.stars.stick(e.pos, e.dir, e.actor));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
@@ -831,6 +836,7 @@ export class FxSystem {
     this.beams?.update(dt);
     this.stars?.update(dt, this.ctx.peek('weapons')?.sim);
     this.gale?.update(dt);
+    this.flicker?.update(dt);
     this._runScript(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, this.now, ctx.camera, ctx.scene);
@@ -1318,6 +1324,7 @@ export class FxSystem {
     this.beams?.dispose();
     this.stars?.dispose();
     this.gale?.dispose();
+    this.flicker?.dispose();
     for (const off of this._off ?? []) off();
     this._off = [];
     this._hazeOff?.();

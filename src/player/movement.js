@@ -52,7 +52,7 @@ export class Movement {
     this._galeT = 0; // GALE CUT time left: a straight rush along the look, no gravity
     this._galeSpeed = 0;
     this._galeDir = new THREE.Vector3();
-    this._galeEv = { from: new THREE.Vector3(), dir: this._galeDir };
+    this._galeEv = { from: new THREE.Vector3(), to: new THREE.Vector3(), dir: this._galeDir };
     this.grounded = true;
     this.wasGrounded = true;
     this.airTime = 0;
@@ -289,6 +289,13 @@ export class Movement {
       return;
     }
 
+    // REWIND (FLICKER): carried back along the path just walked
+    if (this._rewind) {
+      this._stepRewind(h);
+      this._publish();
+      return;
+    }
+
     // dev fly (the dev panel's FLY): along the look, through walls, jump up / crouch down
     if (this.fly) {
       this._stepFly(h, cmd);
@@ -345,9 +352,11 @@ export class Movement {
       this._galeT -= h;
       if (this._galeT <= 0) {
         // out of it with a little carry, not a dead stop
-        v.set(g.x * 9, Math.max(0, g.y * 5), g.z * 9);
+        const k = this._rushCarry ?? 9;
+        v.set(g.x * k, Math.max(0, g.y * 5), g.z * k);
         this._galeGrace = 0.3;
-        this.ctx.events?.emit?.('player:gale-end', this._galeEv);
+        this._galeEv.to.copy(this.position);
+        this.ctx.events?.emit?.(`player:${this._rushKind ?? 'gale'}-end`, this._galeEv);
       }
     } else {
       if (this._galeGrace > 0) this._galeGrace -= h;
@@ -397,8 +406,12 @@ export class Movement {
     const now = this.ctx.time.elapsed;
     const gale = this.dashOverride?.();
     if (gale) {
-      if (this._galeT > 0 || !this.dash.tryStart(now, this._fwd.x, this._fwd.z, gale.cooldown)) return;
-      this._startGale(gale, now);
+      // a BLINK goes where you are moving (forward when standing); a GALE CUT along the look
+      const blink = gale.kind === 'blink';
+      const bx = blink && wishLen > 1e-4 ? wish.x : this._fwd.x;
+      const bz = blink && wishLen > 1e-4 ? wish.z : this._fwd.z;
+      if (this._galeT > 0 || this._rewind || !this.dash.tryStart(now, bx, bz, gale.cooldown)) return;
+      this._startGale(gale, now, blink ? bz : null, bx);
       return;
     }
     const dx = wishLen > 1e-4 ? wish.x : this._fwd.x;
@@ -420,18 +433,67 @@ export class Movement {
   }
 
   /** GALE CUT: a dash straight along the look (up and down too, not into the floor). */
-  _startGale(gale, now) {
+  _startGale(gale, now, flatZ = null, flatX = 0) {
     const cp = Math.cos(this.pitch);
     const d = this._galeDir.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    // a BLINK: flat, along the given direction
+    if (flatZ !== null) d.set(flatX, 0, flatZ);
     d.y = Math.max(-0.6, Math.min(0.7, d.y));
     if (this.character.grounded && d.y < 0) d.y = 0;
     d.normalize();
+    this._rushKind = gale.kind ?? 'gale';
+    this._rushCarry = gale.carry ?? 9;
     this._galeT = gale.time;
     this._galeSpeed = gale.dist / gale.time;
     if (this.sliding) this.sliding = false;
     this.dashing = false;
     this._galeEv.from.copy(this.position);
-    this.ctx.events?.emit?.('player:gale', this._galeEv);
+    this.ctx.events?.emit?.(`player:${this._rushKind}`, this._galeEv);
+  }
+
+  /**
+   * REWIND: ride back along `pts` (newest first, [x, y, z] each) in `time`
+   * seconds, then stand at the last one. No input, no gravity, no fall damage.
+   */
+  startRewind(pts, time) {
+    if (!pts?.length || !this.character) return false;
+    if (this.mantleMotion.active) this.cancelMantle();
+    this._galeT = 0;
+    this.sliding = false;
+    this.dashing = false;
+    this._rewind = { pts, time, t: 0 };
+    return true;
+  }
+
+  get rewinding() {
+    return !!this._rewind;
+  }
+
+  _stepRewind(h) {
+    const rw = this._rewind;
+    rw.t += h;
+    const u = Math.min(1, rw.t / rw.time);
+    // ease in and out along the polyline
+    const e = u * u * (3 - 2 * u);
+    const f = e * (rw.pts.length - 1);
+    const i = Math.min(rw.pts.length - 2, Math.floor(f));
+    const a = rw.pts[Math.max(0, i)], b = rw.pts[Math.min(rw.pts.length - 1, i + 1)];
+    const k = rw.pts.length > 1 ? f - i : 0;
+    const x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k, z = a[2] + (b[2] - a[2]) * k;
+    this.velocity.set(0, 0, 0);
+    this.character.setPosition(x, y, z);
+    this.position.set(x, y, z);
+    this.wasGrounded = this.grounded = true; // no landing thump on the way
+    this._galeGrace = 0.3;
+    if (u >= 1) {
+      this._rewind = null;
+      this.character.depenetrate(4);
+      this.character.probeGround();
+      this.grounded = this.wasGrounded = this.character.grounded;
+      this.position.set(this.character.position.x, this.character.position.y, this.character.position.z);
+      this.ctx.events?.emit?.('player:rewind-end', { position: this.position });
+      this._resolveState();
+    }
   }
 
   /** true while a GALE CUT rush is moving the player */
@@ -1102,6 +1164,7 @@ export class Movement {
     this.mantleMotion.end();
     this._galeT = 0;
     this._galeGrace = 0;
+    this._rewind = null;
     this.sliding = false;
     this.sprinting = false;
     this.tacticalSprint = false;

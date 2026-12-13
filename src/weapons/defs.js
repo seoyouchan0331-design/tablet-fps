@@ -535,6 +535,62 @@ WEAPON_DEFS.star = {
 };
 
 /**
+ * FLICKER: a pair of compact energy pistols, one in each hand, firing in turn
+ * (right, left, right...) at 20 rounds a second. 9 a round, double to the head;
+ * it falls off hard past 15 m. With them out DASH is a BLINK (three charges,
+ * weapons/twin.js) and the aim button a REWIND: no sights to look down.
+ * The left gun is the right one's mirror image (viewmodel.js `dual`).
+ */
+WEAPON_DEFS.twin = {
+  ...WEAPON_DEFS.pistol,
+  id: 'twin',
+  label: 'FLICKER',
+  class: 'twin',
+  caliber: 'pulse',
+  dual: true,
+  rpm: 1200,
+  modes: ['auto'],
+  burstCount: 1,
+  burstRpm: 1200,
+  magSize: 40,
+  noChamber: true,
+  reserve: 240,
+  muzzleVelocity: 420,
+  damage: 9,
+  headMult: 2,
+  penetration: 0.1,
+  dropoff: 0.35,
+  maxRange: 45,
+  dragK: 0.5,
+  tracerEvery: 1,
+  spreadHip: 1.5,
+  spreadAds: 1.5,
+  spreadPerShot: 0.06,
+  spreadMax: 2.6,
+  spreadDecay: 7,
+  recoil: { ...WEAPON_DEFS.pistol.recoil, pitch: 0.0022, yaw: 0.0016, kickBack: 0.004, kickUp: 0.002, roll: 0.004, punch: 0.12,
+    patternLength: 40, patternSeed: 0x2fd8f1, climbShape: [0.5] },
+  shake: 0.01,
+  blink: true, // DASH is a BLINK while these are out
+  rewind: true, // the aim button rewinds 3 s
+  dashLabel: 'BLINK',
+  altLabel: 'REWIND',
+  reloadTac: 1.05,
+  reloadEmpty: 1.05,
+  drawTime: 0.6,
+  holsterTime: 0.3,
+  inspectTime: 3.4,
+  // out in front at both sides, a little lower and closer than one pistol
+  hipPos: [0.15, -0.125, -0.4],
+  hipRot: [-0.02, 0.1, -0.06],
+  sprintPos: [0.12, -0.22, -0.26],
+  sprintRot: [-0.5, 0.35, 0.2],
+  lowReadyPos: [0.12, -0.24, -0.3],
+  lowReadyRot: [-0.45, 0.15, 0.0],
+  noShells: true,
+};
+
+/**
  * Kick shotgun: two shells, and every shot throws the shooter the other way.
  * Fired at the floor it is a rocket jump, in the air a second jump, at a
  * wall a dash. 7 pellets x 18: a kill up close with most of them, weak past

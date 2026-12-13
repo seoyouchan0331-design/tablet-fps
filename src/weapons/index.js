@@ -1,5 +1,6 @@
 import { Grapple } from './grapple.js';
 import { GaleCut } from './gale.js';
+import { TwinKit } from './twin.js';
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { WeaponMaterials, ENV_OCCLUSION } from './materials.js';
@@ -18,7 +19,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -221,6 +222,7 @@ export class WeaponSystem {
     }));
     this.grapple = new Grapple(ctx, this.physics);
     this.gale = new GaleCut(ctx);
+    this.twin = new TwinKit(ctx);
     this._grappleCfg = WEAPON_DEFS.hook.grapple;
     this._hand = new THREE.Vector3();
 
@@ -295,6 +297,11 @@ export class WeaponSystem {
   /** DASH is a GALE CUT now: the stars are in hand (not the knife, not mid-swap). */
   galeReady() {
     return !!this.state?.def?.gale && !this.holstered && !this.switching;
+  }
+
+  /** DASH is a BLINK now: the twin pistols are in hand. */
+  twinReady() {
+    return !!this.state?.def?.blink && !this.holstered && !this.switching;
   }
 
   get switching() {
@@ -485,6 +492,8 @@ export class WeaponSystem {
 
     const def = s.def;
     const first = this._sinceShot > 0.35;
+    // the twin pistols take turns: right, left, right...
+    if (def.dual) this.viewmodel.twinSide = this._twinFlip = (this._twinFlip ?? 0) ^ 1;
     // ---- feed the next round ----
     s.chambered = false;
     if (s.mag > 0) {
@@ -898,8 +907,10 @@ export class WeaponSystem {
     if (this._fireTimer > 0) this._fireTimer -= dt;
     this._rampStep(dt, def);
     // GALE CUT: the stars out turn DASH into the blade rush
-    if (player?.movement) player.movement.dashOverride = this.gale.hook;
+    // the twin pistols turn it into a BLINK
+    if (player?.movement) player.movement.dashOverride = def.blink ? this.twin.hook : this.gale.hook;
     this.gale.update();
+    this.twin.update(dt);
     if (this._boltIn > 0) {
       this._boltIn -= dt;
       if (this._boltIn <= 0) {
@@ -935,6 +946,14 @@ export class WeaponSystem {
       st.ads = false;
     } else if (this.grapple.busy && this.grapple.state !== 'reel') {
       this.grapple.release('swap');
+    }
+    // the twin pistols: the aim button is a REWIND
+    if (def.rewind) {
+      const adsNow = live && !!input.ads;
+      if (adsNow && !this._altPrev && !this.switching) this.twin.rewind();
+      if (adsNow && input._adsToggled) input.toggleAds(false);
+      this._altPrev = adsNow && !input._adsToggled;
+      st.ads = false;
     }
     // a fanning gun: the aim button throws a spread at once instead of aiming
     if (def.altFan) {
@@ -1278,6 +1297,7 @@ export class WeaponSystem {
 
   dispose() {
     this.gale?.dispose();
+    this.twin?.dispose();
     for (const off of this._off ?? []) off();
     this.sim?.clear();
     for (const p of this._droppedMags) {

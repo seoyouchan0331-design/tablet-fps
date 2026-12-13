@@ -43,12 +43,12 @@
  */
 
 /** The guns in the inventory, in menu order. */
-export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick', 'rail', 'beam', 'star', 'hook'];
+export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick', 'rail', 'beam', 'star', 'hook', 'twin'];
 
 /** Inventory columns: [label, weapon ids]. */
 export const CATEGORIES = [
   ['SIDEARMS', ['pistol', 'hook']],
-  ['SMGS', ['smg']],
+  ['SMGS', ['smg', 'twin']],
   ['SHOTGUNS', ['shotgun', 'kick']],
   ['RIFLES', ['rifle', 'beam', 'star']],
   ['LMGS', ['lmg']],
@@ -74,13 +74,15 @@ const BASE = {
   grip: [0x23272c, 0.85, 0.0],
   glow: [0xfff2d0, 0.4, 0.0],
 };
-export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a };
+export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff };
 
 /** Guns whose standard look has its own energy colour (the railgun's coils). */
-const GLOW = { rail: [0x4fdcff, 0.4, 0.0], beam: [0xff3a5c, 0.4, 0.0], star: [0x45e83a, 0.4, 0.0] };
+const GLOW = { rail: [0x4fdcff, 0.4, 0.0], beam: [0xff3a5c, 0.4, 0.0], star: [0x45e83a, 0.4, 0.0], twin: [0x4ff0ff, 0.4, 0.0] };
 /** Guns whose standard look has its own base slots (the grapple revolver: polished steel, walnut grip). */
 const GUN_BASE = {
   hook: { body: [0x5c636d, 0.32, 0.8], metal: [0x9aa3ae, 0.22, 0.9], grip: [0x6b3a22, 0.6, 0.0] },
+  // FLICKER: a white upper shell over a charcoal lower
+  twin: { metal: [0xe9edf2, 0.38, 0.15], body: [0x24282e, 0.5, 0.2], grip: [0x1b1e22, 0.8, 0.0] },
 };
 
 const DEFAULT = { id: 'default', label: 'STANDARD', rarity: 'base', parts: {} };
