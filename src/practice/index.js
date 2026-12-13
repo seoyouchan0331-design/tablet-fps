@@ -12,6 +12,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { Avatar, loadCharacterModel } from '../opponent/avatar.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { grenadeDamage } from '../weapons/grenades.js';
+import { cleanKnock, startBotKnock, knockBot, wallDamage } from '../weapons/knock.js';
 
 const RESPAWN_S = 2;
 const STRAFE_HALF = 5; // metres either side of the spawn
@@ -44,6 +45,15 @@ export class PracticeSystem {
       const r = applyDamage(this.dummy.hp, e.amount ?? 0, e.headshot ? 'head' : 'body', def);
       this.dummy.hp = r.hp;
       e.amount = r.amount;
+      // a rocket punch throws it (a wall at the end of the flight costs more)
+      const kv = !r.killed && e.knock ? cleanKnock(e.knock) : null;
+      if (kv) {
+        const p = this.avatar.position ?? this._pos;
+        this._fly = { x: p.x, y: p.y, z: p.z };
+        startBotKnock(this._fly, kv);
+        this._flyWall = wallDamage(kv);
+        this._flyRest = 0;
+      }
       if (r.killed) {
         e.killed = true;
         this.kills++;
@@ -78,6 +88,7 @@ export class PracticeSystem {
     if (on) this.avatar.setAlive(true);
     else this.avatar.hide();
     if (on) this.dummy.hp = MAX_HP;
+    this._fly = null;
   }
 
   update(dt, ctx) {
@@ -92,8 +103,13 @@ export class PracticeSystem {
     if (!this.avatar.alive) {
       if (now >= this._deadUntil) {
         this.dummy.hp = MAX_HP;
+        this._fly = null;
         this.avatar.setAlive(true);
       } else return;
+    }
+    if (this._fly) {
+      this._flyStep(dt, now);
+      return;
     }
     // Deterministic strafe: a sine whose speed changes every 1-2.5 s.
     if (now >= this._retarget) {
@@ -102,6 +118,27 @@ export class PracticeSystem {
     }
     this._phase += dt * this._speed;
     this._place(Math.sin(this._phase) * STRAFE_HALF);
+  }
+
+  /** thrown by a punch: fly, slam a wall, rest a moment, then strafe again */
+  _flyStep(dt, now) {
+    const f = this._fly;
+    if (f._kb) {
+      for (let left = dt; left > 1e-6 && f._kb; left -= 0.05) {
+        if (knockBot(f, Math.min(0.05, left), this.physics) === 'wall' && this._flyWall) {
+          const w = f._kb?.wall ?? { x: f.x, y: f.y + 1.1, z: f.z };
+          const dmg = this._flyWall;
+          this._flyWall = 0;
+          this.ctx.events.emit('impact:wallslam', { point: new THREE.Vector3(w.x, w.y, w.z) });
+          this.ctx.events.emit('damage:dealt', { target: this.dummy, amount: dmg, headshot: false, point: new THREE.Vector3(f.x, f.y + 1.1, f.z), weapon: 'fist' });
+          if (!this.avatar.alive) { this._fly = null; return; }
+        }
+      }
+      this.avatar.setPose(f.x, f.y, f.z, this._yaw ?? 0);
+      if (!f._kb) this._flyRest = now + 1;
+      return;
+    }
+    if (now >= this._flyRest) this._fly = null;
   }
 
   _place(offsetX) {
@@ -117,6 +154,8 @@ export class PracticeSystem {
       if (p) yaw = Math.atan2(p.x - x, p.z - z);
     }
     this.avatar.setPose(x, y, z, yaw);
+    this._pos = { x, y, z };
+    this._yaw = yaw;
   }
 
   dispose() {
