@@ -39,7 +39,9 @@ export class PracticeSystem {
     // prepend: HUD and audio must see `killed` on the killing shot.
     this._off = ctx.events.prepend('damage:dealt', (e) => {
       if (!e || e.target !== this.dummy || !this.avatar.alive) return;
-      const r = applyDamage(this.dummy.hp, e.amount ?? 0, e.headshot ? 'head' : 'body');
+      const wp = ctx.peek('weapons');
+      const def = e.weapon ? wp?.states?.get(e.weapon)?.def : wp?.current;
+      const r = applyDamage(this.dummy.hp, e.amount ?? 0, e.headshot ? 'head' : 'body', def);
       this.dummy.hp = r.hp;
       e.amount = r.amount;
       if (r.killed) {

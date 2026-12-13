@@ -26,9 +26,9 @@ import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } 
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
-const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, hook: buildPistol };
+const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, hook: buildPistol };
 /** Muzzle crown z for the guns that override the rifle's. */
-export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, hook: -0.172 };
+export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172 };
 
 /** Extrude a [z, y] side profile to `width` along X, centred on x = cx. */
 function side(points, width, cx = 0, bevel = 0.0012) {
@@ -465,6 +465,33 @@ function hookLoader() {
   return a;
 }
 /** Power cell (the railgun's magazine), in the magSeat frame: a block with a glowing window. */
+/**
+ * Execution beam projector: a squat receiver, a glass core chamber that glows
+ * with the beam's heat, a finned heat sink shroud and three emitter prongs
+ * around a lens at the muzzle.
+ */
+function beamBody() {
+  const a = new Assembly('lp-beam-body');
+  const bore = 0.075;
+  rigLower(a);
+  a.add(side([[0.055, 0.056], [0.055, 0.104], [0.044, 0.112], [-0.13, 0.112], [-0.14, 0.1], [-0.14, 0.05]], 0.05), 'lp_body');
+  a.add(box(0.03, 0.03, 0.1, 0.002), 'lp_glow', { y: bore + 0.012, z: -0.06 });
+  a.add(box(0.06, 0.07, 0.17, 0.004), 'lp_accent', { y: bore, z: -0.23 });
+  for (let i = 0; i < 6; i++) a.add(box(0.072, 0.082, 0.008, 0.001), 'lp_dark', { y: bore, z: -0.165 - i * 0.026 });
+  a.add(rodZ(0.022, 0.022, 0.12, 12), 'lp_metal', { y: bore, z: -0.37 });
+  a.add(rodZ(0.016, 0.016, 0.012, 12), 'lp_glow', { y: bore, z: -0.437 });
+  for (let i = 0; i < 3; i++) {
+    const t = (i / 3) * Math.PI * 2 + Math.PI / 2;
+    a.add(box(0.01, 0.01, 0.1, 0.002), 'lp_accent', { x: Math.cos(t) * 0.032, y: bore + Math.sin(t) * 0.032, z: -0.48 });
+  }
+  a.add(side([[0.05, 0.1], [0.21, 0.104], [0.21, 0.014], [0.18, 0.014], [0.11, 0.05], [0.05, 0.044]], 0.034), 'lp_accent');
+  a.add(box(0.038, 0.094, 0.016, 0.004), 'lp_grip', { y: 0.058, z: 0.218 });
+  a.add(box(0.018, 0.022, 0.032, 0.002), 'lp_body', { y: 0.124, z: 0.0 });
+  a.add(tubeZ(0.0145, 0.016, 0.04), 'lp_body', { y: 0.146, z: -0.004 });
+  a.add(tubeZ(0.0145, 0.0175, 0.006), 'lp_accent', { y: 0.146, z: -0.024 });
+  reticle(a, 0, 0.146, -0.024);
+  return a;
+}
 function railCell() {
   const a = new Assembly('lp-rail-cell');
   a.add(box(0.028, 0.1, 0.05, 0.003), 'lp_dark', { y: -0.045, z: -0.006 });
@@ -543,8 +570,8 @@ function sculpt(id, model, key = id) {
   return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
-const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, hook: hookBody };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, hook: 0xffa53a };
+const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, hook: hookBody };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, hook: 0xffa53a };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -579,7 +606,7 @@ export function lowpoly(id, key = id) {
   }
   if (id === 'lmg') moving.magazine = lmgBox();
   if (id === 'kick') moving.magazine = kickClip();
-  if (id === 'rail') moving.magazine = railCell();
+  if (id === 'rail' || id === 'beam') moving.magazine = railCell();
   if (id === 'hook') {
     moving.magazine = hookLoader();
     moving.hook = hookHead();
@@ -597,7 +624,7 @@ export function lowpoly(id, key = id) {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'hook' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'hook' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

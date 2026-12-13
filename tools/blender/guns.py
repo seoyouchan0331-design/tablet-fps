@@ -1894,6 +1894,59 @@ def rail():
     parts.update(ar_moving(charging=False))
     return parts
 
+# --------------------------------------------------------------------- beam --
+def beam():
+    """EX-9 VERDICT execution beam projector on the rifle rig: a squat receiver with a glass core
+    window (lp_glow: the game drives its glow with the beam's heat), a finned heat-sink shroud,
+    a short emitter barrel with a glowing lens and three prongs around it, a compact stock and
+    the power cell for a magazine."""
+    ACC = 'lp_accent_beam'
+    GLOW = 'lp_glow'
+    bore = 0.075
+    body = []
+    lower_rig(body, ACC)
+    rc = side([[0.055, 0.056], [0.055, 0.104], [0.044, 0.112], [-0.13, 0.112], [-0.142, 0.1], [-0.142, 0.05]], 0.05, 'lp_body', bevel=0.003)
+    # core window on both flanks and the top
+    for sx in (-1, 1):
+        cut(rc, box('x', 0.012, 0.022, 0.09, x=sx * 0.026, y=0.086, z=-0.06))
+    body.append(rc)
+    body.append(rod(GLOW, 0.016, -0.015, -0.105, y=0.086, seg=12, bevel=0))
+    for i in range(3):
+        body.append(tube('lp_dark', 0.019, 0.0165, -0.028 - i * 0.03, -0.034 - i * 0.03, y=0.086, seg=16, bevel=0))
+    for sx in (-1, 1):
+        body.append(side([[0.04, 0.062], [-0.13, 0.062], [-0.13, 0.054], [0.04, 0.054]], 0.002, ACC, cx=sx * 0.0255, bevel=0.0006))
+    # heat-sink shroud: an accent octagon jacket with deep fins
+    sh = front(octagon(0.062, 0.07, bore, k=0.32), -0.14, -0.31, ACC, bevel=0.004)
+    for i in range(6):
+        cut(sh, box('x', 0.08, 0.09, 0.008, y=bore, z=-0.16 - i * 0.026, bevel=0))
+    body.append(sh)
+    body.append(front(octagon(0.05, 0.058, bore, k=0.32), -0.14, -0.31, 'lp_dark', bevel=0.002))
+    # emitter barrel, lens ring and glowing lens
+    body.append(rod('lp_metal', 0.022, -0.31, -0.43, y=bore, seg=16, bevel=0.0015))
+    body.append(tube(ACC, 0.026, 0.02, -0.33, -0.345, y=bore, seg=20, bevel=0.0008))
+    body.append(tube('lp_metal', 0.024, 0.016, -0.43, -0.445, y=bore, seg=20, bevel=0.0008))
+    body.append(rod(GLOW, 0.016, -0.428, -0.438, y=bore, seg=16, bevel=0))
+    # three emitter prongs reaching past the lens
+    for i in range(3):
+        a = math.pi / 2 + i * 2 * math.pi / 3
+        px, py = math.cos(a) * 0.032, bore + math.sin(a) * 0.032
+        body.append(box(ACC, 0.01, 0.01, 0.1, x=px, y=py, z=-0.48, rz=a, bevel=0.002))
+        body.append(box(GLOW, 0.004, 0.004, 0.012, x=px * 0.85, y=bore + (py - bore) * 0.85, z=-0.525, rz=a, bevel=0))
+    # cable from the cell to the shroud
+    body.append(rod('lp_dark', 0.0035, -0.03, -0.15, x=0.026, y=0.06, seg=8, bevel=0))
+    st = side([[0.05, 0.1], [0.21, 0.104], [0.214, 0.098], [0.214, 0.016], [0.18, 0.012], [0.11, 0.05], [0.05, 0.044]], 0.034, ACC, bevel=0.004, segs=2)
+    cut(st, side([[0.1, 0.088], [0.19, 0.09], [0.19, 0.032], [0.16, 0.036], [0.11, 0.06]], 0.05, 'x'))
+    body.append(st)
+    body.append(box('lp_grip', 0.04, 0.094, 0.018, y=0.058, z=0.222, bevel=0.004, segs=2))
+    red_dot(body, ACC, 0.146, -0.004, 0.0145, 0.016, 0.04, -0.024, 0.112)
+    parts = {'body': assemble('body', body)}
+    cell = [box('lp_dark', 0.028, 0.1, 0.05, y=-0.045, z=-0.006, bevel=0.003),
+            box(GLOW, 0.03, 0.05, 0.02, y=-0.05, z=-0.006, bevel=0.001),
+            box(ACC, 0.032, 0.012, 0.054, y=-0.098, z=-0.006, bevel=0.002)]
+    parts['magazine'] = assemble('magazine', cell)
+    parts.update(ar_moving(charging=False))
+    return parts
+
 HOOK_HINGE = (0.0, 0.0, -0.04)      # lowpoly.js HOOK_HINGE: the break-top hinge
 HOOK_HAMMER = (0.0, 0.03, 0.05)     # lowpoly.js HOOK_HAMMER: the hammer pivot
 
@@ -2009,7 +2062,7 @@ def hook():
 
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
-            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'hook': hook}
+            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'beam': beam, 'hook': hook}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

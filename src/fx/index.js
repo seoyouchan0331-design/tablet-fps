@@ -11,6 +11,10 @@ import { spawnImpact } from './impacts.js';
 import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
 import { Beams } from './beam.js';
+
+/** Execution beam colours: cool violet when it starts, white-hot crimson at full heat. */
+const BEAM_COLD = new THREE.Color(0x9a5cff);
+const BEAM_HOT = new THREE.Color(0xff2a4a);
 import { skinTracer, skinMuzzle } from './skinfx.js';
 import { explode } from './explosions.js';
 import { V, cone } from './util.js';
@@ -399,6 +403,19 @@ export class FxSystem {
     this.now = this.ctx.time.elapsed;
     this._camPos.setFromMatrixPosition(this.ctx.camera.matrixWorld);
     const firstPerson = this._camPos.distanceToSquared(e.origin) < 2.25;
+    const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
+    // the execution beam: no flash, a live beam from the gun to what it touches,
+    // fatter and hotter as it ramps up (each tick refreshes it, so held it stays lit)
+    if (wid === 'beam') {
+      const k = e.charge ?? 0;
+      const col = BEAM_COLD.clone().lerp(BEAM_HOT, k).getHex();
+      const opt = { pierce: false, maxDist: 24, life: 0.075, core: 0.6 + 0.6 * k, base: 0.55, width: 1.7 };
+      if (firstPerson) {
+        (this._beamDir ??= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(this.ctx.camera.quaternion);
+        this.beams.fire(e.origin, this._camPos, this._beamDir, 0.35 + 0.65 * k, col, opt);
+      } else this.beams.fire(e.origin, e.origin, e.dir, 0.35 + 0.65 * k, col, opt);
+      return;
+    }
     this.muzzleFlash({
       position: e.origin,
       direction: e.dir,
@@ -409,7 +426,6 @@ export class FxSystem {
       scale: e.flashScale,
     });
     // a railgun's bolt: from the gun to where the shot stops (through one wall)
-    const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
     if (wid === 'rail') {
       if (firstPerson) {
         (this._beamDir ??= new THREE.Vector3()).set(0, 0, -1).applyQuaternion(this.ctx.camera.quaternion);

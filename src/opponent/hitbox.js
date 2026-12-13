@@ -23,10 +23,15 @@ export const HITBOX = {
 export const MAX_HP = 100;
 export const HEADSHOT_MULT = 2;
 
-/** One hit. Returns the new hp, whether this hit killed, and damage actually dealt. */
-export function applyDamage(hp, base, part) {
+/**
+ * One hit. Returns the new hp, whether this hit killed, and damage actually dealt.
+ * `def` (the weapon) may carry `headMult` (its own headshot multiplier) and
+ * `execute: { below, mult }` (more damage to a target under `below` of full hp).
+ */
+export function applyDamage(hp, base, part, def) {
   if (hp <= 0) return { hp: 0, killed: false, amount: 0 };
-  const raw = part === 'head' ? base * HEADSHOT_MULT : base;
+  let raw = part === 'head' ? base * (def?.headMult ?? HEADSHOT_MULT) : base;
+  if (def?.execute && hp <= MAX_HP * def.execute.below) raw *= def.execute.mult;
   const amount = Math.min(hp, raw);
   const next = hp - amount;
   return { hp: next, killed: next <= 0, amount };

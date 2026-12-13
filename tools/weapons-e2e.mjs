@@ -216,6 +216,43 @@ if (rFull.none || rFull.charge < 0.95 || rFull.beams < 1) fail(`full rail charge
 if (!(rFull.speed < 0.8)) fail('charging did not slow the shooter');
 if (rTap.none || rTap.charge > 0.3) fail(`tap rail ${JSON.stringify(rTap)}`);
 
+// ---- execution beam: 20 ticks a second, heats up on target, triple damage under half hp ----
+await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primary: 'beam' }));
+await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'beam' && w.canFire(); }, null, { timeout: 30000 });
+await p.evaluate(() => {
+  const e = window.__ENGINE__; const pl = e.ctx.peek('player'); const pr = e.ctx.peek('practice');
+  pr.avatar.setAlive(true); pr.dummy.hp = 100;
+  const a = pr.avatar.position; const ph = e.ctx.peek('physics'); const V = pl.position.constructor;
+  for (let k = 0; k < 16; k++) {
+    const ang = (k / 16) * Math.PI * 2; const x = a.x + Math.cos(ang) * 8, z = a.z + Math.sin(ang) * 8;
+    const gy = e.ctx.peek('world').groundHeight(x, z);
+    if (ph.lineOfSight(new V(x, gy + 1.6, z), new V(a.x, a.y + 1.15, a.z))) { pl.movement.teleport(x, gy + 0.03, z); pl.movement.velocity?.set?.(0, 0, 0); return; }
+  }
+});
+await frames(4);
+await p.evaluate(() => {
+  window.__beam = []; const c = window.__ENGINE__.ctx; const pr = c.peek('practice');
+  window.__beamOff = c.events.on('damage:dealt', (ev) => { if (ev.target === pr.dummy) window.__beam.push([+(c.time.elapsed).toFixed(2), +ev.amount.toFixed(1), pr.dummy.hp]); });
+});
+for (let i = 0; i < 4; i++) { await aim(1.0); await frames(1); }
+await p.keyboard.down('KeyF');
+const t0 = Date.now();
+while (Date.now() - t0 < 1500) { await aim(1.0); await frames(1); }
+await p.keyboard.up('KeyF');
+const beam = await p.evaluate(() => { window.__beamOff(); const fx = window.__ENGINE__.ctx.peek('fx'); return { hits: window.__beam, beams: fx.beams.stats.fired }; });
+console.log('beam', JSON.stringify({ n: beam.hits.length, first: beam.hits.slice(0, 3), last: beam.hits.slice(-3), beams: beam.beams }));
+{
+  const h = beam.hits;
+  if (h.length < 6) fail(`beam landed only ${h.length} ticks`);
+  else {
+    if (!(h[0][1] < 6)) fail(`beam should start cool (${h[0][1]})`);
+    if (!(Math.max(...h.map((x) => x[1])) >= 15)) fail('beam never ramped/executed past 15 a tick');
+    if (h[h.length - 1][2] > 0) fail(`beam did not finish the dummy (hp ${h[h.length - 1][2]})`);
+    const dur = h[h.length - 1][0] - h[0][0];
+    console.log('beam time to kill', dur.toFixed(2), 's');
+  }
+}
+
 // ---- grapple revolver: the aim button throws the hook, the rope pulls the player in -----
 await p.evaluate(() => { const w = window.__ENGINE__.ctx.peek('weapons'); w.setLoadout('rifle', 'hook'); w.setWeapon('hook'); });
 await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'hook' && w.canFire(); }, null, { timeout: 30000 });

@@ -17,7 +17,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -209,6 +209,11 @@ export class WeaponSystem {
     );
     this._off.push(ctx.events.on('player:jump', () => this.viewmodel.jump()));
     this._off.push(ctx.events.on('loadout:set', (e) => this.setLoadout(e?.primary)));
+    // a ramping beam counts its own hits on a body (the round is gone in the same step it is fired)
+    this._ramp = 0;
+    this._off.push(ctx.events.on('bullet:impact', (e) => {
+      if (e?.actor && !e.exit && this.current?.ramp && this._sinceShot < 0.1 && e.actor !== this.player) this._sinceRampHit = 0;
+    }));
     this.grapple = new Grapple(ctx, this.physics);
     this._grappleCfg = WEAPON_DEFS.hook.grapple;
     this._hand = new THREE.Vector3();
@@ -489,7 +494,8 @@ export class WeaponSystem {
     cam.updateMatrixWorld();
     this._camDir.set(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
     this._dir.copy(this._camDir);
-    const charged = def.chargeTime ? this._charge : 1;
+    // the railgun's charge, or a ramping beam's heat: both scale the damage between damageMin and damage
+    const charged = def.chargeTime ? this._charge : def.ramp ? this._ramp : 1;
     this._chargeShot = charged;
     const spreadRad = (this._spread + (this._fanShot ? def.fan.spread : 0)) * DEG * (def.chargeTime ? 1 - 0.9 * charged : 1);
     if (spreadRad > 1e-5) {
@@ -571,7 +577,7 @@ export class WeaponSystem {
     this._fireSeed = seed;
 
     // Shell leaves the port shortly after the shot, once the bolt is back.
-    if (!def.revolver) this._queueShell(Math.min(0.05, this._fireTimer * 0.45));
+    if (!def.revolver && !def.noShells) this._queueShell(Math.min(0.05, this._fireTimer * 0.45));
     return true;
   }
 
@@ -607,6 +613,20 @@ export class WeaponSystem {
     this.ctx.events.emit('player:blast', { vx, vy, vz });
   }
 
+  /**
+   * A ramping beam heats up while it stays on a target: `ramp.time` seconds of
+   * hits to full damage, back to the bottom after `ramp.reset` s off target.
+   */
+  _rampStep(dt, def) {
+    this._sinceRampHit = (this._sinceRampHit ?? 10) + dt;
+    if (!def.ramp) {
+      this._ramp = 0;
+      return;
+    }
+    if (this._sinceRampHit > def.ramp.reset) this._ramp = 0;
+    else if (this._sinceShot < 0.1) this._ramp = Math.min(1, this._ramp + dt / def.ramp.time);
+  }
+
   /** The railgun's coils: a low idle glow that climbs with the charge and flares on the shot. */
   _chargeGlow(dt) {
     const m = this.mats?.cache?.get('rail:glow');
@@ -615,6 +635,15 @@ export class WeaponSystem {
     if (this._sinceShot < 0.02 && this.activeId === 'rail') this._railFlash = 1;
     m.emissive.copy(m.color);
     m.emissiveIntensity = 0.5 + 3.2 * this._charge * this._charge + 4 * this._railFlash;
+  }
+
+  /** The beam projector's core: dim at rest, bright while it fires, white-hot as it ramps. */
+  _beamGlow() {
+    const m = this.mats?.cache?.get('beam:glow');
+    if (!m) return;
+    const on = this.activeId === 'beam' && this._sinceShot < 0.08;
+    m.emissive.copy(m.color);
+    m.emissiveIntensity = 0.6 + (on ? 1.6 + 3 * this._ramp : 0);
   }
 
   _queueShell(delay) {
@@ -845,6 +874,7 @@ export class WeaponSystem {
 
     this._sinceShot += dt;
     if (this._fireTimer > 0) this._fireTimer -= dt;
+    this._rampStep(dt, def);
     if (this._boltIn > 0) {
       this._boltIn -= dt;
       if (this._boltIn <= 0) {
@@ -1032,6 +1062,7 @@ export class WeaponSystem {
     if (!vm) return;
     vm.update(dt, this._state);
     this._chargeGlow(dt);
+    this._beamGlow();
 
     // ---- muzzle flash / audio, now that the pose is final ---------------
     if (this._pendingShots > 0) {
@@ -1041,7 +1072,7 @@ export class WeaponSystem {
       this._firePayload.weapon = def;
       this._firePayload.skinFx = this._shotFx(def.id);
       this._firePayload.seed = this._fireSeed >>> 0;
-      this._firePayload.charge = def.chargeTime ? this._chargeShot : 1;
+      this._firePayload.charge = def.chargeTime ? this._chargeShot : def.ramp ? this._ramp : 1;
       for (let i = 0; i < this._pendingShots; i++) {
         ctx.events.emit('weapon:fire', this._firePayload);
       }

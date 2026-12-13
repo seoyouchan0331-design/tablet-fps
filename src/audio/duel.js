@@ -75,7 +75,7 @@ const PUMP_SLICES = {
 };
 /** The pump recording is hot (RMS ~8 dB over the shot): keep it ~14 dB under the shotgun's blast. */
 const PUMP_LEVEL = 0.09;
-const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, lmg: RELOAD_SLICES_RIFLE, kick: RELOAD_SLICES_RIFLE, rail: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
+const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, lmg: RELOAD_SLICES_RIFLE, kick: RELOAD_SLICES_RIFLE, rail: RELOAD_SLICES_RIFLE, beam: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
 const RELOAD_FILE_LEVEL = 0.55;
 const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
 
@@ -380,8 +380,12 @@ export class DuelAudioSystem {
       this._melee(e.kind === 'heavy' ? 'heavy' : 'light', e.remote ? e.origin : null);
       return;
     }
-    const prof = profileFor(e.weapon);
     const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
+    if (wid === 'beam') {
+      this._beamTick(e);
+      return;
+    }
+    const prof = profileFor(e.weapon);
     const alias = SHOT_ALIAS[wid];
     const id = alias?.[0] ?? Object.keys(SHOT_PROFILES).find((k) => SHOT_PROFILES[k] === prof) ?? 'rifle';
     const file = this._files.shots[id];
@@ -530,9 +534,41 @@ export class DuelAudioSystem {
   }
 
   /** Other players' footsteps from how far each avatar has moved on the ground. */
+  /**
+   * The execution beam has no shot: my own beam is a looped hum that climbs in
+   * pitch as it heats up and dies a moment after the trigger lets go; someone
+   * else's crackles from where they stand every few ticks.
+   */
+  _beamTick(e) {
+    const fx = this._files.fx;
+    if (e.remote) {
+      this._beamN = (this._beamN ?? 0) + 1;
+      if (this._beamN % 4 === 0 && fx.laser_fire) this._voice(fx.laser_fire, e.origin, 0.35, 1.9, 30);
+      return;
+    }
+    const now = this.ctx.time.elapsed;
+    this._beamUntil = now + 0.1;
+    if (!this._beamV && fx.laser_hum) {
+      this._beamV = this._voice(fx.laser_hum, null, 0.5, 1);
+      if (this._beamV) this._beamV.src.loop = true;
+      if (fx.laser_fire) this._voice(fx.laser_fire, null, 0.4, 1.7);
+    }
+    if (this._beamV) this._beamV.src.playbackRate.setTargetAtTime(1 + 0.6 * (e.charge ?? 0), this._beamV.g.context.currentTime, 0.05);
+  }
+
+  _beamStop() {
+    if (!this._beamV || this.ctx.time.elapsed < this._beamUntil) return;
+    const { src, g } = this._beamV;
+    const t = g.context.currentTime;
+    g.gain.setTargetAtTime(0, t, 0.03);
+    try { src.stop(t + 0.15); } catch { /* already stopped */ }
+    this._beamV = null;
+  }
+
   update(dt) {
     if (!this.running) return;
     this._laser(dt);
+    this._beamStop();
     const others = this.ctx.peek('opponent')?.others ?? [];
     const steps = this._oppSteps ?? (this._oppSteps = new Map());
     for (const r of others) {

@@ -428,6 +428,53 @@ WEAPON_DEFS.rail = {
 };
 
 /**
+ * Execution beam: a short continuous beam (20 ticks a second, 24 m) that heats
+ * up while it stays on a body, 4 to 10 a tick over 0.45 s, and back to the
+ * bottom 0.25 s after it slips off. Anyone under half health takes triple:
+ * once the beam has a target down to 50 it finishes them in a blink. No
+ * headshot bonus: it is a tracking weapon, not a flick one.
+ */
+WEAPON_DEFS.beam = {
+  ...RIFLE,
+  id: 'beam',
+  label: 'EX-9 VERDICT',
+  class: 'beam',
+  caliber: 'cell',
+  rpm: 1200, // 20 ticks a second
+  modes: ['auto'],
+  burstCount: 1,
+  burstRpm: 1200,
+  magSize: 100, // 5 s of beam
+  reserve: 200,
+  muzzleVelocity: 4000,
+  damage: 10, // per tick at full heat (the host caps a claim at this)
+  damageMin: 4,
+  ramp: { time: 0.45, reset: 0.25 },
+  execute: { below: 0.5, mult: 3 },
+  headMult: 1,
+  penetration: 0.2,
+  dropoff: 1,
+  maxRange: 24,
+  dragK: 0,
+  tracerEvery: 1000000, // the beam is drawn by fx/beam.js
+  spreadHip: 0.7,
+  spreadAds: 0.25,
+  spreadPerShot: 0,
+  spreadMax: 0.7,
+  spreadDecay: 6,
+  recoil: { ...RIFLE.recoil, pitch: 0.0006, yaw: 0.0004, kickBack: 0.004, kickUp: 0.001, roll: 0.004, punch: 0.08, weight: 1.2,
+    patternLength: 8, patternSeed: 0x51e9b3, climbShape: [1], drift: 0.2 },
+  shake: 0.02,
+  adsTime: 0.24,
+  adsFov: 0.85,
+  reloadTac: 2.2,
+  reloadEmpty: 2.5,
+  drawTime: 0.6,
+  magLen: 0.1,
+  noShells: true,
+};
+
+/**
  * Kick shotgun: two shells, and every shot throws the shooter the other way.
  * Fired at the floor it is a rocket jump, in the air a second jump, at a
  * wall a dash. 7 pellets x 18: a kill up close with most of them, weak past

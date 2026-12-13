@@ -698,7 +698,7 @@ export class MatchSystem {
     if (!res.ok) return;
     if (!this._hits.take(c.shooter, c.seq, maxHits)) return; // shot already used up
     const base = Math.min(Number(c.amount) || 0, def?.damage ?? 40);
-    const r = applyDamage(this.hp[c.target], base, c.part);
+    const r = applyDamage(this.hp[c.target], base, c.part, def);
     this.hp[c.target] = r.hp;
     const body = { victim: c.target, amount: r.amount, headshot: c.part === 'head', killed: r.killed, hp: { ...this.hp }, from: c.from, weapon: c.weapon };
     this._send(MSG.HP, body);

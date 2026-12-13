@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MASK } from '../physics/surfaces.js';
 
-const POOL = 4;
+const POOL = 8;
 const LIFE = 0.4;
 const MAX_DIST = 160;
 
@@ -36,17 +36,21 @@ export class Beams {
       g.frustumCulled = false;
       core.frustumCulled = sheath.frustumCulled = false;
       scene.add(g);
-      this.items.push({ g, core, sheath, t: 0, len: 1, w: 1 });
+      this.items.push({ g, core, sheath, t: 0, len: 1, w: 1, life: LIFE, coreW: 1, base: 0.35 });
     }
     this._n = 0;
     this.stats = { fired: 0 };
   }
 
   /** Where a piercing shot from `from` along `dir` stops: the far side of the first wall, then the next surface. */
-  endPoint(from, dir, out) {
+  endPoint(from, dir, out, pierce = true, maxDist = MAX_DIST) {
     const ph = this.physics;
-    let d = MAX_DIST;
-    if (ph?.raycast) {
+    let d = maxDist;
+    if (ph?.raycast && !pierce) {
+      // a beam that stops at the first thing it meets, people included
+      const h = ph.raycast(from, dir, maxDist, ph.MASK?.BULLET ?? MASK.WORLD);
+      if (h?.hit) d = h.distance;
+    } else if (ph?.raycast) {
       const h1 = ph.raycast(from, dir, MAX_DIST, MASK.WORLD);
       if (h1?.hit) {
         const d1 = h1.distance;
@@ -63,9 +67,9 @@ export class Beams {
    * (`aimFrom`, `aimDir`: the eye and the crosshair for the shooter, the gun
    * itself for anyone else). `charge` 0..1 sets its width and brightness.
    */
-  fire(from, aimFrom, aimDir, charge = 1, color = 0x1fa8ff) {
+  fire(from, aimFrom, aimDir, charge = 1, color = 0x1fa8ff, opt = null) {
     const it = this.items[this._n++ % POOL];
-    this.endPoint(aimFrom, aimDir, _b);
+    this.endPoint(aimFrom, aimDir, _b, opt?.pierce ?? true, opt?.maxDist ?? MAX_DIST);
     _a.copy(from);
     const len = _a.distanceTo(_b);
     _mid.addVectors(_a, _b).multiplyScalar(0.5);
@@ -73,8 +77,11 @@ export class Beams {
     it.g.position.copy(_mid);
     it.g.quaternion.copy(_q);
     it.len = Math.max(0.01, len);
-    it.w = 0.5 + 0.5 * charge;
-    it.t = LIFE;
+    it.w = (0.5 + 0.5 * charge) * (opt?.width ?? 1);
+    it.life = opt?.life ?? LIFE;
+    it.t = it.life;
+    it.coreW = opt?.core ?? 1;
+    it.base = opt?.base ?? 0.35;
     it.sheath.material.color.setHex(color);
     it.g.visible = true;
     this._apply(it);
@@ -82,9 +89,9 @@ export class Beams {
   }
 
   _apply(it) {
-    const k = it.t / LIFE; // 1 -> 0
-    const w = it.w * (0.35 + 0.65 * k);
-    it.core.scale.set(0.016 * w, it.len, 0.016 * w);
+    const k = it.t / it.life; // 1 -> 0
+    const w = it.w * (it.base + (1 - it.base) * k);
+    it.core.scale.set(0.016 * w * it.coreW, it.len, 0.016 * w * it.coreW);
     it.sheath.scale.set(0.05 * w, it.len, 0.05 * w);
     it.core.material.opacity = Math.min(1, 1.6 * k);
     it.sheath.material.opacity = 0.85 * k;

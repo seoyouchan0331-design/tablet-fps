@@ -804,7 +804,8 @@ export class PartySystem {
 
   /** Accepted damage (a player's claim or a bot's shot) -> HP, broadcast, maybe a kill. */
   _hostDamage(shooter, target, base, part, from, weapon) {
-    const r = applyDamage(this.hp[target] ?? MAX_HP, base, part);
+    const def = typeof weapon === 'string' && weapon !== 'knife' ? this.ctx.peek('weapons')?.states?.get(weapon)?.def : null;
+    const r = applyDamage(this.hp[target] ?? MAX_HP, base, part, def);
     this.hp[target] = r.hp;
     const m = { type: 'p.hp', victim: target, attacker: shooter, amount: r.amount, hp: r.hp, headshot: part === 'head', killed: r.killed, from, weapon };
     this.link.broadcast(m);
