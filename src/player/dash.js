@@ -25,6 +25,11 @@ export class Dash {
     return Math.max(0, this.lastCooldown - (now - this._start));
   }
 
+  /** Ready again at once (a GALE CUT kill). */
+  reset() {
+    this._start = -Infinity;
+  }
+
   /** Direction need not be normalised; a zero direction is refused. */
   tryStart(now, dirX, dirZ, cooldown = this.cooldown) {
     const len = Math.hypot(dirX, dirZ);

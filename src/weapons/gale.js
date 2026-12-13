@@ -33,6 +33,8 @@ export class GaleCut {
     this._off = [
       ev.on('player:gale', (e) => this._start(e)),
       ev.on('player:gale-end', () => this._sweep(true)),
+      // a kill (any weapon) while the rush is cooling down: the cooldown resets at once
+      ev.on('damage:dealt', (e) => this._onKill(e)),
     ];
   }
 
@@ -44,6 +46,15 @@ export class GaleCut {
     // announce the rush (the others see and hear it); hits come as their own shots
     this.ctx.events.emit('weapon:fire', this._fireEv);
     this.ctx.peek('weapons')?.viewmodel?.play('gale'); // the star hand drops out of the way of the blade
+  }
+
+  _onKill(e) {
+    const pl = this.ctx.peek('player');
+    const dash = pl?.movement?.dash;
+    if (!e?.killed || !dash || e.target === pl || dash.lastCooldown !== GALE.cooldown) return;
+    dash.reset();
+    this.stats.resets = (this.stats.resets ?? 0) + 1;
+    this.ctx.events.emit('gale:reset');
   }
 
   _chest(out, feet) {

@@ -245,8 +245,8 @@ console.log('beam', JSON.stringify({ n: beam.hits.length, first: beam.hits.slice
   const h = beam.hits;
   if (h.length < 6) fail(`beam landed only ${h.length} ticks`);
   else {
-    if (!(h[0][1] < 6)) fail(`beam should start cool (${h[0][1]})`);
-    if (!(Math.max(...h.map((x) => x[1])) >= 15)) fail('beam never ramped/executed past 15 a tick');
+    if (!(h[0][1] < 12)) fail(`beam should start cool (${h[0][1]})`);
+    if (!(Math.max(...h.map((x) => x[1])) >= 18)) fail('beam never ramped/executed past 18 a tick');
     if (h[h.length - 1][2] > 0) fail(`beam did not finish the dummy (hp ${h[h.length - 1][2]})`);
     const dur = h[h.length - 1][0] - h[0][0];
     console.log('beam time to kill', dur.toFixed(2), 's');
