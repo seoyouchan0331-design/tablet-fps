@@ -253,6 +253,25 @@ console.log('beam', JSON.stringify({ n: beam.hits.length, first: beam.hits.slice
   }
 }
 
+// ---- TRI-STAR: FIRE throws three in a line, the aim button three in a fan; each star is drawn in flight ----
+await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primary: 'star' }));
+await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'star' && w.canFire(); }, null, { timeout: 30000 });
+const starRun = (alt) => p.evaluate((alt) => new Promise((done) => {
+  const c = window.__ENGINE__.ctx; const w = c.peek('weapons'); const fx = c.peek('fx');
+  const f0 = w.sim.stats.fired; const m0 = w.state.mag + (w.state.chambered ? 1 : 0); let drawn = 0;
+  const tick = setInterval(() => { drawn = Math.max(drawn, fx.stars.stats.drawn); }, 5);
+  if (alt) w._altFanThrow(w.current);
+  else { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' })), 40); }
+  setTimeout(() => { clearInterval(tick); done({ fired: w.sim.stats.fired - f0, used: m0 - w.state.mag - (w.state.chambered ? 1 : 0), drawn }); }, 700);
+}), alt);
+const sv = await starRun(false);
+await p.waitForTimeout(800);
+const sf = await starRun(true);
+console.log('star', JSON.stringify({ volley: sv, fan: sf }));
+if (sv.fired !== 3 || sv.used !== 3) fail(`star volley ${JSON.stringify(sv)}`);
+if (sf.fired !== 3 || sf.used !== 3) fail(`star fan ${JSON.stringify(sf)}`);
+if (!(sv.drawn >= 1 && sf.drawn >= 2)) fail('stars not drawn in flight');
+
 // ---- grapple revolver: the aim button throws the hook, the rope pulls the player in -----
 await p.evaluate(() => { const w = window.__ENGINE__.ctx.peek('weapons'); w.setLoadout('rifle', 'hook'); w.setWeapon('hook'); });
 await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'hook' && w.canFire(); }, null, { timeout: 30000 });

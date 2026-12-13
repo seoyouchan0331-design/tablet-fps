@@ -75,7 +75,7 @@ const PUMP_SLICES = {
 };
 /** The pump recording is hot (RMS ~8 dB over the shot): keep it ~14 dB under the shotgun's blast. */
 const PUMP_LEVEL = 0.09;
-const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, lmg: RELOAD_SLICES_RIFLE, kick: RELOAD_SLICES_RIFLE, rail: RELOAD_SLICES_RIFLE, beam: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
+const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, lmg: RELOAD_SLICES_RIFLE, kick: RELOAD_SLICES_RIFLE, rail: RELOAD_SLICES_RIFLE, beam: RELOAD_SLICES_RIFLE, star: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
 const RELOAD_FILE_LEVEL = 0.55;
 const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
 
@@ -383,6 +383,15 @@ export class DuelAudioSystem {
     const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
     if (wid === 'beam') {
       this._beamTick(e);
+      return;
+    }
+    // a thrown star: a sharp whoosh, no gunshot
+    if (wid === 'star') {
+      const fx = this._files.fx;
+      const at = e.remote ? e.origin : null;
+      this._n++;
+      if (fx.knife_light) this._voice(fx.knife_light, at, e.remote ? 0.7 : 0.55, 1.45 + ((this._n * 0.37) % 1) * 0.15, 25);
+      if (fx['bf/clack1'] && !e.remote) this._voice(fx['bf/clack1'], null, 0.25, 1.6);
       return;
     }
     const prof = profileFor(e.weapon);

@@ -1947,6 +1947,46 @@ def beam():
     parts.update(ar_moving(charging=False))
     return parts
 
+# --------------------------------------------------------------------- star --
+def _qbez(p0, p1, p2, n):
+    return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+             (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in [i / n for i in range(n)]]
+
+def blade_outline(k=1.0, s=1.0):
+    """One hooked star blade (fx/stars.js bladeShape), +v outward, as a closed [u, v] polygon."""
+    a, c1, b = (-0.34 * k, 0.28), (-0.08 * k, 0.62), (0.42 * k, 1.0)
+    c2, d = (0.12 * k, 0.6), (0.3 * k, 0.24)
+    pts = _qbez(a, c1, b, 6) + _qbez(b, c2, d, 6) + [d]
+    return [(u * s, v * s) for u, v in pts]
+
+def flat_poly(pts, y0, y1, mat, cx=0.0, cz=0.0, rot=0.0, **kw):
+    """A [u, v] outline lying flat (game xz plane, v toward -z before `rot`), from y0 to y1."""
+    cr, sr = math.cos(rot), math.sin(rot)
+    xz = [(cx + u * cr - v * sr, cz - (u * sr + v * cr)) for u, v in pts]
+    n = len(xz)
+    v = [B(x, y0, z) for x, z in xz] + [B(x, y1, z) for x, z in xz]
+    f = [list(range(n)), list(range(n, 2 * n))[::-1]]
+    for i in range(n):
+        j = (i + 1) % n
+        f.append([i, n + i, n + j, j])
+    o = tag(mesh_obj('flat', v, f), mat, **kw)
+    # face winding depends on the outline's direction: let Blender sort the normals out
+    activate(o)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
+    return o
+
+def star_flat(out, r, x, y, z, edge, spin=0.0):
+    """A three-bladed star lying flat at (x, y, z), radius r: gunmetal blades over green cutting edges,
+    a dark hub with a glowing ring (the user's TRI-STAR design)."""
+    for i in range(3):
+        rot = spin + i * 2 * math.pi / 3
+        out.append(flat_poly(blade_outline(1.15, r * 1.12), y - 0.0035, y + 0.0035, edge, cx=x, cz=z, rot=rot - 0.16, bevel=0.0006))
+        out.append(flat_poly(blade_outline(1.0, r), y - 0.005, y + 0.005, 'lp_metal', cx=x, cz=z, rot=rot, bevel=0.0012))
+    out.append(rod_y('lp_dark', r * 0.34, y - r * 0.11, y + r * 0.11, x=x, z=z, seg=16, bevel=0.001))
+    out.append(rod_y('lp_glow', r * 0.23, y + r * 0.11, y + r * 0.125, x=x, z=z, seg=16, bevel=0))
+    out.append(rod_y('lp_dark', r * 0.15, y + r * 0.11, y + r * 0.13, x=x, z=z, seg=16, bevel=0))
+
 HOOK_HINGE = (0.0, 0.0, -0.04)      # lowpoly.js HOOK_HINGE: the break-top hinge
 HOOK_HAMMER = (0.0, 0.03, 0.05)     # lowpoly.js HOOK_HAMMER: the hammer pivot
 

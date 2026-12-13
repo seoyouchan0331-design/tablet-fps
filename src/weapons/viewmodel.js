@@ -51,7 +51,9 @@ const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 /** Guns held one-handed: the support hand only shows while a clip uses it. */
-const ONE_HAND = new Set(['pistol', 'hook']);
+const ONE_HAND = new Set(['pistol', 'hook', 'star']);
+/** The shooting hand's pose when it is not on a grip: thrown stars are pinched between the fingers. */
+const REST_POSE = { star: 'pinch' };
 /** Break-top revolver: how far the barrel tips open (rad), and how far the hammer falls on a shot. */
 const BREAK_OPEN = 1.05;
 const HAMMER_FALL = 0.62;
@@ -478,6 +480,7 @@ export class Viewmodel {
       shell: model.shell,
       lhandPose: ONE_HAND.has(model.id) ? 'cup' : 'clamp',
       oneHand: ONE_HAND.has(model.id),
+      rpose: REST_POSE[model.id] ?? null,
       // break-top revolver: hinge, the cylinder's live rear face, the hammer that falls and re-cocks
       breakPivot: n.breakPivot ? new THREE.Vector3().fromArray(n.breakPivot.pos) : null,
       seatLive: new THREE.Vector3(),
@@ -1126,7 +1129,7 @@ export class Viewmodel {
       this.armR.solve(this._handPos, this._handQuat);
       if (r.pose === 'grip') this.armR.setTrigger(0);
     } else {
-      const rp = (res.active && res.parts.rpose) || 'grip';
+      const rp = (res.active && res.parts.rpose) || w.rpose || 'grip';
       if (this.armR.pose !== rp) this.armR.setPose(rp);
       this._handPos.fromArray(gR.pos);
       handBasis(this._handQuat, gR.finger ?? [0, -0.35, -0.94], gR.back ?? [0.95, 0.25, 0.18]);

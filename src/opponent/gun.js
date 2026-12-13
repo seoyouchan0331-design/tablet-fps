@@ -11,7 +11,7 @@ import { LOWPOLY_PALETTE, paintSlot } from '../weapons/materials.js';
 import { slotOf, modelOf } from '../weapons/skins.js';
 import { shadeMaterial, withShadeUv } from '../weapons/models/sculpted.js';
 
-export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'pistol', 'hook'];
+export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'pistol', 'hook'];
 
 /** Where the hands go on each gun (weapon-local metres). */
 export const HOLD = {
@@ -21,6 +21,7 @@ export const HOLD = {
   sniper: { right: [0.0, -0.035, 0.06], left: [0.0, 0.05, -0.3], mag: [0.0, -0.06, -0.06] },
   rail: { right: [0.0, -0.035, 0.06], left: [0.0, 0.045, -0.26], mag: [0.0, -0.06, -0.06] },
   beam: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.24], mag: [0.0, -0.06, -0.06] },
+  star: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.2], mag: [0.0, -0.06, -0.06] },
   kick: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.2], mag: [0.0, -0.06, -0.06] },
   lmg: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.27], mag: [0.03, -0.06, -0.06] },
   pistol: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },

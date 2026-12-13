@@ -444,8 +444,8 @@ WEAPON_DEFS.beam = {
   modes: ['auto'],
   burstCount: 1,
   burstRpm: 1200,
-  magSize: 100, // 5 s of beam
-  reserve: 200,
+  magSize: 200, // 10 s of beam
+  reserve: 400,
   muzzleVelocity: 4000,
   damage: 10, // per tick at full heat (the host caps a claim at this)
   damageMin: 4,
@@ -471,6 +471,58 @@ WEAPON_DEFS.beam = {
   reloadEmpty: 2.5,
   drawTime: 0.6,
   magLen: 0.1,
+  noShells: true,
+};
+
+/**
+ * Thrown stars (TRI-STAR): three shurikens held between the fingers of the
+ * right hand. FIRE throws three in a line, one flick each (hold to keep
+ * throwing); the aim button sweeps the hand and throws three at once in a
+ * fan. Stars fly flat (no drop) at 90 m/s: lead a moving target past a few
+ * metres. 30 a star, 60 to the head: a volley of three kills up close.
+ */
+WEAPON_DEFS.star = {
+  ...WEAPON_DEFS.pistol,
+  id: 'star',
+  label: 'TRI-STAR',
+  class: 'star',
+  caliber: 'star',
+  thrown: true, // no gun: the hand holds the stars (weapons/star-clips.js)
+  rpm: 120,
+  modes: ['burst'],
+  burstCount: 3,
+  burstRpm: 900, // 0.067 s between the stars of a volley
+  burstDelay: 0.42,
+  burstHold: true,
+  altFan: { count: 3, angle: 5, delay: 0.55 },
+  altLabel: 'FAN',
+  magSize: 24,
+  reserve: 96,
+  noChamber: true,
+  muzzleVelocity: 90,
+  gravity: 0,
+  projectile: 'star', // fx/stars.js draws each one in flight
+  damage: 30,
+  penetration: 0,
+  dropoff: 1,
+  maxRange: 70,
+  dragK: 0,
+  tracerEvery: 1000000,
+  spreadHip: 0.5,
+  spreadAds: 0.5,
+  spreadPerShot: 0,
+  spreadMax: 0.5,
+  spreadDecay: 6,
+  recoil: { ...WEAPON_DEFS.pistol.recoil, pitch: 0.004, yaw: 0.002, kickBack: 0.0, kickUp: 0.0, roll: 0.0, punch: 0.25, weight: 1,
+    flip: 0, patternLength: 3, patternSeed: 0x7a31c5 },
+  shake: 0.02,
+  hipPos: [0.12, -0.15, -0.36],
+  reloadTac: 1.2,
+  reloadEmpty: 1.2,
+  drawTime: 0.45,
+  holsterTime: 0.3,
+  inspectTime: 2.4,
+  magLen: 0.04,
   noShells: true,
 };
 

@@ -49,6 +49,7 @@ const CARDS = [
   ['kick', 'KICK', '2 shells · every shot throws you back'],
   ['rail', 'RAILGUN', 'Hold to charge · pierces a wall'],
   ['beam', 'BEAM', 'Heats up on target · x3 under half HP'],
+  ['star', 'TRI-STAR', '3 stars a throw · aim button fans them'],
 ];
 
 export class LoadoutPicker {

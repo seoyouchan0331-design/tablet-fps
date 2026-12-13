@@ -888,6 +888,7 @@ export const LOWPOLY_PALETTE = {
   lp_accent_kick: [0xff5fa8, 0.45, 0.05],
   lp_accent_rail: [0x3a8dff, 0.45, 0.05],
   lp_accent_beam: [0x8a4dff, 0.45, 0.05],
+  lp_accent_star: [0x3ddc3d, 0.45, 0.05],
   lp_accent_hook: [0xffa53a, 0.45, 0.05],
 };
 

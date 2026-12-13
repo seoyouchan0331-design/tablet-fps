@@ -11,6 +11,7 @@ import { spawnImpact } from './impacts.js';
 import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
 import { Beams } from './beam.js';
+import { Stars } from './stars.js';
 
 /** Execution beam colours: cool violet when it starts, white-hot crimson at full heat. */
 const BEAM_COLD = new THREE.Color(0x9a5cff);
@@ -174,6 +175,8 @@ export class FxSystem {
     on('bullet:tracer', (e) => this.tracer(e.from, e.to, e.speed, e.skinFx));
     on('weapon:fire', (e) => this.onWeaponFire(e));
     this.beams = new Beams(ctx.scene, ctx.peek('physics'));
+    this.stars = new Stars(ctx.scene, ctx.peek('physics'));
+    on('projectile:stuck', (e) => this.stars.stick(e.pos, e.dir, e.actor));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
     on('actor:death', (e) => this.onActorDeath(e));
@@ -406,6 +409,11 @@ export class FxSystem {
     const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
     // the execution beam: no flash, a live beam from the gun to what it touches,
     // fatter and hotter as it ramps up (each tick refreshes it, so held it stays lit)
+    // a thrown star: no flash; mine are drawn off the real rounds, someone else's from their gun
+    if (wid === 'star') {
+      if (!firstPerson || e.remote) this.stars.throwRemote(e.origin, e.dir);
+      return;
+    }
     if (wid === 'beam') {
       const k = e.charge ?? 0;
       const col = BEAM_COLD.clone().lerp(BEAM_HOT, k).getHex();
@@ -819,6 +827,7 @@ export class FxSystem {
     this.lights.update(dt);
     this.viewLights?.update(dt);
     this.beams?.update(dt);
+    this.stars?.update(dt, this.ctx.peek('weapons')?.sim);
     this._runScript(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, this.now, ctx.camera, ctx.scene);
@@ -1304,6 +1313,7 @@ export class FxSystem {
 
   dispose() {
     this.beams?.dispose();
+    this.stars?.dispose();
     for (const off of this._off ?? []) off();
     this._off = [];
     this._hazeOff?.();

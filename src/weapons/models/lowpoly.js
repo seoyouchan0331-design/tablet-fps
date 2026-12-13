@@ -26,7 +26,7 @@ import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } 
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
-const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, hook: buildPistol };
+const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol };
 /** Muzzle crown z for the guns that override the rifle's. */
 export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172 };
 
@@ -492,6 +492,64 @@ function beamBody() {
   reticle(a, 0, 0.146, -0.024);
   return a;
 }
+/** A three-bladed star facing the eye (+z), radius `r`, turned `spin` about its axis and leaned `tilt` about y. */
+function starFace(a, r, x, y, z, spin = 0, tilt = 0) {
+  const sh = (k) => {
+    const s = new THREE.Shape();
+    s.moveTo(-0.34 * k, 0.28);
+    s.quadraticCurveTo(-0.08 * k, 0.62, 0.42 * k, 1.0);
+    s.quadraticCurveTo(0.12 * k, 0.6, 0.3 * k, 0.24);
+    s.lineTo(-0.34 * k, 0.28);
+    return s;
+  };
+  const geo = (k, d) => {
+    const g = new THREE.ExtrudeGeometry(sh(k), { depth: d, bevelEnabled: false, curveSegments: 5 });
+    g.translate(0, 0, -d / 2);
+    return g;
+  };
+  const gb = geo(1, 0.1), ge = geo(1.15, 0.07);
+  ge.scale(1.12, 1.12, 1);
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, tilt, 0)), new THREE.Vector3(r, r, r));
+  const put = (g, mat, rz) => {
+    const c = g.clone().applyMatrix4(new THREE.Matrix4().makeRotationZ(rz)).applyMatrix4(m);
+    a.add(c, mat);
+  };
+  for (let i = 0; i < 3; i++) {
+    const rz = spin + (i / 3) * Math.PI * 2;
+    put(gb, 'lp_metal', rz);
+    put(ge, 'lp_accent', rz - 0.16);
+  }
+  const hub = new THREE.CylinderGeometry(0.34, 0.34, 0.2, 14);
+  hub.rotateX(Math.PI / 2);
+  put(hub, 'lp_dark', 0);
+  const ring = new THREE.TorusGeometry(0.19, 0.045, 5, 16);
+  ring.translate(0, 0, 0.11);
+  put(ring, 'lp_glow', 0);
+}
+/** Where the held stars sit (weapon space): at the fingertips of the pistol grip hand. */
+export const STAR_HOLD = [0.004, 0.012, -0.012];
+/** Nothing to hold: a speck inside the palm, for the rig parts a thrown weapon has no use for. */
+function speck(name) {
+  const a = new Assembly(name);
+  a.add(box(0.002, 0.002, 0.002, 0), 'lp_dark', { x: 0.03, y: -0.01, z: 0.07 });
+  return a;
+}
+function starPalm() {
+  const a = new Assembly('lp-star-palm');
+  // a wrist wrap under the hand, mostly hidden: the palm's only kit
+  a.add(box(0.004, 0.004, 0.004, 0), 'lp_dark', { x: 0.03, y: -0.01, z: 0.07 });
+  return a;
+}
+/** Three stars fanned between the fingers, faces toward the eye, the front one in the throwing grip. */
+function starFan() {
+  const a = new Assembly('lp-star-fan');
+  const [x, y, z] = STAR_HOLD;
+  const r = 0.042;
+  // [dx, dy, dz, spin, tilt]: the front one high, the others peeking out behind and to the side
+  const fan = [[0.0, 0.0, 0.0, 0.2, 0.0], [0.016, -0.01, 0.012, 1.1, 0.15], [0.03, -0.022, 0.024, 2.0, 0.3]];
+  for (const [dx, dy, dz, spin, tilt] of fan) starFace(a, r, x + dx, y + dy, z + dz, spin, tilt);
+  return a;
+}
 function railCell() {
   const a = new Assembly('lp-rail-cell');
   a.add(box(0.028, 0.1, 0.05, 0.003), 'lp_dark', { y: -0.045, z: -0.006 });
@@ -570,8 +628,8 @@ function sculpt(id, model, key = id) {
   return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
-const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, hook: hookBody };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, hook: 0xffa53a };
+const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -607,6 +665,19 @@ export function lowpoly(id, key = id) {
   if (id === 'lmg') moving.magazine = lmgBox();
   if (id === 'kick') moving.magazine = kickClip();
   if (id === 'rail' || id === 'beam') moving.magazine = railCell();
+  if (id === 'star') {
+    // no gun: the stars are held between the fingers, and they are the "magazine"
+    // (hidden while the hand fetches more); the slide and trigger are nothing
+    moving.magazine = starFan();
+    moving.slide = speck('lp-star-slide');
+    moving.trigger = speck('lp-star-trigger');
+    nodes = {
+      ...nodes,
+      muzzle: STAR_HOLD,
+      magSeat: { pos: [0, 0, 0], rot: [0, 0, 0] },
+      slideTravel: [0, 0, 0],
+    };
+  }
   if (id === 'hook') {
     moving.magazine = hookLoader();
     moving.hook = hookHead();
@@ -624,7 +695,7 @@ export function lowpoly(id, key = id) {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'hook' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

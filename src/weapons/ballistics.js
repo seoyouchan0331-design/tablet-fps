@@ -30,6 +30,10 @@ class Projectile {
     this.dropoff = 0.5;
     this.weapon = null;
     this.mask = undefined;
+    this.gravity = 1;
+    /** a drawn projectile (shuriken): the gun's offset from the eye at the throw, eased out over the first metres */
+    this.visFrom = new THREE.Vector3();
+    this.vis = false;
   }
 }
 
@@ -85,6 +89,9 @@ export class ProjectileSim {
     p.weapon = o.weapon ?? null;
     p.skinFx = o.skinFx ?? null; // the local player's skin effects (fx/skinfx.js)
     p.mask = o.mask;
+    p.gravity = o.gravity ?? 1;
+    p.vis = !!o.visFrom;
+    if (p.vis) p.visFrom.copy(o.visFrom).sub(o.origin); // the gun's offset from the eye
     this.live.push(p);
     this.stats.fired++;
 
@@ -115,7 +122,7 @@ export class ProjectileSim {
       const p = this.live[i];
       p.prev.copy(p.pos);
       // gravity + a linear drag term (good enough over game distances)
-      p.vel.y += GRAVITY * h;
+      p.vel.y += GRAVITY * p.gravity * h;
       const decay = Math.max(0, 1 - p.dragK * h);
       p.vel.multiplyScalar(decay);
       p.pos.addScaledVector(p.vel, h);
@@ -143,6 +150,15 @@ export class ProjectileSim {
             mask: p.mask,
           });
           this.stats.impacts++;
+          // a drawn star stops where it struck: it sticks in a wall for a moment
+          if (p.vis) {
+            this._stuck ??= { pos: new THREE.Vector3(), dir: new THREE.Vector3(), actor: null, weapon: null };
+            this._stuck.pos.copy(p.prev).addScaledVector(this._hitDir, hit.distance);
+            this._stuck.dir.copy(this._hitDir);
+            this._stuck.actor = hit.actor ?? null;
+            this._stuck.weapon = p.weapon;
+            this.ctx.events.emit('projectile:stuck', this._stuck);
+          }
           this._retire(p);
           this.live.splice(i, 1);
           continue;

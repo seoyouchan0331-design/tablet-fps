@@ -17,7 +17,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -494,6 +494,11 @@ export class WeaponSystem {
     cam.updateMatrixWorld();
     this._camDir.set(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
     this._dir.copy(this._camDir);
+    // a fanned throw: this round turned left or right of the crosshair
+    if (this._yawOff) {
+      this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
+      this._dir.addScaledVector(this._right, Math.tan(this._yawOff)).normalize();
+    }
     // the railgun's charge, or a ramping beam's heat: both scale the damage between damageMin and damage
     const charged = def.chargeTime ? this._charge : def.ramp ? this._ramp : 1;
     this._chargeShot = charged;
@@ -527,8 +532,11 @@ export class WeaponSystem {
       dropoff: def.dropoff,
       maxRange: def.maxRange,
       weapon: def,
-      tracer: this.stats.fired % def.tracerEvery === 0,
+      tracer: !def.projectile && this.stats.fired % def.tracerEvery === 0,
       skinFx: this._shotFx(def.id),
+      gravity: def.gravity ?? 1,
+      // a drawn projectile leaves the gun on screen, then rides the real path
+      visFrom: def.projectile ? this._handWorld(this._visFrom ?? (this._visFrom = new THREE.Vector3())) : null,
     };
     if (def.pellets > 1) {
       // Shotgun: the aimed direction is the centre of a pellet cone.
@@ -572,6 +580,8 @@ export class WeaponSystem {
     }
     this._sinceShot = 0;
     this.stats.fired++;
+    // thrown stars: the hand flicks one out (a fanned throw plays its own sweep)
+    if (def.thrown && !this._yawOff) this.viewmodel.play('throw');
     this._pendingShots++;
     this._pendingFirst = this._pendingFirst || first;
     this._fireSeed = seed;
@@ -911,6 +921,14 @@ export class WeaponSystem {
     } else if (this.grapple.busy && this.grapple.state !== 'reel') {
       this.grapple.release('swap');
     }
+    // a fanning gun: the aim button throws a spread at once instead of aiming
+    if (def.altFan) {
+      const adsNow = live && !!input.ads;
+      if (adsNow && !this._altPrev) this._altFanThrow(def);
+      if (adsNow && input._adsToggled) input.toggleAds(false);
+      this._altPrev = adsNow && !input._adsToggled;
+      st.ads = false;
+    }
     st.sprint = live ? player?.sprinting === true && this._sinceShot > 0.3 : false;
     st.speed = player?.horizontalSpeed ?? player?.speed ?? 0;
     st.crouch = player?.stance === 'crouch';
@@ -992,6 +1010,26 @@ export class WeaponSystem {
     return out.set(0, 0, -1);
   }
 
+  /**
+   * The aim button of a fanning gun: `altFan.count` rounds at once, spread
+   * `altFan.angle` degrees apart left to right, then the gun waits `altFan.delay`.
+   */
+  _altFanThrow(def) {
+    const f = def.altFan;
+    if (this.reloading || this.switching || this._fireTimer > 0 || this._burstLeft > 0 || this._burstCooldown > 0) return false;
+    if (!this.state?.chambered) return this.tryFire(); // dry: the click and auto-reload path
+    let n = 0;
+    for (let i = 0; i < f.count; i++) {
+      this._fireTimer = 0;
+      this._yawOff = (i - (f.count - 1) / 2) * f.angle * DEG;
+      if (this.tryFire()) n++;
+    }
+    this._yawOff = 0;
+    this._fireTimer = Math.max(this._fireTimer, f.delay);
+    if (def.thrown && n > 0) this.viewmodel.play('fan');
+    return n > 0;
+  }
+
   /** Fire-mode state machine. */
   _runTrigger(dt, held, pressed, def, s) {
     switch (s.mode) {
@@ -999,7 +1037,7 @@ export class WeaponSystem {
         if (held) this.tryFire();
         break;
       case 'burst':
-        if (pressed && this._burstLeft === 0 && this._burstCooldown <= 0) {
+        if ((pressed || (held && def.burstHold)) && this._burstLeft === 0 && this._burstCooldown <= 0) {
           this._burstLeft = def.burstCount;
         }
         if (this._burstLeft > 0 && this._fireTimer <= 0) {
