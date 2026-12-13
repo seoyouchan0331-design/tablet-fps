@@ -2,7 +2,7 @@
 export class Loadout {
   static PRIMARIES = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail'];
   /** Secondaries: the pistol, or a second gun (not the primary again). */
-  static SECONDARIES = ['pistol', 'smg', 'shotgun'];
+  static SECONDARIES = ['pistol', 'smg', 'shotgun', 'hook'];
 
   constructor(primary = 'rifle', secondary = 'pistol') {
     if (!Loadout.PRIMARIES.includes(primary)) throw new Error(`invalid primary "${primary}"`);

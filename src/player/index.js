@@ -330,7 +330,9 @@ export class PlayerSystem {
     this.movement.latchInput(ctx.time.frame);
     if (!this.controlEnabled) return;
     this.movement.adsAmount = this.adsAmount;
-    this.movement.weightScale = this.ctx.peek('weapons')?.moveScale ?? 1;
+    const wp = this.ctx.peek('weapons');
+    this.movement.weightScale = wp?.moveScale ?? 1;
+    wp?.grapple?.pull(h, wp._grappleCfg, this.movement, !!this.movement.cmd?.jump);
     this.movement.step(h);
   }
 
@@ -702,6 +704,7 @@ export class PlayerSystem {
    */
   teleport(eyeOrPos, rot) {
     if (!eyeOrPos) return;
+    this.ctx.peek('weapons')?.grapple?.reset(); // a spawn or a round reset drops the rope
     const eyeH = STANCE.stand.eye;
     const feetY = eyeOrPos.y - eyeH;
     if (typeof rot === 'number') {

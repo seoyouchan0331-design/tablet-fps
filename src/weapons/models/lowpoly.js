@@ -26,7 +26,7 @@ import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } 
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
-const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle };
+const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, hook: buildPistol };
 /** Muzzle crown z for the guns that override the rifle's. */
 export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66 };
 
@@ -400,6 +400,55 @@ function railBody() {
   reticle(a, 0, 0.142, -0.024);
   return a;
 }
+/** Grapple revolver: pistol rig, a six-shot cylinder, a long barrel and the hook launcher under it. */
+function hookBody() {
+  const a = new Assembly('lp-hook-body');
+  // frame: top strap over the cylinder window, recoil shield, grip frame
+  a.add(side([[0.058, 0.014], [0.05, 0.05], [0.034, 0.056], [-0.034, 0.056], [-0.04, 0.048], [-0.04, 0.004], [-0.006, 0.004], [0.004, -0.002], [0.022, -0.004]], 0.02), 'lp_body');
+  // cylinder (six flats) with an accent front ring
+  const cyl = new THREE.CylinderGeometry(0.019, 0.019, 0.04, 6);
+  cyl.rotateX(Math.PI / 2);
+  a.add(cyl, 'lp_metal', { y: 0.024, z: -0.012 });
+  a.add(rodZ(0.0195, 0.0195, 0.004, 12), 'lp_accent', { y: 0.024, z: -0.033 });
+  // barrel with a top rib and front sight
+  a.add(rodZ(0.0085, 0.0085, 0.104, 10), 'lp_metal', { y: 0.036, z: -0.087 });
+  a.add(box(0.006, 0.006, 0.1, 0.001), 'lp_body', { y: 0.046, z: -0.087 });
+  a.add(box(0.004, 0.008, 0.01, 0.001), 'lp_accent', { y: 0.052, z: -0.13 });
+  // hook launcher under the barrel
+  a.add(rodZ(0.0105, 0.0105, 0.078, 10), 'lp_dark', { y: 0.012, z: -0.075 });
+  a.add(rodZ(0.012, 0.012, 0.006, 10), 'lp_accent', { y: 0.012, z: -0.112 });
+  // trigger guard, grip, backstrap
+  a.add(box(0.011, 0.004, 0.05, 0.001), 'lp_body', { y: -0.03, z: -0.008 });
+  a.add(box(0.011, 0.03, 0.005, 0.001), 'lp_body', { y: -0.016, z: -0.034 });
+  a.add(side([[0.018, 0.006], [0.058, 0.014], [0.086, -0.088], [0.078, -0.094], [0.046, -0.094], [0.014, -0.004]], 0.028), 'lp_grip');
+  a.add(side([[0.058, 0.014], [0.066, 0.016], [0.092, -0.086], [0.086, -0.09]], 0.026), 'lp_accent');
+  return a;
+}
+/** The revolver's hammer, in the slide frame (bore at rest). */
+function hookHammer() {
+  const a = new Assembly('lp-hook-hammer');
+  a.add(side([[0.048, 0.0], [0.06, 0.02], [0.066, 0.022], [0.064, 0.012], [0.056, -0.008]], 0.006), 'lp_metal');
+  return a;
+}
+/** The hook folded in the launcher's mouth (weapon frame); hidden while it is out on the rope. */
+export function hookHead(a = new Assembly('lp-hook-head'), z = -0.118, y = 0.012) {
+  a.add(rodZ(0.004, 0.009, 0.018, 8), 'lp_metal', { y, z: z - 0.009 });
+  for (let i = 0; i < 3; i++) {
+    const t = (i / 3) * Math.PI * 2;
+    a.add(box(0.004, 0.003, 0.02, 0.0006), 'lp_accent', { x: Math.cos(t) * 0.008, y: y + Math.sin(t) * 0.008, z: z - 0.004, rx: Math.sin(t) * 0.35, ry: -Math.cos(t) * 0.35 });
+  }
+  return a;
+}
+/** Six rounds in a speed loader, in the magSeat frame (the cylinder's rear face). */
+function hookLoader() {
+  const a = new Assembly('lp-hook-loader');
+  for (let i = 0; i < 6; i++) {
+    const t = (i / 6) * Math.PI * 2;
+    a.add(rodZ(0.0042, 0.0042, 0.03, 6), 'lp_accent', { x: Math.cos(t) * 0.012, y: Math.sin(t) * 0.012, z: -0.016 });
+  }
+  a.add(rodZ(0.008, 0.008, 0.008, 8), 'lp_dark', { z: 0.004 });
+  return a;
+}
 /** Power cell (the railgun's magazine), in the magSeat frame: a block with a glowing window. */
 function railCell() {
   const a = new Assembly('lp-rail-cell');
@@ -479,8 +528,8 @@ function sculpt(id, model, key = id) {
   return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
-const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff };
+const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, hook: hookBody };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, hook: 0xffa53a };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -493,7 +542,7 @@ export function lowpoly(id, key = id) {
   for (const [name, asm] of Object.entries(ref.moving)) {
     const b = boundsOf(asm);
     if (name === 'magazine') moving[name] = magazinePart(`lp-${id}-mag`, b);
-    else if (name === 'slide') moving[name] = pistolSlide(b);
+    else if (name === 'slide') moving[name] = id === 'hook' ? hookHammer() : pistolSlide(b);
     else moving[name] = blockPart(`lp-${id}-${name}`, b, name === 'trigger' || name === 'selector' ? 'lp_body' : 'lp_metal');
   }
   ref.body.build().forEach((g) => g.dispose());
@@ -516,11 +565,16 @@ export function lowpoly(id, key = id) {
   if (id === 'lmg') moving.magazine = lmgBox();
   if (id === 'kick') moving.magazine = kickClip();
   if (id === 'rail') moving.magazine = railCell();
+  if (id === 'hook') {
+    moving.magazine = hookLoader();
+    moving.hook = hookHead();
+    nodes = { ...nodes, magSeat: { pos: [0, 0.024, 0.008], rot: [0, 0, 0] }, slideTravel: [0, 0, 0.003] };
+  }
   if (id === 'sniper') {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'hook' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

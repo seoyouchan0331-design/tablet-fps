@@ -43,11 +43,11 @@
  */
 
 /** The guns in the inventory, in menu order. */
-export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick', 'rail'];
+export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick', 'rail', 'hook'];
 
 /** Inventory columns: [label, weapon ids]. */
 export const CATEGORIES = [
-  ['SIDEARMS', ['pistol']],
+  ['SIDEARMS', ['pistol', 'hook']],
   ['SMGS', ['smg']],
   ['SHOTGUNS', ['shotgun', 'kick']],
   ['RIFLES', ['rifle']],
@@ -74,7 +74,7 @@ const BASE = {
   grip: [0x23272c, 0.85, 0.0],
   glow: [0xfff2d0, 0.4, 0.0],
 };
-export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff };
+export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, hook: 0xffa53a };
 
 /** Guns whose standard look has its own energy colour (the railgun's coils). */
 const GLOW = { rail: [0x4fdcff, 0.4, 0.0] };

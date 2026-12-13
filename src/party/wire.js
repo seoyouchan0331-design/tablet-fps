@@ -8,21 +8,22 @@
  *   x y z  cm                 (error <= 0.5 cm)
  *   yaw    milliradians       (error <= 0.0005 rad, 0.03 deg)
  *   pitch  milliradians
- *   flags  1 alive, 2 in the air, 4 crouched, 8 reloading
+ *   flags  1 alive, 2 in the air, 4 crouched, 8 reloading, 16 on a grapple rope
  *   weapon index into WEAPONS (or the id itself if unknown)
  *   lean   -100 (left) .. 100 (right); missing from older clients = 0
+ *   gx gy gz  grapple anchor, cm (only while flag 16, on the rope)
  *
  * Only how OTHER players are drawn uses this. Hit claims (where I shot from
  * and what I hit) still travel at full precision.
  */
-export const WEAPONS = ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'knife', 'lmg', 'kick', 'rail'];
+export const WEAPONS = ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'knife', 'lmg', 'kick', 'rail', 'hook'];
 
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
 /** @param {{id:number,t:number,x:number,y:number,z:number,yaw:number,pitch:number,alive:boolean,air:boolean,crouch:boolean,rl:boolean,w:string}} s */
 export function packState(s) {
   const wi = WEAPONS.indexOf(s.w);
-  return [
+  const out = [
     s.id,
     Math.round(s.t * 1000),
     Math.round(s.x * 100),
@@ -30,10 +31,12 @@ export function packState(s) {
     Math.round(s.z * 100),
     Math.round(wrap(s.yaw) * 1000),
     Math.round(s.pitch * 1000),
-    (s.alive ? 1 : 0) | (s.air ? 2 : 0) | (s.crouch ? 4 : 0) | (s.rl ? 8 : 0),
+    (s.alive ? 1 : 0) | (s.air ? 2 : 0) | (s.crouch ? 4 : 0) | (s.rl ? 8 : 0) | (s.g ? 16 : 0),
     wi >= 0 ? wi : String(s.w ?? 'rifle'),
     Math.round(Math.max(-1, Math.min(1, Number(s.ln) || 0)) * 100),
   ];
+  if (s.g) out.push(Math.round(s.gx * 100), Math.round(s.gy * 100), Math.round(s.gz * 100));
+  return out;
 }
 
 /** Inverse of packState; null for anything malformed (it came off the network). */
@@ -55,5 +58,19 @@ export function unpackState(a) {
     rl: !!(f & 8),
     w: typeof a[8] === 'number' ? (WEAPONS[a[8]] ?? 'rifle') : String(a[8]),
     ln: Number.isFinite(a[9]) ? Math.max(-1, Math.min(1, a[9] / 100)) : 0,
+    ...(f & 16 && Number.isFinite(a[10]) && Number.isFinite(a[11]) && Number.isFinite(a[12]) ? { g: true, gx: a[10] / 100, gy: a[11] / 100, gz: a[12] / 100 } : { g: false }),
   };
+}
+
+/** My grapple for a state packet: { g, gx, gy, gz } while I hang on the rope, else { g: false }. */
+export function grappleState(ctx) {
+  const g = ctx.peek('weapons')?.grapple;
+  if (!g?.attached) return { g: false };
+  return { g: true, gx: g.anchor.x, gy: g.anchor.y, gz: g.anchor.z };
+}
+
+/** A received grapple (checked: it came off the network). */
+export function grappleIn(s) {
+  if (!s?.g || !Number.isFinite(s.gx) || !Number.isFinite(s.gy) || !Number.isFinite(s.gz)) return { g: false };
+  return { g: true, gx: s.gx, gy: s.gy, gz: s.gz };
 }

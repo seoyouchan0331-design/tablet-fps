@@ -545,3 +545,38 @@ export const SPREAD_MODS = {
 };
 
 export const DEG2RAD = DEG;
+
+/**
+ * Grapple revolver: six heavy rounds, and the aim button throws a hook on a
+ * rope instead of aiming (weapons/grapple.js). Hip fire is tight to make up
+ * for having no sights. `grapple` tunes the hook: reach, how fast it flies,
+ * the pull and the cooldown.
+ */
+WEAPON_DEFS.hook = {
+  ...WEAPON_DEFS.pistol,
+  id: 'hook',
+  label: 'HK-6 TETHER',
+  class: 'pistol',
+  caliber: '.44',
+  rpm: 150,
+  modes: ['semi'],
+  burstRpm: 150,
+  magSize: 6,
+  reserve: 36,
+  muzzleVelocity: 440,
+  damage: 52,
+  penetration: 0.5,
+  dropoff: 0.5,
+  spreadHip: 1.3,
+  spreadAds: 1.3,
+  spreadPerShot: 1.1,
+  spreadMax: 4.2,
+  spreadDecay: 4.2,
+  recoil: { ...WEAPON_DEFS.pistol.recoil, pitch: 0.03, yaw: 0.006, kickBack: 0.02, kickUp: 0.022, roll: 0.03, punch: 0.55,
+    patternLength: 6, patternSeed: 0x6a2f11 },
+  reloadTac: 2.3,
+  reloadEmpty: 2.3,
+  drawTime: 0.45,
+  magLen: 0.04,
+  grapple: { range: 34, speed: 80, accel: 44, maxSpeed: 18, reel: 15, hold: 2.4, cooldown: 3.5, release: 2.2 },
+};

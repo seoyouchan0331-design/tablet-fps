@@ -17,6 +17,11 @@
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Avatar, loadCharacterModel } from './avatar.js';
 import { SnapshotBuffer } from '../match/interp.js';
+import { Rope } from '../fx/rope.js';
+import * as THREE from 'three';
+
+const _hand = new THREE.Vector3();
+const _dir = new THREE.Vector3();
 
 const DELAY = 0.1; // seconds behind the newest snapshot
 export const ENEMY_ACCENT = 0xff5a36;
@@ -38,6 +43,10 @@ class Remote {
     });
     this.target.avatar = this.avatar;
     this.buffer = new SnapshotBuffer();
+    this._ctx = ctx;
+    this._rope = null; // made the first time this player grapples
+    this._hookT = 0;
+    this._hook = new THREE.Vector3();
     this._s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 'rifle', rl: false, alive: false, air: false, crouch: false, ln: 0 };
   }
 
@@ -55,6 +64,27 @@ class Remote {
       av.setReloading(!!s.rl);
     }
     av.tick(dt);
+    this._grapple(dt);
+  }
+
+  /** Their rope: the hook flies out to the anchor, then the line stays taut to their gun. */
+  _grapple(dt) {
+    const s = this._s;
+    const av = this.avatar;
+    const on = !!s.g && !!s.alive && av.root?.visible !== false;
+    if (!on) {
+      this._hookT = 0;
+      this._rope?.hide();
+      return;
+    }
+    if (!this._rope) this._rope = new Rope(this._ctx.scene);
+    av.muzzleWorld?.(_hand) ?? _hand.set(s.x, s.y + 1.3, s.z);
+    this._hook.set(s.gx, s.gy, s.gz);
+    const fly = Math.min(1, (this._hookT += dt) / 0.18);
+    if (fly < 1) this._hook.lerpVectors(_hand, this._hook, fly);
+    _dir.subVectors(this._hook, _hand);
+    const cam = this._ctx.camera?.position ?? _hand;
+    this._rope.draw(_hand, this._hook, { slack: fly < 1 ? 0.3 : 0, wave: fly < 1 ? 0.6 : 0, twang: fly < 1 ? 0 : Math.max(0, 1 - (this._hookT - 0.18) * 3), time: this._hookT, dir: _dir, cam });
   }
 }
 

@@ -204,6 +204,42 @@ if (rFull.none || rFull.charge < 0.95 || rFull.beams < 1) fail(`full rail charge
 if (!(rFull.speed < 0.75)) fail('charging did not slow the shooter');
 if (rTap.none || rTap.charge > 0.3) fail(`tap rail ${JSON.stringify(rTap)}`);
 
+// ---- grapple revolver: the aim button throws the hook, the rope pulls the player in -----
+await p.evaluate(() => { const w = window.__ENGINE__.ctx.peek('weapons'); w.setLoadout('rifle', 'hook'); w.setWeapon('hook'); });
+await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'hook' && w.canFire(); }, null, { timeout: 30000 });
+const hook = await p.evaluate(() => new Promise((done) => {
+  const c = window.__ENGINE__.ctx; const w = c.peek('weapons'); const pl = c.peek('player'); const m = pl.movement;
+  const ph = c.peek('physics'); const THREE_V = pl.eyePosition.clone();
+  // face a wall 6..28 m away, a little above the eye
+  let found = null;
+  for (let i = 0; i < 24 && !found; i++) {
+    const yaw = (i / 24) * Math.PI * 2; const pitch = 0.18;
+    const d = THREE_V.clone().set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    const h = ph.raycast(pl.eyePosition, d, 30, 3);
+    if (h.hit && h.distance > 6 && h.distance < 28) found = { yaw, pitch, dist: h.distance };
+  }
+  if (!found) return done({ noWall: true, at: m.position.toArray().map((v) => +v.toFixed(1)), d: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const yaw = (i / 8) * Math.PI * 2; const h = ph.raycast(pl.eyePosition, THREE_V.clone().set(-Math.sin(yaw), 0.18, -Math.cos(yaw)).normalize(), 60, 3); return h.hit ? +h.distance.toFixed(1) : -1; }) });
+  m.yaw = found.yaw; m.pitch = found.pitch;
+  const g = w.grapple; const p0 = m.position.clone(); let ads = 0; let bit = false; let closest = Infinity;
+  setTimeout(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' }));
+    setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyX' })), 60);
+    const t = setInterval(() => {
+      ads = Math.max(ads, w.adsProgress);
+      if (g.state === 'pull') { bit = true; closest = Math.min(closest, m.position.distanceTo(g.anchor)); }
+    }, 16);
+    setTimeout(() => { clearInterval(t); done({ wall: +found.dist.toFixed(1), bit, moved: +m.position.distanceTo(p0).toFixed(2), state: g.state, why: g.stats.released, ads: +ads.toFixed(2), rope: g.stats.fired }); }, 3200);
+  }, 300);
+}));
+console.log('hook', JSON.stringify(hook));
+if (hook.noWall) fail(`no wall to hook in the range ${JSON.stringify(hook)}`);
+else {
+  if (!hook.bit) fail(`hook did not bite ${JSON.stringify(hook)}`);
+  if (hook.moved < 2) fail(`grapple pulled only ${hook.moved} m`);
+  if (hook.ads > 0.05) fail('the aim button aimed instead of hooking');
+  if (hook.state === 'pull') fail('still hanging on the rope after 3 s');
+}
+
 // ---- audio --------------------------------------------------------------------
 await p.keyboard.down('KeyW'); await p.waitForTimeout(1200); await p.keyboard.up('KeyW');
 const au = await p.evaluate(() => ({ ...window.__AUDIO__.report(), duel: typeof window.__AUDIO__._step === 'function' && !('ambience' in window.__AUDIO__) }));

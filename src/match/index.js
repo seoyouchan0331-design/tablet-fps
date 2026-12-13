@@ -16,6 +16,7 @@
  * Transport: `?net=bc` uses BroadcastChannel (two tabs, automated tests);
  * otherwise PeerJS WebRTC.
  */
+import { grappleState, grappleIn } from '../party/wire.js';
 import * as THREE from 'three';
 import { MSG } from '../net/protocol.js';
 import { makeRoomCode, isRoomCode, isPartyCode, normaliseRoomCode } from '../net/roomcode.js';
@@ -960,6 +961,7 @@ export class MatchSystem {
           w: typeof m.w === 'string' ? m.w : 'rifle',
           rl: !!m.rl,
           ln: Number.isFinite(m.ln) ? Math.max(-1, Math.min(1, m.ln)) : 0,
+          ...grappleIn(m),
         });
         break;
       }
@@ -1070,6 +1072,7 @@ export class MatchSystem {
           w: this._weaponId(),
           rl: !!this.ctx.peek('weapons')?.reloading,
           alive: this.alive[this.role] && !p.dead,
+          ...grappleState(this.ctx),
         });
       }
     }

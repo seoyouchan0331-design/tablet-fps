@@ -29,7 +29,7 @@ import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
-import { packState, unpackState } from './wire.js';
+import { packState, unpackState, grappleState, grappleIn } from './wire.js';
 import { grenadeDamage } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
 import { PowerHost } from '../weapons/orbital-host.js';
@@ -1425,6 +1425,7 @@ export class PartySystem {
       w: typeof s.w === 'string' ? s.w : 'rifle',
       rl: !!s.rl,
       ln: Number.isFinite(s.ln) ? s.ln : 0,
+      ...grappleIn(s),
     });
   }
 
@@ -1682,6 +1683,7 @@ export class PartySystem {
       w: this._weaponId(),
       rl: !!this.ctx.peek('weapons')?.reloading,
       alive: this.alive[this.me] !== false && !p.dead,
+      ...grappleState(this.ctx),
     };
   }
 

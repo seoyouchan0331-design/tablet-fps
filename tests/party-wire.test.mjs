@@ -34,3 +34,14 @@ test('compact: at least half the size of the keyed state', () => {
 test('malformed input is rejected', () => {
   for (const bad of [null, {}, [1, 2], [1, 'x', 0, 0, 0, 0, 0, 1, 0], 'str']) assert.equal(unpackState(bad), null);
 });
+
+test('grapple anchor rides along while on the rope', async () => {
+  const { packState, unpackState, grappleIn } = await import('../src/party/wire.js');
+  const base = { id: 3, t: 1, x: 1, y: 2, z: 3, yaw: 0, pitch: 0, alive: true, air: true, crouch: false, rl: false, w: 'hook', ln: 0 };
+  const on = unpackState(packState({ ...base, g: true, gx: 4.5, gy: 7.25, gz: -2 }));
+  assert.equal(on.g, true);
+  assert.deepEqual([on.gx, on.gy, on.gz], [4.5, 7.25, -2]);
+  assert.equal(on.w, 'hook');
+  assert.equal(unpackState(packState(base)).g, false);
+  assert.deepEqual(grappleIn({ g: true, gx: 'x', gy: 1, gz: 1 }), { g: false });
+});

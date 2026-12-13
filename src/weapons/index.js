@@ -1,3 +1,4 @@
+import { Grapple } from './grapple.js';
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { WeaponMaterials, ENV_OCCLUSION } from './materials.js';
@@ -16,7 +17,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'pistol'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -208,6 +209,9 @@ export class WeaponSystem {
     );
     this._off.push(ctx.events.on('player:jump', () => this.viewmodel.jump()));
     this._off.push(ctx.events.on('loadout:set', (e) => this.setLoadout(e?.primary)));
+    this.grapple = new Grapple(ctx, this.physics);
+    this._grappleCfg = WEAPON_DEFS.hook.grapple;
+    this._hand = new THREE.Vector3();
 
     this.stats = { tris, drawCalls: 0, live: 0, fired: 0 };
     console.info(
@@ -382,6 +386,7 @@ export class WeaponSystem {
 
   /** Full magazines and reserves for every weapon (start of a duel round). */
   refillAll() {
+    this.grapple?.reset();
     for (const st of this.states.values()) {
       st.mag = st.def.magSize;
       st.chambered = true;
@@ -838,6 +843,19 @@ export class WeaponSystem {
     // (nor while the knife is out: melee.js has the buttons then)
     const live = !this.holstered && !input.frozen && input.enabled !== false && this.debugMode === null && !this.ctx.peek('orbital')?.aiming;
     st.ads = live ? input.ads || player?.adsRequested === true : this.debugMode === 'ads';
+    // the grapple revolver: the aim button throws the hook (press again to let go)
+    if (def.grapple) {
+      const adsNow = live && !!input.ads;
+      if (adsNow && !this._hookPrev && !this.switching && !this.reloading) {
+        if (this.grapple.attached) this.grapple.release('press');
+        else this.grapple.fire(def.grapple, player?.eyePosition ?? this._eye, this._lookDir(this._aim), this._handWorld(this._hand));
+      }
+      if (adsNow && input._adsToggled) input.toggleAds(false); // touch ADS latches: each tap is one throw
+      this._hookPrev = adsNow && !input._adsToggled;
+      st.ads = false;
+    } else if (this.grapple.busy && this.grapple.state !== 'reel') {
+      this.grapple.release('swap');
+    }
     st.sprint = live ? player?.sprinting === true && this._sinceShot > 0.3 : false;
     st.speed = player?.horizontalSpeed ?? player?.speed ?? 0;
     st.crouch = player?.stance === 'crouch';
@@ -871,11 +889,52 @@ export class WeaponSystem {
       st.trigger = this._sinceShot < 0.09;
     }
 
+    if (player?.dead && this.grapple.busy) this.grapple.reset();
+    this._tickGrapple(dt, player);
+
     // Push the ADS curve to the player so camera FOV / move speed follow it.
     player?.setAdsProgress?.(this.viewmodel.adsT);
 
     this.stats.live = this.sim.stats.live;
     this.stats.fired = this.sim.stats.fired;
+  }
+
+  /** Hook flight and rope drawing; the gun's own hook hides while it is out. */
+  _tickGrapple(dt, player) {
+    const g = this.grapple;
+    const hookPart = this.viewmodel.active?.parts?.hook;
+    if (hookPart) hookPart.visible = !g.busy;
+    if (!g.busy && g.cooldown <= 0) return;
+    this._handWorld(this._hand);
+    // the hand end follows the gun while it is out; once holstered, the chest
+    if (this.activeId !== 'hook' && player?.position) this._hand.set(player.position.x, player.position.y + 1.2, player.position.z);
+    g.update(dt, this._grappleCfg, this._hand, player?.eyePosition ?? this._hand);
+  }
+
+  /**
+   * The gun's muzzle as the eye sees it, in the WORLD: the viewmodel is drawn
+   * with its own field of view, so its muzzle is moved to the world point on
+   * the same screen spot at the same depth (else the rope starts beside the gun).
+   */
+  _handWorld(out) {
+    this.viewmodel.muzzleWorld(out);
+    const cam = this.ctx.camera;
+    const vcam = this.ctx.viewCamera;
+    if (!cam?.isPerspectiveCamera || !vcam?.isPerspectiveCamera) return out;
+    vcam.updateMatrixWorld();
+    cam.updateMatrixWorld();
+    out.applyMatrix4(vcam.matrixWorldInverse);
+    const k = Math.tan((cam.fov * Math.PI) / 360) / Math.tan((vcam.fov * Math.PI) / 360);
+    out.x *= k;
+    out.y *= k;
+    return out.applyMatrix4(cam.matrixWorld);
+  }
+
+  /** Where the crosshair points (unit vector, world). */
+  _lookDir(out) {
+    const cam = this.ctx.camera;
+    if (cam) return cam.getWorldDirection(out);
+    return out.set(0, 0, -1);
   }
 
   /** Fire-mode state machine. */
