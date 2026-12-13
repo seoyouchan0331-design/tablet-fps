@@ -46,6 +46,12 @@ export class Movement {
     this.dash = new Dash(MOVE.dash);
     this.dashing = false;
     this._dashV = { x: 0, z: 0 };
+    /** Set by a held weapon to turn DASH into its own move: returns a GALE spec { dist, time, cooldown } or null. */
+    this.dashOverride = null;
+    this._galeT = 0; // GALE CUT time left: a straight rush along the look, no gravity
+    this._galeSpeed = 0;
+    this._galeDir = new THREE.Vector3();
+    this._galeEv = { from: new THREE.Vector3(), dir: this._galeDir };
     this.grounded = true;
     this.wasGrounded = true;
     this.airTime = 0;
@@ -330,14 +336,27 @@ export class Movement {
 
     this._applyDash(cmd, wish, wishLen);
 
-    if (c.grounded && !jumped && v.y < 0) v.y = 0;
-    v.y += GRAVITY * h;
-    if (v.y < -MOVE.terminalSpeed) v.y = -MOVE.terminalSpeed;
-    // a lift carries the feet to `carryY` (world/gadgets.js sets it each frame)
-    if (this.carryY != null) v.y = Math.max(-6, Math.min(6, (this.carryY - this.position.y) / h));
+    const galing = this._galeT > 0;
+    if (galing) {
+      // GALE CUT: the rush owns the velocity; the swept move still stops it at walls
+      const g = this._galeDir, s = this._galeSpeed;
+      v.set(g.x * s, g.y * s, g.z * s);
+      this._galeT -= h;
+      if (this._galeT <= 0) {
+        // out of it with a little carry, not a dead stop
+        v.set(g.x * 9, Math.max(0, g.y * 5), g.z * 9);
+        this.ctx.events?.emit?.('player:gale-end', this._galeEv);
+      }
+    } else {
+      if (c.grounded && !jumped && v.y < 0) v.y = 0;
+      v.y += GRAVITY * h;
+      if (v.y < -MOVE.terminalSpeed) v.y = -MOVE.terminalSpeed;
+      // a lift carries the feet to `carryY` (world/gadgets.js sets it each frame)
+      if (this.carryY != null) v.y = Math.max(-6, Math.min(6, (this.carryY - this.position.y) / h));
+    }
 
     // ---- ledge detection (before the move, so we never fight the wall) ---
-    if (this._tryLedge(h, wish, wishLen, cmd, forwardIntent)) {
+    if (!galing && this._tryLedge(h, wish, wishLen, cmd, forwardIntent)) {
       this._publish();
       return;
     }
@@ -373,6 +392,12 @@ export class Movement {
   _applyDash(cmd, wish, wishLen) {
     if (!cmd.dashPressed) return;
     const now = this.ctx.time.elapsed;
+    const gale = this.dashOverride?.();
+    if (gale) {
+      if (this._galeT > 0 || !this.dash.tryStart(now, this._fwd.x, this._fwd.z, gale.cooldown)) return;
+      this._startGale(gale, now);
+      return;
+    }
     const dx = wishLen > 1e-4 ? wish.x : this._fwd.x;
     const dz = wishLen > 1e-4 ? wish.z : this._fwd.z;
     if (!this.dash.tryStart(now, dx, dz)) return;
@@ -389,6 +414,26 @@ export class Movement {
       this.dashing = true;
     }
     this.ctx.events?.emit?.('player:dash', { x: dx, z: dz, grounded });
+  }
+
+  /** GALE CUT: a dash straight along the look (up and down too, not into the floor). */
+  _startGale(gale, now) {
+    const cp = Math.cos(this.pitch);
+    const d = this._galeDir.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    d.y = Math.max(-0.6, Math.min(0.7, d.y));
+    if (this.character.grounded && d.y < 0) d.y = 0;
+    d.normalize();
+    this._galeT = gale.time;
+    this._galeSpeed = gale.dist / gale.time;
+    if (this.sliding) this.sliding = false;
+    this.dashing = false;
+    this._galeEv.from.copy(this.position);
+    this.ctx.events?.emit?.('player:gale', this._galeEv);
+  }
+
+  /** true while a GALE CUT rush is moving the player */
+  get galing() {
+    return this._galeT > 0;
   }
 
   _tickTimers(h) {
@@ -1050,6 +1095,7 @@ export class Movement {
   teleport(x, y, z) {
     if (!this.character) return;
     this.mantleMotion.end();
+    this._galeT = 0;
     this.sliding = false;
     this.sprinting = false;
     this.tacticalSprint = false;

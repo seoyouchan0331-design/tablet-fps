@@ -496,6 +496,8 @@ WEAPON_DEFS.star = {
   burstHold: true,
   altFan: { count: 3, angle: 5, delay: 0.55 },
   altLabel: 'FAN',
+  gale: true, // DASH is a GALE CUT while these are out (weapons/gale.js)
+  dashLabel: 'GALE',
   magSize: 24,
   reserve: 96,
   noChamber: true,

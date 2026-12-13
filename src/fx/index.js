@@ -12,6 +12,7 @@ import { muzzleFlash } from './muzzle.js';
 import { spawnTracer } from './tracers.js';
 import { Beams } from './beam.js';
 import { Stars } from './stars.js';
+import { GaleFx } from './gale.js';
 
 /** Execution beam colours: cool violet when it starts, white-hot crimson at full heat. */
 const BEAM_COLD = new THREE.Color(0x9a5cff);
@@ -176,6 +177,7 @@ export class FxSystem {
     on('weapon:fire', (e) => this.onWeaponFire(e));
     this.beams = new Beams(ctx.scene, ctx.peek('physics'));
     this.stars = new Stars(ctx.scene, ctx.peek('physics'));
+    this.gale = new GaleFx(ctx);
     on('projectile:stuck', (e) => this.stars.stick(e.pos, e.dir, e.actor));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
@@ -828,6 +830,7 @@ export class FxSystem {
     this.viewLights?.update(dt);
     this.beams?.update(dt);
     this.stars?.update(dt, this.ctx.peek('weapons')?.sim);
+    this.gale?.update(dt);
     this._runScript(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, this.now, ctx.camera, ctx.scene);
@@ -1314,6 +1317,7 @@ export class FxSystem {
   dispose() {
     this.beams?.dispose();
     this.stars?.dispose();
+    this.gale?.dispose();
     for (const off of this._off ?? []) off();
     this._off = [];
     this._hazeOff?.();

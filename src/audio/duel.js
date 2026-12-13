@@ -119,6 +119,7 @@ export class DuelAudioSystem {
       ctx.events.on('explosion', (e) => this._onBlast(e)),
       ctx.events.on('melee:strike', (e) => e?.hit && this.running && this._melee('hit')),
       ctx.events.on('melee:flip', (e) => this.running && this._flip(e)),
+      ctx.events.on('gale:remote', (e) => this.running && e?.avatar?.position && this._melee('heavy', e.avatar.position)),
       // the balisong's inspect: the owner's recording (its last ring lands on the
       // final flick open); faded out if the inspect is cut short
       ctx.events.on('melee:inspect', (e) => {
@@ -377,7 +378,7 @@ export class DuelAudioSystem {
   _onFire(e) {
     if (!this.running || !e || e.empty) return;
     if (e.melee || e.weapon === 'knife' || e.weapon?.id === 'knife') {
-      this._melee(e.kind === 'heavy' ? 'heavy' : 'light', e.remote ? e.origin : null);
+      this._melee(e.kind === 'heavy' || e.kind === 'gale' ? 'heavy' : 'light', e.remote ? e.origin : null);
       return;
     }
     const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;

@@ -73,6 +73,22 @@ export function buildStarClips(nodes, def) {
     events: [],
   });
 
+  /* ------------------------------------------------------------- gale */
+  // GALE CUT (DASH with the stars out): the star hand drops out the bottom
+  // right as the blade arm comes across (fx/gale.js draws that), stays out
+  // of the way, and comes back up from the bottom left a third of a second on.
+  const G = 0.46;
+  const gale = new Clip('gale', G, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.05, p: v3(0.09, -0.24, 0.06), r: v3(-0.5, -0.3, -0.4), ease: 'out' },
+      { t: 0.3, p: v3(-0.1, -0.26, 0.06), r: v3(-0.5, 0.3, 0.3), ease: 'linear' },
+      { t: G, ...rest, ease: 'out' },
+    ],
+    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: P }],
+    events: [],
+  });
+
   /* ------------------------------------------------------------- draw */
   const D = def.drawTime ?? 0.45;
   const draw = new Clip('draw', D, {
@@ -143,5 +159,5 @@ export function buildStarClips(nodes, def) {
     events: [{ t: 0.995 * I, name: 'end' }],
   });
 
-  return { reloadTac, reloadEmpty, inspect, draw, holster, throw: throwClip, fan };
+  return { reloadTac, reloadEmpty, inspect, draw, holster, throw: throwClip, fan, gale };
 }

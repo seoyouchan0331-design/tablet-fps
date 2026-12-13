@@ -47,7 +47,7 @@ const CSS = `
 /** A weapon id as shown in the report. */
 export function weaponLabel(w) {
   if (WEAPON_DEFS[w]) return WEAPON_DEFS[w].label;
-  return { knife: 'KNIFE', grenade: 'GRENADE', laser: 'LASER', fall: 'FALL' }[w] ?? String(w ?? '').toUpperCase();
+  return { knife: 'KNIFE', gale: 'GALE CUT', grenade: 'GRENADE', laser: 'LASER', fall: 'FALL' }[w] ?? String(w ?? '').toUpperCase();
 }
 
 /** Rows for the report, as data (unit tested): enemies I touched or who touched me, the killer first. */

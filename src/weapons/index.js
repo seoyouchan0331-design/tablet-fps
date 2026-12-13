@@ -1,4 +1,5 @@
 import { Grapple } from './grapple.js';
+import { GaleCut } from './gale.js';
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { WeaponMaterials, ENV_OCCLUSION } from './materials.js';
@@ -215,6 +216,7 @@ export class WeaponSystem {
       if (e?.actor && !e.exit && this.current?.ramp && this._sinceShot < 0.1 && e.actor !== this.player) this._sinceRampHit = 0;
     }));
     this.grapple = new Grapple(ctx, this.physics);
+    this.gale = new GaleCut(ctx);
     this._grappleCfg = WEAPON_DEFS.hook.grapple;
     this._hand = new THREE.Vector3();
 
@@ -284,6 +286,11 @@ export class WeaponSystem {
 
   get inspecting() {
     return this.viewmodel?.clipName === 'inspect';
+  }
+
+  /** DASH is a GALE CUT now: the stars are in hand (not the knife, not mid-swap). */
+  galeReady() {
+    return !!this.state?.def?.gale && !this.holstered && !this.switching;
   }
 
   get switching() {
@@ -885,6 +892,9 @@ export class WeaponSystem {
     this._sinceShot += dt;
     if (this._fireTimer > 0) this._fireTimer -= dt;
     this._rampStep(dt, def);
+    // GALE CUT: the stars out turn DASH into the blade rush
+    if (player?.movement) player.movement.dashOverride = this.gale.hook;
+    this.gale.update();
     if (this._boltIn > 0) {
       this._boltIn -= dt;
       if (this._boltIn <= 0) {
@@ -1260,6 +1270,7 @@ export class WeaponSystem {
   resize() {}
 
   dispose() {
+    this.gale?.dispose();
     for (const off of this._off ?? []) off();
     this.sim?.clear();
     for (const p of this._droppedMags) {

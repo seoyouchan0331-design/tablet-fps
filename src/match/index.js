@@ -24,6 +24,7 @@ import { BroadcastTransport } from '../net/transport.js';
 import { RoundsMode } from './rounds.js';
 import { validateHit, HitLedger } from './validate.js';
 import { KNIFE } from '../weapons/knife.js';
+import { GALE } from '../weapons/gale.js';
 import { ClockSync } from './interp.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Lobby } from '../ui/lobby.js';
@@ -631,6 +632,7 @@ export class MatchSystem {
       remote: true, weapon: 'rifle', origin: new THREE.Vector3(), dir: new THREE.Vector3(), seed: 0, flashScale: 0.8,
     });
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
+    if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: opp.avatar });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     opp.avatar.setWeapon?.(e.weapon);
@@ -669,7 +671,7 @@ export class MatchSystem {
       t: this._shots[this.role].get(this._seq)?.t ?? this.ctx.time.raw,
       shooter: this.role,
       target: this.other,
-      weapon: this._weaponId(),
+      weapon: e.weapon === 'gale' ? 'gale' : this._weaponId(),
       from: eye ? [eye.x, eye.y, eye.z] : [0, 0, 0],
       point: e.point ? [e.point.x, e.point.y, e.point.z] : [0, 0, 0],
       part: e.headshot ? 'head' : 'body',
@@ -684,8 +686,8 @@ export class MatchSystem {
     const shot = this._shots[c.shooter].get(c.seq);
     if (!shot) return; // unknown shot
     const weapons = this.ctx.peek('weapons');
-    const def = c.weapon === 'knife' ? KNIFE : weapons?.states?.get(c.weapon)?.def;
-    if (c.weapon === 'knife' && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= KNIFE.maxClaim)) return; // out of reach
+    const def = c.weapon === 'knife' ? KNIFE : c.weapon === 'gale' ? GALE : weapons?.states?.get(c.weapon)?.def;
+    if ((c.weapon === 'knife' || c.weapon === 'gale') && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= def.maxClaim)) return; // out of reach
     const maxHits = def?.pellets ?? 1; // a shotgun shell lands once per pellet
     const physics = this.ctx.peek('physics');
     const res = validateHit({ ...c, t: shot.t }, {

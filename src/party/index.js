@@ -22,6 +22,7 @@ import { makeRoomCode } from '../net/roomcode.js';
 import { smoothRtt } from '../net/ice.js';
 import { validateHit } from '../match/validate.js';
 import { KNIFE } from '../weapons/knife.js';
+import { GALE } from '../weapons/gale.js';
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
@@ -783,9 +784,9 @@ export class PartySystem {
     if (!R || !Number.isInteger(c.target) || !this.players.has(c.target)) return;
     const shot = this._shots.get(c.shooter)?.get(c.seq);
     if (!shot || !R.canHit(c.shooter, c.target)) return;
-    const def = c.weapon === 'knife' ? KNIFE : this.ctx.peek('weapons')?.states?.get(c.weapon)?.def;
+    const def = c.weapon === 'knife' ? KNIFE : c.weapon === 'gale' ? GALE : this.ctx.peek('weapons')?.states?.get(c.weapon)?.def;
     const physics = this.ctx.peek('physics');
-    if (c.weapon === 'knife' && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= KNIFE.maxClaim)) return; // out of reach
+    if ((c.weapon === 'knife' || c.weapon === 'gale') && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= def.maxClaim)) return; // out of reach
     const res = validateHit({ ...c, t: shot.t }, {
       live: true,
       alive: { [c.shooter]: true, [c.target]: true },
@@ -1442,6 +1443,7 @@ export class PartySystem {
     if (!av?.root?.visible) return;
     const e = this._fireEv ?? (this._fireEv = { remote: true, weapon: 'rifle', origin: new THREE.Vector3(), dir: new THREE.Vector3(), seed: 0, flashScale: 0.8 });
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
+    if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: av });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     av.setWeapon?.(e.weapon);
@@ -1668,7 +1670,7 @@ export class PartySystem {
       seq: this._seq,
       shooter: this.me,
       target: id,
-      weapon: this._weaponId(),
+      weapon: e.weapon === 'gale' ? 'gale' : this._weaponId(),
       from: eye ? [eye.x, eye.y, eye.z] : [0, 0, 0],
       point: e.point ? [e.point.x, e.point.y, e.point.z] : [0, 0, 0],
       part: e.headshot ? 'head' : 'body',
