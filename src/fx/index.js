@@ -15,6 +15,7 @@ const TWIN_TRACER = { tracer: [0.2, 0.9, 1], glint: [0.25, 0.85, 1], core: [0.35
 const wid = (w) => (typeof w === 'string' ? w : w?.id);
 import { Beams } from './beam.js';
 import { Stars } from './stars.js';
+import { Arrows } from './arrows.js';
 import { GaleFx } from './gale.js';
 import { FlickerFx } from './flicker.js';
 import { ImpactFx } from './impact.js';
@@ -182,10 +183,11 @@ export class FxSystem {
     on('weapon:fire', (e) => this.onWeaponFire(e));
     this.beams = new Beams(ctx.scene, ctx.peek('physics'));
     this.stars = new Stars(ctx.scene, ctx.peek('physics'));
+    this.arrows = new Arrows(ctx.scene, ctx.peek('physics'));
     this.gale = new GaleFx(ctx);
     this.flicker = new FlickerFx(ctx);
     this.impact = new ImpactFx(ctx);
-    on('projectile:stuck', (e) => this.stars.stick(e.pos, e.dir, e.actor));
+    on('projectile:stuck', (e) => (e.weapon?.projectile === 'arrow' ? this.arrows.stick(e.pos, e.dir, e.actor) : this.stars.stick(e.pos, e.dir, e.actor)));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
     on('actor:death', (e) => this.onActorDeath(e));
@@ -421,6 +423,11 @@ export class FxSystem {
     // a thrown star: no flash; mine are drawn off the real rounds, someone else's from their gun
     if (wid === 'star') {
       if (!firstPerson || e.remote) this.stars.throwRemote(e.origin, e.dir);
+      return;
+    }
+    // an arrow: no flash; mine ride the real rounds, someone else's fly from their bow
+    if (wid === 'bow') {
+      if (!firstPerson || e.remote) this.arrows.loose(e.origin, e.dir, 38 + 57 * (e.charge ?? 1));
       return;
     }
     if (wid === 'beam') {
@@ -839,6 +846,7 @@ export class FxSystem {
     this.viewLights?.update(dt);
     this.beams?.update(dt);
     this.stars?.update(dt, this.ctx.peek('weapons')?.sim);
+    this.arrows?.update(dt, this.ctx.peek('weapons')?.sim);
     this.gale?.update(dt);
     this.flicker?.update(dt);
     this.impact?.update(dt);
@@ -1328,6 +1336,7 @@ export class FxSystem {
   dispose() {
     this.beams?.dispose();
     this.stars?.dispose();
+    this.arrows?.dispose();
     this.gale?.dispose();
     this.flicker?.dispose();
     this.impact?.dispose();

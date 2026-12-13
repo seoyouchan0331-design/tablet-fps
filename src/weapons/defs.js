@@ -677,6 +677,70 @@ WEAPON_DEFS.fist = {
 };
 
 /**
+ * STORMBOW: a recurve bow. Hold FIRE to draw (0.75 s to full), let go to loose.
+ * The draw sets everything: 22 body / 44 head on a snap shot that flies slow
+ * (38 m/s) and drops, up to 75 body / 150 head at full draw (a head is a kill)
+ * on an arrow that flies fast (95 m/s) and nearly flat. The spread closes as
+ * it draws. Ten arrows in the quiver, one back every 0.9 s, never a reload.
+ * The aim button looses a VOLLEY: five arrows fanned left to right at once.
+ * Drawing slows the archer. The bow and its string: weapons/bow.js.
+ */
+WEAPON_DEFS.bow = {
+  ...WEAPON_DEFS.pistol,
+  id: 'bow',
+  label: 'STORMBOW',
+  class: 'bow',
+  caliber: 'arrow',
+  bow: true,
+  rpm: 110,
+  modes: ['charge'],
+  burstCount: 1,
+  burstRpm: 110,
+  chargeTime: 0.75,
+  magSize: 10,
+  noChamber: true,
+  reserve: 99,
+  regen: 0.9,
+  muzzleVelocity: 95,
+  chargeSpeed: [38, 95], // m/s: a snap shot to a full draw
+  gravity: 0.55,
+  projectile: 'arrow', // fx/arrows.js draws each one in flight
+  damage: 75,
+  damageMin: 22,
+  headMult: 2,
+  penetration: 0,
+  dropoff: 1,
+  maxRange: 160,
+  dragK: 0,
+  tracerEvery: 1000000,
+  spreadHip: 1.4,
+  spreadAds: 1.4,
+  spreadPerShot: 0,
+  spreadMax: 1.4,
+  spreadDecay: 6,
+  altFan: { count: 5, angle: 3.2, delay: 0.9, charge: 0.12 },
+  altLabel: 'VOLLEY',
+  moveScale: 0.97,
+  recoil: { ...WEAPON_DEFS.pistol.recoil, pitch: 0.006, yaw: 0.002, kickBack: 0.03, kickUp: 0.004, roll: 0.02, punch: 0.35, weight: 1,
+    flip: 0, patternLength: 3, patternSeed: 0x3b7d21 },
+  shake: 0.05,
+  // the bow stands up on the right, canted in a little; the string comes back toward the eye
+  hipPos: [0.16, -0.11, -0.58],
+  hipRot: [0.0, -0.06, 0.2],
+  sprintPos: [0.16, -0.2, -0.34],
+  sprintRot: [-0.4, 0.25, 0.6],
+  lowReadyPos: [0.16, -0.21, -0.34],
+  lowReadyRot: [-0.35, 0.2, 0.55],
+  reloadTac: 1.0,
+  reloadEmpty: 1.0,
+  drawTime: 0.5,
+  holsterTime: 0.3,
+  inspectTime: 2.4,
+  magLen: 0.04,
+  noShells: true,
+};
+
+/**
  * Light machine gun: a 100-round box, 4 body shots like the rifle but a bit
  * slower (720 rpm). The price is weight: 0.38 s to aim, 0.9 s to draw, 88%
  * move speed while it is in hand, a recoil that keeps climbing through a long

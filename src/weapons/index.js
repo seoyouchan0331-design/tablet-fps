@@ -20,7 +20,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -556,7 +556,7 @@ export class WeaponSystem {
       origin: this._eye,
       tracerFrom: this._muzzle,
       dir: this._dir,
-      speed: def.muzzleVelocity,
+      speed: def.chargeSpeed ? lerp(def.chargeSpeed[0], def.chargeSpeed[1], charged) : def.muzzleVelocity,
       damage: (def.damageMin != null ? def.damageMin + (def.damage - def.damageMin) * charged : def.damage) * (this._fanShot ? def.fan.damage : 1),
       penetration: def.penetration * (def.chargeTime ? 0.3 + 0.7 * charged : 1),
       dragK: def.dragK,
@@ -615,6 +615,7 @@ export class WeaponSystem {
     // thrown stars: the hand flicks one out (a fanned throw plays its own sweep)
     if (def.thrown && !this._yawOff && this.viewmodel.clipName !== 'throw') this.viewmodel.play('throw');
     if (def.fist) this.viewmodel.play('blast');
+    if (def.bow) this.viewmodel.bowLoose?.(charged);
     this._pendingShots++;
     this._pendingFirst = this._pendingFirst || first;
     this._fireSeed = seed;
@@ -1091,12 +1092,20 @@ export class WeaponSystem {
     if (this.reloading || this.switching || this._fireTimer > 0 || this._burstLeft > 0 || this._burstCooldown > 0) return false;
     if (!this.state?.chambered) return this.tryFire(); // dry: the click and auto-reload path
     let n = 0;
+    // a volley looses at a set draw (whatever the trigger was doing)
+    const drawn = this._charge;
+    if (f.charge != null) this._charge = f.charge;
     for (let i = 0; i < f.count; i++) {
       this._fireTimer = 0;
       this._yawOff = (i - (f.count - 1) / 2) * f.angle * DEG;
       if (this.tryFire()) n++;
     }
     this._yawOff = 0;
+    if (f.charge != null) {
+      this._charge = 0;
+      if (drawn > 0) this.ctx.events.emit('weapon:charge', { on: false, weapon: def.id });
+    }
+    if (def.bow && n > 0) this.ctx.events.emit('weapon:volley', { weapon: def.id, count: n });
     this._fireTimer = Math.max(this._fireTimer, f.delay);
     if (def.thrown && n > 0) this.viewmodel.play('fan');
     return n > 0;
@@ -1170,6 +1179,7 @@ export class WeaponSystem {
   lateUpdate(dt, ctx) {
     const vm = this.viewmodel;
     if (!vm) return;
+    vm.bowDraw = this.current?.bow ? this._charge : 0;
     vm.update(dt, this._state);
     this._chargeGlow(dt);
     this._beamGlow();

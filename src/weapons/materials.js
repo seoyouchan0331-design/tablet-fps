@@ -892,6 +892,7 @@ export const LOWPOLY_PALETTE = {
   lp_accent_hook: [0xffa53a, 0.45, 0.05],
   lp_accent_twin: [0x3fd8ff, 0.45, 0.05],
   lp_accent_fist: [0xff7a2a, 0.45, 0.1],
+  lp_accent_bow: [0x8b5cff, 0.42, 0.1],
 };
 
 /** Set one slot's look (weapons/skins.js) on a material. */

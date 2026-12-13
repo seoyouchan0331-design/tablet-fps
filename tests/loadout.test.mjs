@@ -23,7 +23,7 @@ test('other() swaps between the two chosen weapons only', () => {
 });
 
 test('PRIMARIES lists the four choices', () => {
-  assert.deepEqual(Loadout.PRIMARIES, ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist']);
+  assert.deepEqual(Loadout.PRIMARIES, ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow']);
 });
 
 test('shotgun and sniper primaries', () => {

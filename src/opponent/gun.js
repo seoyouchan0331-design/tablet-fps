@@ -9,9 +9,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { lowpoly } from '../weapons/models/lowpoly.js';
 import { LOWPOLY_PALETTE, paintSlot } from '../weapons/materials.js';
 import { slotOf, modelOf } from '../weapons/skins.js';
+import { LIMB_ROOT, TIP } from '../weapons/bow.js';
 import { shadeMaterial, withShadeUv } from '../weapons/models/sculpted.js';
 
-export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'pistol', 'hook'];
+export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'pistol', 'hook'];
 
 /** Where the hands go on each gun (weapon-local metres). */
 export const HOLD = {
@@ -24,6 +25,7 @@ export const HOLD = {
   star: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.2], mag: [0.0, -0.06, -0.06] },
   kick: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.2], mag: [0.0, -0.06, -0.06] },
   lmg: { right: [0.0, -0.035, 0.06], left: [0.0, 0.04, -0.27], mag: [0.03, -0.06, -0.06] },
+  bow: { right: [0.0, -0.02, 0.07], left: [-0.01, 0.035, 0.24], mag: [0.0, -0.06, 0.06] },
   pistol: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },
   hook: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },
 };
@@ -103,6 +105,14 @@ export function buildGun(id, skin = 'default') {
   if (m.moving.pump && n.pumpRest) place(m.moving.pump.build(), n.pumpRest, by);
   if (m.moving.slide) place(m.moving.slide.build(), n.slideRest, by);
   if (m.moving.bolt && n.boltRest) place(m.moving.bolt.build(), n.boltRest, by);
+  if (m.moving.limbTop) {
+    // the bow at rest: both limbs on, the string straight between the tips
+    place(m.moving.limbTop.build(), { pos: LIMB_ROOT }, by);
+    place(m.moving.limbBot.build(), { pos: [LIMB_ROOT[0], -LIMB_ROOT[1], LIMB_ROOT[2]] }, by);
+    const str = new THREE.BoxGeometry(0.006, TIP[1] * 2, 0.006);
+    str.translate(0, 0, TIP[2]);
+    place(new Map([['lp_glow', str]]), null, by);
+  }
   const g = new THREE.Group();
   g.name = `tp-${id}`;
   for (const [key, list] of by) {

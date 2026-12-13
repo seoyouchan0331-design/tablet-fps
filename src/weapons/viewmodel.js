@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Arm, HAND_POSES, HAND_DETAIL } from './hands.js';
 import { buildClips, makeSampleResult, BOLT_LIFT, BOLT_DRAW, PUMP_TRAVEL } from './clips.js';
 import { triCount, mergeAll } from './geometry.js';
+import { bowPose, newBowPose, placeSegment, LIMB_ROOT } from './bow.js';
 import {
   Spring,
   Spring3,
@@ -709,6 +710,25 @@ export class Viewmodel {
   /*  clip playback                                                         */
   /* ====================================================================== */
 
+  /** STORMBOW: the arrow leaves, the string snaps forward and wobbles, a new arrow comes up. */
+  bowLoose(k = 1) {
+    this._bowGone = 0.32;
+    this._bowTwangT = 0;
+    this._bowTwangA = 0.012 + 0.03 * k;
+  }
+
+  /** The bow's pose this frame (draw smoothed, the loose's wobble). */
+  _bowNow(dt) {
+    const target = this.bowDraw ?? 0;
+    const d = this._bowD ?? 0;
+    // the draw follows the trigger closely; the loose is instant
+    this._bowD = target < d - 0.2 ? target : d + (target - d) * Math.min(1, dt * 18);
+    this._bowTwangT = (this._bowTwangT ?? 9) + dt;
+    const tw = (this._bowTwangA ?? 0) * Math.sin(this._bowTwangT * 70) * Math.exp(-this._bowTwangT * 16);
+    if (this._bowGone > 0) this._bowGone = Math.max(0, this._bowGone - dt);
+    return bowPose(this._bowD, tw, (this._bowPose ??= newBowPose()));
+  }
+
   play(name) {
     const w = this.active;
     if (!w) return 0;
@@ -798,6 +818,7 @@ export class Viewmodel {
    *                      trigger, empty, cycleTime }
    */
   update(dt, s) {
+    this._dtLast = dt;
     const w = this.active;
     if (!w) return;
     const def = w.def;
@@ -1036,6 +1057,18 @@ export class Viewmodel {
 
   _updateParts(w, dt, s, res) {
     const p = w.parts;
+    if (w.def?.bow && p.limbTop) {
+      const bp = this._bowP ?? this._bowNow(dt);
+      p.limbTop.position.set(LIMB_ROOT[0], LIMB_ROOT[1], LIMB_ROOT[2]);
+      p.limbTop.rotation.set(bp.flex, 0, 0);
+      p.limbBot.position.set(LIMB_ROOT[0], -LIMB_ROOT[1], LIMB_ROOT[2]);
+      p.limbBot.rotation.set(-bp.flex, 0, 0);
+      placeSegment(p.stringTop, bp.tipTop, bp.nock);
+      placeSegment(p.stringBot, bp.tipBot, bp.nock);
+      p.arrow.position.copy(bp.nock);
+      p.arrow.visible = !(this._bowGone > 0) && !s?.empty;
+      this._bowP = null;
+    }
 
     // Bolt / slide cycle: a fast rearward stroke and a slightly slower return.
     if (this.boltCycle > 0) {
@@ -1307,6 +1340,17 @@ export class Viewmodel {
     }
     // The pistol is held one-handed: the support hand only shows while a clip
     // actually uses it (reload, inspect), never on the grip.
+    // the bow: the left hand hooks the string at the nock and draws it
+    if (w.def?.bow && !(res.active && res.lhand.weight > 0.5)) {
+      const bp = (this._bowP = this._bowNow(this._dtLast ?? 1 / 60));
+      pos = this._bowL ??= [0, 0, 0];
+      pos[0] = bp.nock.x - 0.006;
+      pos[1] = bp.nock.y - 0.03;
+      pos[2] = bp.nock.z + 0.045;
+      finger = [0.05, 0.25, -0.97];
+      back = [-0.97, 0.1, 0.1];
+      pose = 'clamp';
+    }
     const showL = !w.oneHand || (res.active && res.lhand.weight > 0.5);
     this.armL.root.visible = showL;
     if (!showL) return;

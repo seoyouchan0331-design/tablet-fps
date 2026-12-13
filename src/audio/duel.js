@@ -20,6 +20,7 @@
  * bark, setMasterVolume...) as harmless no-ops so callers never break.
  */
 import { SHOT_PROFILES, profileFor, synthShot, synthStep } from './synth.js';
+import { synthTwang, synthCreak, synthZap } from './bow-synth.js';
 import { synthMech, MECH_LEVEL, synthKnife } from './mech.js';
 import { KILL_PACKS, killRate, killLevel, synthKill, synthHitTick, synthHeadDing } from './killsounds.js';
 
@@ -155,6 +156,17 @@ export class DuelAudioSystem {
           try { src.stop(t + 0.15); } catch { /* already stopped */ }
           this._humV = null;
         }
+        if (e?.weapon === 'bow') {
+          const cr = e?.on && this.running && this._bow?.creak;
+          if (cr) {
+            this._humV = this._voice(cr, null, 0.5, 0.9);
+            if (this._humV) {
+              this._humV.src.loop = true;
+              this._humV.src.playbackRate.linearRampToValueAtTime(1.25, this._humV.g.context.currentTime + 0.75);
+            }
+          }
+          return;
+        }
         const buf = e?.on && this.running && this._files.fx.laser_hum;
         if (buf) {
           this._humV = this._voice(buf, null, 0.45, 0.7);
@@ -245,6 +257,7 @@ export class DuelAudioSystem {
     };
     this._mech = {};
     for (const k of Object.keys(MECH_LEVEL)) this._mech[k] = buf(synthMech(k, sr));
+    this._bow = { twang: [1, 2, 3].map((v) => buf(synthTwang(sr, v))), creak: buf(synthCreak(sr)), zap: buf(synthZap(sr)) };
     this._knife = { light: buf(synthKnife('light', sr)), heavy: buf(synthKnife('heavy', sr)), hit: buf(synthKnife('hit', sr)) };
     this._steps = {};
     for (const k of ['walk', 'run', 'crouch', 'land']) {
@@ -447,6 +460,19 @@ export class DuelAudioSystem {
     const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
     if (wid === 'beam') {
       this._beamTick(e);
+      return;
+    }
+    // an arrow: the string's twang and the air off the vanes; a full draw crackles
+    if (wid === 'bow') {
+      const at = e.remote ? e.origin : null;
+      const k = e.charge ?? 1;
+      this._n++;
+      const tw = this._bow?.twang;
+      if (tw) this._voice(tw[this._n % tw.length], at, (e.remote ? 0.8 : 0.7) * (0.6 + 0.4 * k), 0.92 + 0.16 * k + ((this._n * 0.37) % 1) * 0.05, 18);
+      const fx = this._files.fx;
+      if (fx.knife_light) this._voice(fx.knife_light, at, 0.3 + 0.25 * k, 1.1 + 0.3 * k, 18);
+      if (k > 0.95 && this._bow?.zap) this._voice(this._bow.zap, at, 0.5, 1, 22);
+      if (k > 0.95 && fx.laser_impact && !e.remote) this._voice(fx.laser_impact, null, 0.18, 1.8);
       return;
     }
     // a thrown star: a sharp whoosh, no gunshot

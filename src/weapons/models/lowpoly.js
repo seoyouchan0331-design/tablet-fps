@@ -22,11 +22,12 @@ import { Assembly, box, extrude, rodZ, latheZ } from '../geometry.js';
 import { buildRifle } from './rifle.js';
 import { buildSmg } from './smg.js';
 import { buildPistol } from './pistol.js';
+import { bowBody, bowParts, NOCK_X, NOCK_Y, TIP, ARROW_LEN } from '../bow.js';
 import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } from './sculpted.js';
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
-const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol };
+const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol, bow: buildPistol };
 /** Muzzle crown z for the guns that override the rifle's. */
 export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172 };
 
@@ -634,8 +635,8 @@ function sculpt(id, model, key = id) {
   return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
-const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a };
+const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody, bow: bowBody };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -684,6 +685,14 @@ export function lowpoly(id, key = id) {
       slideTravel: [0, 0, 0],
     };
   }
+  if (id === 'bow') {
+    // no magazine, slide or trigger: the limbs, the string and the nocked arrow move instead
+    moving.magazine = speck('lp-bow-mag');
+    moving.slide = speck('lp-bow-slide');
+    moving.trigger = speck('lp-bow-trigger');
+    Object.assign(moving, bowParts());
+    nodes = { ...nodes, muzzle: [NOCK_X, NOCK_Y, TIP[2] - ARROW_LEN], slideTravel: [0, 0, 0] };
+  }
   if (id === 'hook') {
     moving.magazine = hookLoader();
     moving.hook = hookHead();
@@ -701,7 +710,7 @@ export function lowpoly(id, key = id) {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

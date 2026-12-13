@@ -143,7 +143,7 @@ export class Stars {
   update(dt, sim) {
     let n = 0;
     for (const p of sim?.live ?? []) {
-      if (!p.vis || n >= POOL) continue;
+      if (!p.vis || n >= POOL || p.weapon?.projectile !== 'star') continue;
       const k = Math.min(1, p.travelled / EASE);
       _p.copy(p.pos).addScaledVector(p.visFrom, 1 - k);
       const m = this.items[n++];
