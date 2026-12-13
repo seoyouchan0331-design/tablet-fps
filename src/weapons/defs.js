@@ -447,8 +447,8 @@ WEAPON_DEFS.beam = {
   magSize: 200, // 10 s of beam
   reserve: 400,
   muzzleVelocity: 4000,
-  damage: 10, // per tick at full heat (the host caps a claim at this)
-  damageMin: 4,
+  damage: 20, // per tick at full heat (the host caps a claim at this)
+  damageMin: 8,
   ramp: { time: 0.45, reset: 0.25 },
   execute: { below: 0.5, mult: 3 },
   headMult: 1,
