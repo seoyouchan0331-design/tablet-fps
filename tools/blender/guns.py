@@ -1711,9 +1711,86 @@ def rifle_hellfire():
     }
     return parts
 
+
+# ---------------------------------------------------------------------- lmg --
+def lmg():
+    """HX-100 light machine gun on the rifle rig: long boxy receiver, hinged feed cover,
+    ventilated heat shroud, folded bipod, skeleton stock and a 100-round box (magazine)."""
+    ACC = 'lp_accent_lmg'
+    bore = 0.075
+    body = []
+    lower_rig(body, ACC)
+    # receiver: a long slab, ejection port on the right, belt window on the left
+    rc = side([[0.055, 0.056], [0.055, 0.098], [0.046, 0.104], [-0.2, 0.104], [-0.212, 0.096], [-0.212, 0.056]], 0.042, 'lp_body', bevel=0.003)
+    cut(rc, box('x', 0.012, 0.016, 0.05, x=0.022, y=0.08, z=-0.07))
+    cut(rc, box('x', 0.012, 0.014, 0.05, x=-0.022, y=0.088, z=-0.12))
+    body.append(rc)
+    body.append(box('lp_dark', 0.004, 0.015, 0.048, x=0.0165, y=0.08, z=-0.07, bevel=0))
+    body.append(box('lp_dark', 0.004, 0.013, 0.048, x=-0.0165, y=0.088, z=-0.12, bevel=0))
+    # brass belt links showing in the left window
+    for i in range(4):
+        body.append(rod_x('lp_metal', 0.0032, -0.02, -0.006, y=0.088, z=-0.103 - i * 0.012, seg=8, bevel=0))
+    # side ribs and the gun's colour band
+    for sx in (-1, 1):
+        body.append(side([[-0.02, 0.07], [-0.19, 0.07], [-0.19, 0.064], [-0.02, 0.064]], 0.002, 'lp_metal', cx=sx * 0.0215, bevel=0.0006))
+        body.append(side([[0.04, 0.096], [-0.005, 0.096], [-0.005, 0.074], [0.04, 0.074]], 0.002, ACC, cx=sx * 0.0215, bevel=0.0006))
+    # charging handle on the right
+    body.append(box('lp_metal', 0.014, 0.008, 0.016, x=0.027, y=0.09, z=-0.16, bevel=0.0015))
+    # hinged feed cover (accent), its hinge pin at the rear, latch at the front
+    fc = side([[0.035, 0.104], [0.03, 0.111], [-0.19, 0.111], [-0.198, 0.104]], 0.038, ACC, bevel=0.002)
+    body.append(fc)
+    body.append(rod_x('lp_metal', 0.0045, -0.022, 0.022, y=0.106, z=0.03, seg=10, bevel=0.0006))
+    body.append(box('lp_dark', 0.03, 0.005, 0.01, y=0.112, z=-0.19, bevel=0.001))
+    # rail on the cover behind the shroud and the red dot on it
+    rail(body, 0.1145, 0.03, -0.08, 5)
+    red_dot(body, ACC, 0.142, -0.004, 0.0145, 0.016, 0.04, -0.024, 0.118)
+    # ventilated octagonal heat shroud over the barrel
+    hs = front(octagon(0.05, 0.05, bore), -0.205, -0.5, ACC, bevel=0.003)
+    cut(hs, rod('x', 0.016, -0.19, -0.52, y=bore, seg=8, flat=True))
+    for sx in (-1, 1):
+        for i in range(6):
+            cut(hs, box('x', 0.02, 0.012, 0.03, x=sx * 0.023, y=bore, z=-0.24 - i * 0.044, bevel=0))
+    for i in range(5):
+        cut(hs, box('x', 0.012, 0.02, 0.026, y=bore + 0.024, z=-0.262 - i * 0.044, bevel=0))
+    body.append(hs)
+    body.append(rod('lp_dark', 0.0265, -0.2, -0.214, y=bore, seg=12, bevel=0.0012))
+    body.append(rod('lp_dark', 0.0245, -0.494, -0.506, y=bore, seg=12, bevel=0.0012))
+    # heavy barrel, front sight post, slotted flash hider and an accent crown
+    body.append(rod('lp_metal', 0.0105, -0.2, -0.58, y=bore, seg=14, bevel=0.0008))
+    body.append(box('lp_body', 0.008, 0.016, 0.01, y=bore + 0.031, z=-0.49, bevel=0.0015))
+    fh = rod('lp_dark', 0.0125, -0.578, -0.618, y=bore, seg=8, flat=True, bevel=0.0015)
+    for a in range(3):
+        cut(fh, box('x', 0.003, 0.03, 0.026, y=bore, z=-0.604, rz=a * math.pi / 3, bevel=0))
+    body.append(fh)
+    body.append(rod(ACC, 0.0128, -0.615, -0.62, y=bore, seg=8, flat=True, bevel=0.0008))
+    # folded bipod: clamp under the shroud's front, two legs swept back
+    body.append(box('lp_body', 0.034, 0.014, 0.022, y=bore - 0.031, z=-0.485, bevel=0.002))
+    for sx in (-1, 1):
+        body.append(rod('lp_metal', 0.0042, -0.48, -0.31, x=sx * 0.011, y=bore - 0.036, seg=8, bevel=0))
+        body.append(rod('lp_grip', 0.0058, -0.33, -0.3, x=sx * 0.011, y=bore - 0.036, seg=8, bevel=0.001))
+    # skeleton stock with a cheek rest and a thick pad
+    st = side([[0.05, 0.1], [0.24, 0.106], [0.244, 0.1], [0.244, 0.008], [0.21, 0.004], [0.16, 0.032], [0.1, 0.05], [0.05, 0.044]],
+              0.032, 'lp_body', bevel=0.004, segs=2)
+    cut(st, side([[0.09, 0.088], [0.205, 0.092], [0.205, 0.03], [0.17, 0.036], [0.1, 0.058]], 0.05, 'x'))
+    body.append(st)
+    body.append(side([[0.12, 0.106], [0.226, 0.112], [0.226, 0.1], [0.12, 0.096]], 0.03, ACC, bevel=0.003))
+    body.append(box('lp_grip', 0.04, 0.104, 0.018, y=0.055, z=0.25, bevel=0.004, segs=2))
+    parts = {'body': assemble('body', body)}
+    # 100-round box (frame: magSeat): a neck into the magwell, a squat ribbed box, accent lid
+    mag = [box('lp_dark', 0.022, 0.04, 0.058, y=-0.012, z=-0.006, bevel=0.002),
+           box('lp_dark', 0.06, 0.09, 0.104, x=0.006, y=-0.075, z=-0.012, bevel=0.004, segs=2)]
+    for sx in (-1, 1):
+        for i in range(3):
+            mag.append(box('lp_dark', 0.003, 0.07, 0.008, x=0.006 + sx * 0.031, y=-0.078, z=-0.05 + i * 0.038, bevel=0.0008))
+    mag.append(box(ACC, 0.064, 0.012, 0.108, x=0.006, y=-0.122, z=-0.012, bevel=0.003))
+    mag.append(box('lp_metal', 0.012, 0.006, 0.03, x=0.006, y=-0.03, z=-0.068, bevel=0.001))
+    parts['magazine'] = assemble('magazine', mag)
+    parts.update(ar_moving(charging=False))
+    return parts
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
-            'rifle@hellfire': rifle_hellfire}
+            'rifle@hellfire': rifle_hellfire, 'lmg': lmg}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

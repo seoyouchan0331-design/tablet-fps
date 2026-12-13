@@ -383,6 +383,46 @@ WEAPON_DEFS.sniper = {
 };
 
 /**
+ * Light machine gun: a 100-round box, 4 body shots like the rifle but a bit
+ * slower (720 rpm). The price is weight: 0.38 s to aim, 0.9 s to draw, 88%
+ * move speed while it is in hand, a recoil that keeps climbing through a long
+ * burst, and a 4.6 s box change.
+ */
+WEAPON_DEFS.lmg = {
+  ...RIFLE,
+  id: 'lmg',
+  label: 'HX-100',
+  class: 'lmg',
+  caliber: '5.56x45',
+  rpm: 720,
+  modes: ['auto'],
+  burstCount: 1,
+  burstRpm: 720,
+  magSize: 100,
+  reserve: 200,
+  damage: 31,
+  dropoff: 0.66,
+  tracerEvery: 2,
+  spreadHip: 2.9,
+  spreadAds: 0.3,
+  spreadPerShot: 0.2,
+  spreadMax: 4.4,
+  spreadDecay: 2.6,
+  recoil: { ...RIFLE.recoil, pitch: 0.0072, yaw: 0.0026, kickBack: 0.022, kickUp: 0.0078, roll: 0.036, punch: 0.42, weight: 1.35,
+    patternLength: 100, patternSeed: 0x3b8d51, climbShape: [1.5, 1.35, 1.2, 1.1, 1.0], drift: 0.75 },
+  adsTime: 0.38,
+  adsFov: 0.76,
+  reloadTac: 4.6,
+  reloadEmpty: 5.3,
+  drawTime: 0.9,
+  holsterTime: 0.5,
+  moveScale: 0.88, // carried weight: player speed while this gun is in hand
+  swayScale: 1.2,
+  bobScale: 1.15,
+  magLen: 0.15,
+};
+
+/**
  * Generate the deterministic recoil pattern for a weapon.
  *
  * The shape is what a player learns: a strong vertical climb for the first few

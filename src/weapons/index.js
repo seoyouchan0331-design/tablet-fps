@@ -16,7 +16,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'pistol'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'pistol'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,

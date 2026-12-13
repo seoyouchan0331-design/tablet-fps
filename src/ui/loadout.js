@@ -44,6 +44,7 @@ const CARDS = [
   ['smg', 'SMG', 'Fast fire, best up close'],
   ['shotgun', 'SHOTGUN', 'One blast up close, weak at range'],
   ['sniper', 'SNIPER', 'Scope in · one hit kills'],
+  ['lmg', 'LMG', '100 rounds · heavy and slow to aim'],
 ];
 
 export class LoadoutPicker {

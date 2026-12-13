@@ -84,13 +84,13 @@ for (const id of ['rifle', 'smg', 'pistol']) {
   });
 }
 
-for (const id of ['shotgun', 'sniper']) {
+for (const id of ['shotgun', 'sniper', 'lmg']) {
   test(`${id}: rides the rifle rig with its own muzzle`, () => {
     const ref = buildRifle();
     const lp = lowpoly(id);
     assert.equal(lp.id, id);
     // the sniper adds its own bolt handle, the shotgun its pump forend (worked after every shot)
-    const extra = id === 'sniper' ? ['boltHandle'] : ['pump'];
+    const extra = id === 'sniper' ? ['boltHandle'] : id === 'shotgun' ? ['pump'] : [];
     assert.deepEqual(Object.keys(lp.moving).sort(), [...Object.keys(ref.moving), ...extra].sort());
     if (id === 'sniper') assert.ok(lp.nodes.boltHandlePivot, 'bolt handle pivot');
     if (id === 'shotgun') assert.ok(lp.nodes.pumpRest && lp.looseRound, 'pump rest node, shells loaded by hand');
@@ -105,7 +105,7 @@ for (const id of ['shotgun', 'sniper']) {
 
 test('sculpted guns: every part has the shading attributes, and code-built extras are unshaded', async () => {
   const { hasSculpted } = await import('../src/weapons/models/sculpted.js');
-  for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper']) {
+  for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'lmg']) {
     assert.ok(hasSculpted(id), id);
     const lp = lowpoly(id);
     assert.ok(lp.sculpted, id);

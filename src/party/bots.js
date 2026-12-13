@@ -337,7 +337,7 @@ export class Bot {
       if (this._sideGoal != null && this._walkTo(this.grid.nodes[this._sideGoal], dt * 0.45)) this._sideGoal = null;
       this._cool -= dt;
       if (this._seenFor >= S.reaction && this._cool <= 0) {
-        this._cool = this.weapon.cycleTime * (this.weapon.id === 'rifle' || this.weapon.id === 'smg' ? S.rate * 1.3 : S.rate);
+        this._cool = this.weapon.cycleTime * (this.weapon.id === 'rifle' || this.weapon.id === 'smg' || this.weapon.id === 'lmg' ? S.rate * 1.3 : S.rate);
         out.fire = { target: tgt.id, hit: this.rng() < hitChance(td, S.aim), head: this.rng() < S.head, from: [this.x, this.y + EYE, this.z] };
       }
       this.path = null;

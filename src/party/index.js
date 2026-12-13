@@ -602,7 +602,7 @@ export class PartySystem {
     let id = 1;
     while (this.players.has(id)) id++;
     const n = [...this.players.values()].filter((p) => p.bot).length + 1;
-    const primary = ['rifle', 'smg', 'shotgun'][n % 3];
+    const primary = ['rifle', 'smg', 'shotgun', 'lmg'][n % 4];
     this.players.set(id, { id, team: this._smallerTeam(), ready: true, primary, bot: true, name: `Bot ${n}` });
     if (announce) this._broadcastRoster(false);
   }

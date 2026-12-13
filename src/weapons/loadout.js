@@ -1,6 +1,6 @@
 /** The two weapons a player carries into a match: a primary and a secondary. */
 export class Loadout {
-  static PRIMARIES = ['rifle', 'smg', 'shotgun', 'sniper'];
+  static PRIMARIES = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg'];
   /** Secondaries: the pistol, or a second gun (not the primary again). */
   static SECONDARIES = ['pistol', 'smg', 'shotgun'];
 

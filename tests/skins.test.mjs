@@ -4,7 +4,7 @@ import { cleanSkins, getSkin, registerSkin, skinsFor, slotLook, slotOf, ACCENT }
 import { LOWPOLY_PALETTE } from '../src/weapons/materials.js';
 
 test('skins: every gun starts with its default, the knife with its looks', () => {
-  for (const g of ['pistol', 'smg', 'shotgun', 'rifle', 'sniper']) assert.equal(skinsFor(g)[0].id, 'default');
+  for (const g of ['pistol', 'smg', 'shotgun', 'rifle', 'sniper', 'lmg']) assert.equal(skinsFor(g)[0].id, 'default');
   assert.deepEqual(skinsFor('knife').map((s) => s.id), ['combat', 'karambit', 'butterfly', 'gilded']);
 });
 

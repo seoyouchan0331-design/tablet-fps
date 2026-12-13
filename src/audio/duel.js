@@ -31,6 +31,8 @@ const STEP_FILES = [];
 const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun', 'knife_light', 'knife_heavy', 'reload_mag', 'reload_charge', 'boom_low', 'boom_crunch', 'boom_crunch2', 'laser_fire', 'laser_roar', 'laser_hum', 'laser_impact', 'bf/clack1', 'bf/clack2', 'bf/clack3', 'bf/clack4', 'bf/equip', 'bf/inspect', 'bf/ret', 'bf/heavy'];
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
+/** Guns that play another gun's recording, pitched: [file id, rate, level]. The LMG is a deeper, heavier rifle. */
+const SHOT_ALIAS = { lmg: ['rifle', 0.86, 0.92] };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
 /** Synthesised footsteps, all of them (own and opponents'): they sat too loud over the guns. */
 const STEP_GAIN = 0.45;
@@ -73,7 +75,7 @@ const PUMP_SLICES = {
 };
 /** The pump recording is hot (RMS ~8 dB over the shot): keep it ~14 dB under the shotgun's blast. */
 const PUMP_LEVEL = 0.09;
-const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
+const RELOAD_SLICES_BY = { rifle: RELOAD_SLICES_RIFLE, lmg: RELOAD_SLICES_RIFLE, smg: RELOAD_SLICES_SMG, shotgun: RELOAD_SLICES_SHOTGUN };
 const RELOAD_FILE_LEVEL = 0.55;
 const RELOAD_SOUNDS = { magout: ['magout'], magin: ['magin'], slap: ['slap'], grab: ['grab', 'pull'], charge: ['charge'], boltrelease: ['boltrelease'] };
 
@@ -361,7 +363,9 @@ export class DuelAudioSystem {
       return;
     }
     const prof = profileFor(e.weapon);
-    const id = Object.keys(SHOT_PROFILES).find((k) => SHOT_PROFILES[k] === prof) ?? 'rifle';
+    const wid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
+    const alias = SHOT_ALIAS[wid];
+    const id = alias?.[0] ?? Object.keys(SHOT_PROFILES).find((k) => SHOT_PROFILES[k] === prof) ?? 'rifle';
     const file = this._files.shots[id];
     const list = this._shots.get(prof);
     const buf = file ?? list?.[this._n % list.length];
@@ -369,8 +373,8 @@ export class DuelAudioSystem {
     this._n++;
     this.stats.shots++;
     if (file) this.stats.fileShots = (this.stats.fileShots ?? 0) + 1;
-    const rate = 0.96 + ((this._n * 0.37) % 1) * 0.08; // small pitch spread: no machine-gun repetition
-    const level = file ? SHOT_LEVEL[id] ?? 0.8 : 0.8;
+    const rate = (0.96 + ((this._n * 0.37) % 1) * 0.08) * (alias?.[1] ?? 1); // small pitch spread: no machine-gun repetition
+    const level = alias ? alias[2] : file ? SHOT_LEVEL[id] ?? 0.8 : 0.8;
     if (e.remote) this._voice(buf, e.origin, level * 1.15, rate);
     else this._voice(buf, null, level, rate);
   }
