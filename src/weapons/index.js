@@ -597,11 +597,12 @@ export class WeaponSystem {
     let vx = v.x * keep + bx;
     let vy = (mv.grounded ? Math.max(0, v.y) : v.y) * keep + by;
     let vz = v.z * keep + bz;
+    const [hMax, vMax] = def.blastMax ?? [14, 11];
     const h = Math.hypot(vx, vz);
-    if (h > 14) { vx *= 14 / h; vz *= 14 / h; }
-    vy = Math.max(-14, Math.min(11, vy));
-    // on the ground a flat or upward shot becomes a low hop: ground friction would eat a pure shove at once
-    if (mv.grounded && vy < 2.4) vy = 2.4;
+    if (h > hMax) { vx *= hMax / h; vz *= hMax / h; }
+    vy = Math.max(-vMax, Math.min(vMax, vy));
+    // on the ground a flat or upward shot becomes a hop: ground friction would eat a pure shove at once
+    if (mv.grounded && vy < 5) vy = 5;
     mv.launch(vx, vy, vz);
     this.ctx.events.emit('player:blast', { vx, vy, vz });
   }

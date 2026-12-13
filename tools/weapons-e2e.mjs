@@ -166,20 +166,23 @@ await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primar
 await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'kick' && w.canFire(); }, null, { timeout: 30000 });
 const kickShot = (pitch) => p.evaluate(async (pt) => {
   const c = window.__ENGINE__.ctx; const m = c.peek('player').movement; const w = c.peek('weapons');
+  // land first (the floor shot flies for seconds), then start from the range spawn
+  for (let i = 0; i < 80 && !m.grounded; i++) await new Promise((r) => setTimeout(r, 50));
+  c.peek('player').teleport(m.position.clone().set(0, m.eyeHeight, 12), Math.PI / 2);
   m.pitch = pt; m.yaw = Math.PI / 2; w.refillAll();
   await new Promise((r) => setTimeout(r, 400));
   const y0 = m.position.y, x0 = m.position.x, z0 = m.position.z;
   const ok = w.tryFire();
   let rise = 0;
-  for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 25)); rise = Math.max(rise, m.position.y - y0); }
+  for (let i = 0; i < 80; i++) { await new Promise((r) => setTimeout(r, 25)); rise = Math.max(rise, m.position.y - y0); }
   await new Promise((r) => setTimeout(r, 900));
   return { ok, rise: +rise.toFixed(2), moved: +Math.hypot(m.position.x - x0, m.position.z - z0).toFixed(2) };
 }, pitch);
 const kj = await kickShot(-1.4);
 const kd = await kickShot(0);
 console.log('kick', JSON.stringify({ floor: kj, flat: kd }));
-if (!kj.ok || kj.rise < 1.5) fail(`kick into the floor rose ${kj.rise} m`);
-if (!kd.ok || kd.moved < 1.5) fail(`flat kick moved ${kd.moved} m`);
+if (!kj.ok || kj.rise < 6) fail(`kick into the floor rose ${kj.rise} m`);
+if (!kd.ok || kd.moved < 6) fail(`flat kick moved ${kd.moved} m`);
 
 // ---- railgun: hold to charge, release fires a beam; a tap is a weak shot -------
 await p.evaluate(() => window.__ENGINE__.ctx.events.emit('loadout:set', { primary: 'rail' }));
@@ -210,6 +213,7 @@ await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons');
 const hook = await p.evaluate(() => new Promise((done) => {
   const c = window.__ENGINE__.ctx; const w = c.peek('weapons'); const pl = c.peek('player'); const m = pl.movement;
   const ph = c.peek('physics'); const THREE_V = pl.eyePosition.clone();
+  pl.teleport(THREE_V.clone().set(0, m.eyeHeight, 12), 0); // back to the range spawn (the kick test throws us far)
   // face a wall 6..28 m away, a little above the eye
   let found = null;
   for (let i = 0; i < 24 && !found; i++) {

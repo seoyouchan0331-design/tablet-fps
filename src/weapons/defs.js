@@ -448,10 +448,11 @@ WEAPON_DEFS.kick = {
   damage: 18,
   dropoff: 0.3,
   maxRange: 40,
-  blast: 9.5, // m/s of push per shot, opposite the aim
-  blastUp: 2.0, // extra lift when the shot points down
-  recoil: { ...WEAPON_DEFS.shotgun.recoil, pitch: 0.045, kickBack: 0.06, punch: 1.1, patternLength: 2, patternSeed: 0x6b1c2e },
-  shake: 0.22,
+  blast: 24, // m/s of push per shot, opposite the aim
+  blastUp: 7, // extra lift when the shot points down
+  blastMax: [36, 28], // speed caps: horizontal, vertical (up)
+  recoil: { ...WEAPON_DEFS.shotgun.recoil, pitch: 0.07, kickBack: 0.09, punch: 1.6, patternLength: 2, patternSeed: 0x6b1c2e },
+  shake: 0.55,
   adsTime: 0.18,
   reloadTac: 1.7,
   reloadEmpty: 1.7,
