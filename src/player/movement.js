@@ -360,6 +360,10 @@ export class Movement {
       }
     } else {
       if (this._galeGrace > 0) this._galeGrace -= h;
+      if (this._leap) {
+        this._leap.t += h;
+        if (this._leap.t > 4) this._leap = null; // never landed (a fall into the void)
+      }
       if (c.grounded && !jumped && v.y < 0) v.y = 0;
       v.y += GRAVITY * h;
       if (v.y < -MOVE.terminalSpeed) v.y = -MOVE.terminalSpeed;
@@ -405,6 +409,25 @@ export class Movement {
     if (!cmd.dashPressed) return;
     const now = this.ctx.time.elapsed;
     const gale = this.dashOverride?.();
+    if (gale?.kind === 'leap') {
+      // SEISMIC SLAM: up and forward off the ground, straight down from the air
+      if (this._galeT > 0 || this._rewind || this._leap || !this.dash.tryStart(now, this._fwd.x, this._fwd.z, gale.cooldown)) return;
+      const v = this.velocity;
+      if (this.character.grounded) {
+        // land where the look meets the ground (gale.dist), a full arc of `up`
+        const fwd = gale.dist != null ? gale.dist / ((2 * gale.up) / -GRAVITY) : gale.fwd;
+        this.launch(this._fwd.x * fwd, gale.up, this._fwd.z * fwd);
+      } else {
+        v.x = this._fwd.x * gale.fwd * 0.6;
+        v.z = this._fwd.z * gale.fwd * 0.6;
+        v.y = -gale.down;
+      }
+      if (this.sliding) this.sliding = false;
+      this.dashing = false;
+      this._leap = { t: 0 };
+      this.ctx.events?.emit?.('player:leap', { from: this.position.clone() });
+      return;
+    }
     if (gale) {
       // a BLINK goes where you are moving (forward when standing); a GALE CUT along the look
       const blink = gale.kind === 'blink';
@@ -494,6 +517,11 @@ export class Movement {
       this.ctx.events?.emit?.('player:rewind-end', { position: this.position });
       this._resolveState();
     }
+  }
+
+  /** a rush ends now (a ROCKET PUNCH stopped on its target), with the spec's carry */
+  endRush() {
+    if (this._galeT > 0) this._galeT = 1e-6;
   }
 
   /** true while a GALE CUT rush is moving the player */
@@ -1040,6 +1068,12 @@ export class Movement {
       let impact = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
       // a GALE CUT slashed into the floor: the rush's speed is no fall
       if (this._galeT > 0 || this._galeGrace > 0) impact = Math.min(impact, 6);
+      // SEISMIC SLAM: the landing is the attack, not a fall
+      if (this._leap && this._leap.t > 0.08) {
+        impact = Math.min(impact, 6);
+        this._leap = null;
+        this.ctx.events?.emit?.('player:leap-land', { position: this.position });
+      }
       this.landEvent.pending = true;
       this.landEvent.speed = impact;
       this.landEvent.surface = c.groundSurfaceName;
@@ -1164,6 +1198,7 @@ export class Movement {
     this.mantleMotion.end();
     this._galeT = 0;
     this._galeGrace = 0;
+    this._leap = null;
     this._rewind = null;
     this.sliding = false;
     this.sprinting = false;

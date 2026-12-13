@@ -345,7 +345,14 @@ export class TouchControls {
     // revolver, dim while the hook recharges); ADS on the rest
     const wp = this.ctx.peek('weapons');
     const hook = wp?.activeId === 'hook' && !wp.holstered;
-    const adsLabel = (!wp?.holstered && wp?.state?.def?.altLabel) || 'ADS';
+    let adsLabel = (!wp?.holstered && wp?.state?.def?.altLabel) || 'ADS';
+    // ROCKET PUNCH counts its cooldown down and fills while it charges
+    const fist = !wp?.holstered && wp?.state?.def?.punch && wp.impact;
+    if (fist && wp.impact.punchLeft > 0) adsLabel = `${Math.ceil(wp.impact.punchLeft)}`;
+    if (fist) {
+      const deg = Math.round(wp.impact.chargeK * 360);
+      setStyle(this.adsBtn, 'background', wp.impact.charging ? `conic-gradient(rgba(255,138,42,.6) ${deg}deg, rgba(10,14,18,.28) ${deg}deg)` : '');
+    }
     if (this.adsBtn.textContent !== adsLabel) this.adsBtn.textContent = adsLabel;
     // DASH says GALE while the stars are out (it is a blade rush then)
     let dashLabel = (!wp?.holstered && wp?.state?.def?.dashLabel) || 'DASH';
@@ -357,7 +364,7 @@ export class TouchControls {
       setStyle(this.dashBtn, 'background', `conic-gradient(rgba(61,242,255,.45) ${deg}deg, rgba(10,14,18,.28) ${deg}deg)`);
     }
     if (this.dashBtn && this.dashBtn.textContent !== dashLabel) this.dashBtn.textContent = dashLabel;
-    this.adsBtn.classList.toggle('empty', (hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy) || (!!twin && wp.twin.rewindLeft > 0));
+    this.adsBtn.classList.toggle('empty', (hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy) || (!!twin && wp.twin.rewindLeft > 0) || (!!fist && wp.impact.punchLeft > 0));
     const nades = this.ctx.peek('grenades');
     if (nades && this.nadeBtn) {
       const label = `NADE ${nades.count}`;

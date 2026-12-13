@@ -25,7 +25,7 @@ import { BroadcastTransport } from '../net/transport.js';
 import { RoundsMode } from './rounds.js';
 import { validateHit, HitLedger } from './validate.js';
 import { KNIFE } from '../weapons/knife.js';
-import { GALE } from '../weapons/gale.js';
+import { ABILITIES } from '../weapons/abilities.js';
 import { ClockSync } from './interp.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
 import { Lobby } from '../ui/lobby.js';
@@ -645,6 +645,7 @@ export class MatchSystem {
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
     if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: opp.avatar });
     if (e.weapon === 'blink' || e.weapon === 'rewind') return void this.ctx.events.emit('flicker:remote', { avatar: opp.avatar, kind: e.weapon });
+    if (e.weapon === 'punch' || e.weapon === 'slam') return void this.ctx.events.emit('impact:remote', { avatar: opp.avatar, kind: e.weapon });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     opp.avatar.setWeapon?.(e.weapon);
@@ -696,7 +697,7 @@ export class MatchSystem {
   }
 
   _claimDef(id) {
-    return id === 'knife' ? KNIFE : id === 'gale' ? GALE : this.ctx.peek('weapons')?.states?.get(id)?.def;
+    return id === 'knife' ? KNIFE : ABILITIES[id] ? ABILITIES[id] : this.ctx.peek('weapons')?.states?.get(id)?.def;
   }
 
   _weaponId() {
@@ -723,7 +724,7 @@ export class MatchSystem {
       t: this._shots[this.role].get(this._hitSeq(e))?.t ?? this.ctx.time.raw,
       shooter: this.role,
       target: this.other,
-      weapon: e.weapon === 'gale' ? 'gale' : this._weaponId(),
+      weapon: ABILITIES[e.weapon] ? e.weapon : this._weaponId(),
       from: eye ? [eye.x, eye.y, eye.z] : [0, 0, 0],
       point: e.point ? [e.point.x, e.point.y, e.point.z] : [0, 0, 0],
       part: e.headshot ? 'head' : 'body',
@@ -745,8 +746,8 @@ export class MatchSystem {
     const shot = this._shots[c.shooter].get(c.seq);
     if (!shot) return; // unknown shot
     const weapons = this.ctx.peek('weapons');
-    const def = c.weapon === 'knife' ? KNIFE : c.weapon === 'gale' ? GALE : weapons?.states?.get(c.weapon)?.def;
-    if ((c.weapon === 'knife' || c.weapon === 'gale') && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= def.maxClaim)) return; // out of reach
+    const def = c.weapon === 'knife' ? KNIFE : ABILITIES[c.weapon] ? ABILITIES[c.weapon] : weapons?.states?.get(c.weapon)?.def;
+    if ((c.weapon === 'knife' || ABILITIES[c.weapon]) && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= def.maxClaim)) return; // out of reach
     const maxHits = def?.pellets ?? 1; // a shotgun shell lands once per pellet
     const physics = this.ctx.peek('physics');
     const res = validateHit({ ...c, t: shot.t }, {

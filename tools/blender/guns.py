@@ -2169,9 +2169,58 @@ def twin():
                                                   [-0.0062, -0.0185], [-0.0025, -0.009], [-0.0035, 0.004]], 0.0055, 'lp_metal', bevel=0.0008)])
     return parts
 
+def fist():
+    """IMPACT gauntlet, worn on the right hand (the hand is inside it). An armoured fist with a
+    knuckle plate carrying four short barrels in orange-rimmed ports (the 'slide': it kicks back on a
+    blast), segmented finger plates under it, a thumb guard; a dark wrist cuff with a glowing band; an
+    octagonal forearm shell with a steel top plate, an orange stripe, a piston down each flank, glowing
+    vents, and a power cell on top at the elbow end. Built on the pistol rig: the muzzle is the middle of
+    the knuckle row."""
+    ACC = 'lp_accent_fist'
+    GLOW = 'lp_glow'
+    body = []
+    # the fist: a rounded block behind the knuckle plate
+    body.append(side([[-0.004, 0.062], [-0.098, 0.068], [-0.108, 0.058], [-0.11, -0.022], [-0.1, -0.05], [-0.06, -0.06],
+                      [-0.012, -0.052], [-0.004, -0.03]], 0.13, 'lp_metal', bevel=0.006, segs=2))
+    # finger plates under the front, one per finger
+    for i in range(4):
+        body.append(box('lp_body', 0.029, 0.03, 0.052, x=-0.045 + 0.03 * i, y=-0.038, z=-0.088, bevel=0.004))
+    # thumb guard on the inside flank, raked
+    body.append(box('lp_body', 0.018, 0.05, 0.072, x=-0.071, y=0.004, z=-0.058, rz=0.25, bevel=0.004))
+    body.append(box(ACC, 0.006, 0.012, 0.05, x=-0.081, y=0.012, z=-0.058, rz=0.25, bevel=0.0015))
+    # knuckle armour on top, a glow seam across it
+    body.append(box('lp_body', 0.136, 0.022, 0.082, y=0.072, z=-0.064, bevel=0.005))
+    body.append(box(GLOW, 0.12, 0.004, 0.006, y=0.084, z=-0.04, bevel=0))
+    # wrist cuff and its band of light
+    body.append(rod('lp_dark', 0.058, -0.008, 0.062, y=0.006, seg=10, bevel=0.003))
+    body.append(tube(GLOW, 0.0605, 0.055, 0.02, 0.032, y=0.006, seg=10, bevel=0))
+    # forearm shell, tapering to the elbow
+    body.append(rod('lp_body', 0.066, 0.06, 0.31, r1=0.058, y=0.006, seg=8, bevel=0.004))
+    body.append(box('lp_metal', 0.092, 0.02, 0.21, y=0.07, z=0.18, bevel=0.004))
+    body.append(box(ACC, 0.022, 0.006, 0.2, y=0.082, z=0.18, bevel=0.0015))
+    for sx in (-1, 1):
+        body.append(rod('lp_metal', 0.011, 0.07, 0.27, x=sx * 0.067, y=-0.012, seg=10, bevel=0.001))
+        body.append(rod('lp_dark', 0.014, 0.065, 0.09, x=sx * 0.067, y=-0.012, seg=10, bevel=0.001))
+        for i in range(3):
+            body.append(box(GLOW, 0.006, 0.026, 0.01, x=sx * 0.062, y=0.03, z=0.12 + 0.035 * i, bevel=0))
+    # power cell on top at the elbow
+    body.append(box('lp_dark', 0.052, 0.032, 0.064, y=0.092, z=0.25, bevel=0.004))
+    body.append(box(GLOW, 0.04, 0.006, 0.044, y=0.109, z=0.25, bevel=0))
+    parts = {'body': assemble('body', body)}
+
+    # ---- knuckle plate (frame slideRest: y 0 is the barrel row), the four barrels
+    plate = [box('lp_metal', 0.134, 0.066, 0.03, y=0.0, z=-0.118, bevel=0.005)]
+    for i in range(4):
+        x = -0.045 + 0.03 * i
+        plate.append(tube('lp_dark', 0.0118, 0.0068, -0.142, -0.112, x=x, seg=12, bevel=0.0006))
+        plate.append(tube(GLOW, 0.0068, 0.0042, -0.138, -0.118, x=x, seg=12, bevel=0))
+        plate.append(tube(ACC, 0.0136, 0.0118, -0.143, -0.137, x=x, seg=12, bevel=0.0004))
+    parts['slide'] = assemble('slide', plate)
+    return parts
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
             'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
-            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'beam': beam, 'hook': hook, 'twin': twin}
+            'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'beam': beam, 'hook': hook, 'twin': twin, 'fist': fist}
 
 # ------------------------------------------------------------- uv + bake --
 def uv_world(o, metres=0.1):

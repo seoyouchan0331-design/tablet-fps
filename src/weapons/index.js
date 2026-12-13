@@ -1,6 +1,7 @@
 import { Grapple } from './grapple.js';
 import { GaleCut } from './gale.js';
 import { TwinKit } from './twin.js';
+import { ImpactKit } from './impact.js';
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { WeaponMaterials, ENV_OCCLUSION } from './materials.js';
@@ -19,7 +20,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -223,6 +224,7 @@ export class WeaponSystem {
     this.grapple = new Grapple(ctx, this.physics);
     this.gale = new GaleCut(ctx);
     this.twin = new TwinKit(ctx);
+    this.impact = new ImpactKit(ctx);
     this._grappleCfg = WEAPON_DEFS.hook.grapple;
     this._hand = new THREE.Vector3();
 
@@ -302,6 +304,11 @@ export class WeaponSystem {
   /** DASH is a BLINK now: the twin pistols are in hand. */
   twinReady() {
     return !!this.state?.def?.blink && !this.holstered && !this.switching;
+  }
+
+  /** DASH is a SEISMIC SLAM now: the gauntlet is on. */
+  fistReady() {
+    return !!this.state?.def?.fist && !this.holstered && !this.switching;
   }
 
   get switching() {
@@ -482,6 +489,8 @@ export class WeaponSystem {
     // a pump gun fires out of a shell reload at once: the shells already in stay in
     if (this.reloading && s.def.pump && s.chambered && this._fireTimer <= 0 && !this.switching) this.viewmodel.stopClip();
     if (this.reloading || this.switching || this._fireTimer > 0) return false;
+    // the gauntlet can't blast while a punch winds up or flies
+    if (s.def.fist && (this.impact.charging || this.impact.punching)) return false;
     if (!s.chambered) {
       // Dry: lock the bolt back and let the player know by feel.
       this.viewmodel.boltHold = 1;
@@ -603,6 +612,7 @@ export class WeaponSystem {
     this.stats.fired++;
     // thrown stars: the hand flicks one out (a fanned throw plays its own sweep)
     if (def.thrown && !this._yawOff && this.viewmodel.clipName !== 'throw') this.viewmodel.play('throw');
+    if (def.fist) this.viewmodel.play('blast');
     this._pendingShots++;
     this._pendingFirst = this._pendingFirst || first;
     this._fireSeed = seed;
@@ -908,9 +918,26 @@ export class WeaponSystem {
     this._rampStep(dt, def);
     // GALE CUT: the stars out turn DASH into the blade rush
     // the twin pistols turn it into a BLINK
-    if (player?.movement) player.movement.dashOverride = def.blink ? this.twin.hook : this.gale.hook;
+    // the gauntlet into a SEISMIC SLAM
+    if (player?.movement) player.movement.dashOverride = def.blink ? this.twin.hook : def.fist ? this.impact.hook : this.gale.hook;
     this.gale.update();
     this.twin.update(dt);
+    this.impact.update(dt);
+    if (!def.fist && this.impact.charging) this.impact.cancel();
+    // knuckle rounds come back on their own, one at a time, while not firing
+    if (def.regen && !this.reloading && !this.switching) {
+      const held = s.mag + (s.chambered ? 1 : 0);
+      if (held < def.magSize && this._sinceShot > 0.3) {
+        this._regenT = (this._regenT ?? 0) + dt;
+        if (this._regenT >= def.regen) {
+          this._regenT = 0;
+          if (!s.chambered) s.chambered = true;
+          else s.mag++;
+          s.reserve = def.reserve;
+          this.viewmodel.boltHold = 0;
+        }
+      } else this._regenT = 0;
+    }
     if (this._boltIn > 0) {
       this._boltIn -= dt;
       if (this._boltIn <= 0) {
@@ -948,6 +975,15 @@ export class WeaponSystem {
       this.grapple.release('swap');
     }
     // the twin pistols: the aim button is a REWIND
+    // the gauntlet: hold the aim button to wind up a ROCKET PUNCH, let go to throw it
+    if (def.punch) {
+      const adsNow = live && !!input.ads && !this.switching && !this.reloading;
+      if (adsNow && !this._altPrev && this.impact.startCharge()) this.viewmodel.play('charge');
+      if (!adsNow && this._altPrev && this.impact.charging && this.impact.release()) this.viewmodel.play('punch');
+      if (this.impact.punching && this.viewmodel.clipName === 'charge') this.viewmodel.play('punch');
+      this._altPrev = adsNow;
+      st.ads = false;
+    }
     if (def.rewind) {
       const adsNow = live && !!input.ads;
       if (adsNow && !this._altPrev && !this.switching) this.twin.rewind();
@@ -1298,6 +1334,7 @@ export class WeaponSystem {
   dispose() {
     this.gale?.dispose();
     this.twin?.dispose();
+    this.impact?.dispose();
     for (const off of this._off ?? []) off();
     this.sim?.clear();
     for (const p of this._droppedMags) {

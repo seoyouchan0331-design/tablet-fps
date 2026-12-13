@@ -51,7 +51,7 @@ const _v3 = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 /** Guns held one-handed: the support hand only shows while a clip uses it. */
-const ONE_HAND = new Set(['pistol', 'hook', 'star']);
+const ONE_HAND = new Set(['pistol', 'hook', 'star', 'fist']);
 /** The shooting hand's pose when it is not on a grip: thrown stars are pinched between the fingers. */
 const REST_POSE = { star: 'pinch' };
 /** Break-top revolver: how far the barrel tips open (rad), and how far the hammer falls on a shot. */
@@ -1286,6 +1286,8 @@ export class Viewmodel {
       this.armR.solve(this._handPos, this._handQuat);
       if (rp === 'grip') this.armR.setTrigger(this.triggerT);
     }
+    // a gauntlet: the hand is inside it
+    this.armR.root.visible = !w.def?.gauntlet;
     if (w.dual) return; // the left hand is placed with the left gun (_placeTwin)
 
     // ---- support hand: grip, or wherever the clip puts it ----

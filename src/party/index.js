@@ -23,7 +23,7 @@ import { makeRoomCode } from '../net/roomcode.js';
 import { smoothRtt } from '../net/ice.js';
 import { validateHit } from '../match/validate.js';
 import { KNIFE } from '../weapons/knife.js';
-import { GALE } from '../weapons/gale.js';
+import { ABILITIES } from '../weapons/abilities.js';
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
@@ -796,9 +796,9 @@ export class PartySystem {
     if (!R || !Number.isInteger(c.target) || !this.players.has(c.target)) return;
     const shot = this._shots.get(c.shooter)?.get(c.seq);
     if (!shot || !R.canHit(c.shooter, c.target)) return;
-    const def = c.weapon === 'knife' ? KNIFE : c.weapon === 'gale' ? GALE : this.ctx.peek('weapons')?.states?.get(c.weapon)?.def;
+    const def = c.weapon === 'knife' ? KNIFE : ABILITIES[c.weapon] ? ABILITIES[c.weapon] : this.ctx.peek('weapons')?.states?.get(c.weapon)?.def;
     const physics = this.ctx.peek('physics');
-    if ((c.weapon === 'knife' || c.weapon === 'gale') && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= def.maxClaim)) return; // out of reach
+    if ((c.weapon === 'knife' || ABILITIES[c.weapon]) && !(Array.isArray(c.from) && Array.isArray(c.point) && Math.hypot(c.point[0] - c.from[0], c.point[1] - c.from[1], c.point[2] - c.from[2]) <= def.maxClaim)) return; // out of reach
     const res = validateHit({ ...c, t: shot.t }, {
       live: true,
       alive: { [c.shooter]: true, [c.target]: true },
@@ -1457,6 +1457,7 @@ export class PartySystem {
     e.weapon = typeof m.weapon === 'string' ? m.weapon : 'rifle';
     if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: av });
     if (e.weapon === 'blink' || e.weapon === 'rewind') return void this.ctx.events.emit('flicker:remote', { avatar: av, kind: e.weapon });
+    if (e.weapon === 'punch' || e.weapon === 'slam') return void this.ctx.events.emit('impact:remote', { avatar: av, kind: e.weapon });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     av.setWeapon?.(e.weapon);
@@ -1549,7 +1550,7 @@ export class PartySystem {
   }
 
   _claimDef(id) {
-    return id === 'knife' ? KNIFE : id === 'gale' ? GALE : this.ctx.peek('weapons')?.states?.get(id)?.def;
+    return id === 'knife' ? KNIFE : ABILITIES[id] ? ABILITIES[id] : this.ctx.peek('weapons')?.states?.get(id)?.def;
   }
 
   _weaponId() {
@@ -1737,7 +1738,7 @@ export class PartySystem {
       seq: this._hitSeq(e),
       shooter: this.me,
       target: id,
-      weapon: e.weapon === 'gale' ? 'gale' : this._weaponId(),
+      weapon: ABILITIES[e.weapon] ? e.weapon : this._weaponId(),
       from: eye ? [eye.x, eye.y, eye.z] : [0, 0, 0],
       point: e.point ? [e.point.x, e.point.y, e.point.z] : [0, 0, 0],
       part: e.headshot ? 'head' : 'body',

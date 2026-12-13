@@ -625,6 +625,57 @@ WEAPON_DEFS.kick = {
 };
 
 /**
+ * IMPACT gauntlet: a knuckle shotgun worn on the right fist. Four rounds that
+ * come back one every 0.55 s by themselves (no reloading needed), 8 pellets x
+ * 8 a blast, short range. AIM winds up a ROCKET PUNCH, DASH is a SEISMIC SLAM
+ * (weapons/impact.js).
+ */
+WEAPON_DEFS.fist = {
+  ...WEAPON_DEFS.shotgun,
+  id: 'fist',
+  label: 'IMPACT',
+  class: 'fist',
+  caliber: 'knuckle',
+  pump: false,
+  rpm: 160,
+  modes: ['semi'],
+  burstCount: 1,
+  burstRpm: 160,
+  magSize: 4,
+  noChamber: true,
+  reserve: 99,
+  regen: 0.55,
+  pellets: 8,
+  pelletSpread: 3.0,
+  pelletSpreadAds: 3.0,
+  damage: 8,
+  dropoff: 0.3,
+  maxRange: 26,
+  spreadHip: 0.6,
+  spreadAds: 0.6,
+  recoil: { ...WEAPON_DEFS.shotgun.recoil, pitch: 0.03, yaw: 0.004, kickBack: 0.05, kickUp: 0.01, roll: 0.03, punch: 0.7,
+    patternLength: 4, patternSeed: 0x1f3a77 },
+  shake: 0.22,
+  fist: true, // DASH is a SEISMIC SLAM while it is on
+  punch: true, // the aim button winds up a ROCKET PUNCH
+  gauntlet: true, // the viewmodel: the hand is inside it
+  dashLabel: 'SLAM',
+  altLabel: 'PUNCH',
+  reloadTac: 1.0,
+  reloadEmpty: 1.0,
+  drawTime: 0.6,
+  holsterTime: 0.3,
+  inspectTime: 3.2,
+  hipPos: [0.2, -0.2, -0.5],
+  hipRot: [0.0, 0.1, 0.0],
+  sprintPos: [0.15, -0.2, -0.28],
+  sprintRot: [-0.35, 0.3, 0.15],
+  lowReadyPos: [0.15, -0.22, -0.3],
+  lowReadyRot: [-0.3, 0.15, 0.0],
+  noShells: true,
+};
+
+/**
  * Light machine gun: a 100-round box, 4 body shots like the rifle but a bit
  * slower (720 rpm). The price is weight: 0.38 s to aim, 0.9 s to draw, 88%
  * move speed while it is in hand, a recoil that keeps climbing through a long
