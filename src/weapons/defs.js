@@ -586,4 +586,8 @@ WEAPON_DEFS.hook = {
   inspectTime: 8.4,
   magLen: 0.04,
   grapple: { range: 44, speed: 120, accel: 85, maxSpeed: 28, reel: 26, hold: 2.4, cooldown: 3.5, release: 2.2 },
+  altLabel: 'HOOK',
+  // hold FIRE to fan the hammer: after `after` s held, the rest of the cylinder
+  // goes every `interval` s, wider (`spread` degrees more) and a bit weaker
+  fan: { after: 0.2, interval: 0.085, spread: 4.5, damage: 0.75 },
 };

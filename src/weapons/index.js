@@ -491,7 +491,7 @@ export class WeaponSystem {
     this._dir.copy(this._camDir);
     const charged = def.chargeTime ? this._charge : 1;
     this._chargeShot = charged;
-    const spreadRad = this._spread * DEG * (def.chargeTime ? 1 - 0.9 * charged : 1);
+    const spreadRad = (this._spread + (this._fanShot ? def.fan.spread : 0)) * DEG * (def.chargeTime ? 1 - 0.9 * charged : 1);
     if (spreadRad > 1e-5) {
       const d = this.rng.disc(this._disc ?? (this._disc = { x: 0, y: 0 }));
       this._right.set(1, 0, 0).applyQuaternion(cam.quaternion);
@@ -515,7 +515,7 @@ export class WeaponSystem {
       tracerFrom: this._muzzle,
       dir: this._dir,
       speed: def.muzzleVelocity,
-      damage: def.damageMin != null ? def.damageMin + (def.damage - def.damageMin) * charged : def.damage,
+      damage: (def.damageMin != null ? def.damageMin + (def.damage - def.damageMin) * charged : def.damage) * (this._fanShot ? def.fan.damage : 1),
       penetration: def.penetration * (def.chargeTime ? 0.3 + 0.7 * charged : 1),
       dragK: def.dragK,
       dropoff: def.dropoff,
@@ -997,8 +997,23 @@ export class WeaponSystem {
       }
       default: // semi
         if (pressed) this.tryFire();
+        else if (def.fan) this._fanTrigger(dt, held, def.fan);
+        if (!held) this._fanHeld = 0;
         break;
     }
+  }
+
+  /** Revolver: FIRE held past a tap fans the hammer through what is left in the cylinder. */
+  _fanTrigger(dt, held, fan) {
+    if (!held) return;
+    this._fanHeld = (this._fanHeld ?? 0) + dt;
+    if (this._fanHeld < fan.after || this._sinceShot < fan.interval || this.reloading || this.switching) return;
+    if (!this.state?.chambered) return;
+    this._fireTimer = 0;
+    this._fanShot = true;
+    this.tryFire();
+    this._fanShot = false;
+    this._fireTimer = Math.max(this._fireTimer, fan.interval);
   }
 
   _restSpread(def, player, st) {

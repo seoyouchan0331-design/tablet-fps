@@ -341,10 +341,11 @@ export class TouchControls {
         ? `conic-gradient(rgba(61,242,255,.45) ${deg}deg, rgba(10,14,18,.28) ${deg}deg)`
         : 'rgba(61,242,255,.30)');
     }
-    // the grapple revolver: the aim button throws the hook (dim while it recharges)
+    // the aim button says what it does with this gun (HOOK on the grapple
+    // revolver, dim while the hook recharges); ADS on the rest
     const wp = this.ctx.peek('weapons');
     const hook = wp?.activeId === 'hook' && !wp.holstered;
-    const adsLabel = hook ? 'HOOK' : 'ADS';
+    const adsLabel = (!wp?.holstered && wp?.state?.def?.altLabel) || 'ADS';
     if (this.adsBtn.textContent !== adsLabel) this.adsBtn.textContent = adsLabel;
     this.adsBtn.classList.toggle('empty', hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy);
     const nades = this.ctx.peek('grenades');
