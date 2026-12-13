@@ -10,7 +10,7 @@ const bounds = (asm) => {
   return { min: b.min.toArray().map((v) => +v.toFixed(4)), max: b.max.toArray().map((v) => +v.toFixed(4)) };
 };
 const out = {};
-for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'hook', 'twin', 'fist', 'bow']) {
+for (const id of ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'hook', 'twin', 'fist', 'bow', 'rocket']) {
   const m = lowpoly(id);
   const moving = {};
   for (const [k, a] of Object.entries(m.moving)) moving[k] = { ...bounds(a), slots: [...a.build().keys()] };

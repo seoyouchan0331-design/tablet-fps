@@ -475,6 +475,18 @@ export class DuelAudioSystem {
       if (k > 0.95 && fx.laser_impact && !e.remote) this._voice(fx.laser_impact, null, 0.18, 1.8);
       return;
     }
+    // a rocket: a deep thump out of the tube and the motor's roar leaving
+    if (wid === 'rocket') {
+      const at = e.remote ? e.origin : null;
+      const fx = this._files.fx;
+      const shot = this._files.shots.shotgun;
+      this._n++;
+      if (shot) this._voice(shot, at, e.remote ? 0.75 : 0.6, 0.62 + ((this._n * 0.37) % 1) * 0.05, 30);
+      if (fx.boom_low) this._voice(fx.boom_low, at, e.remote ? 0.4 : 0.32, 1.35, 30);
+      if (fx.knife_heavy) this._voice(fx.knife_heavy, at, e.remote ? 0.6 : 0.5, 0.55, 22);
+      if (fx.laser_fire && !e.remote) this._voice(fx.laser_fire, null, 0.12, 0.6);
+      return;
+    }
     // a thrown star: a sharp whoosh, no gunshot
     if (wid === 'star') {
       const fx = this._files.fx;

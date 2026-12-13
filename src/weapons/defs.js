@@ -741,6 +741,55 @@ WEAPON_DEFS.bow = {
 };
 
 /**
+ * SKYHAMMER: a shoulder rocket launcher. Each shot is one rocket (40 m/s, no
+ * drop): 90 on a direct hit, falling to 18 at the edge of a 4.5 m blast. The
+ * blast throws everyone near it, the shooter too: fire at your feet mid-jump
+ * to rocket jump. Two rockets, one back every 2.2 s, never a reload.
+ * The aim button DETONATES my newest rocket in flight (air bursts round cover).
+ * Rockets and blasts: weapons/grenades.js.
+ */
+WEAPON_DEFS.rocket = {
+  ...RIFLE,
+  id: 'rocket',
+  label: 'SKYHAMMER',
+  class: 'rocket',
+  caliber: 'rocket',
+  rocket: true,
+  rpm: 75,
+  modes: ['semi'],
+  burstCount: 1,
+  burstRpm: 75,
+  magSize: 2,
+  noChamber: true,
+  reserve: 99,
+  regen: 2.2,
+  muzzleVelocity: 40,
+  damage: 90,
+  penetration: 0,
+  dropoff: 1,
+  maxRange: 120,
+  dragK: 0,
+  tracerEvery: 1000000,
+  spreadHip: 0.6,
+  spreadAds: 0.6,
+  spreadPerShot: 0,
+  spreadMax: 0.6,
+  spreadDecay: 6,
+  altLabel: 'DETONATE',
+  moveScale: 0.9,
+  recoil: { ...RIFLE.recoil, pitch: 0.05, yaw: 0.01, kickBack: 0.09, kickUp: 0.02, roll: 0.05, punch: 1.1, weight: 2,
+    patternLength: 2, patternSeed: 0x51a7e3, climbShape: [1], drift: 0 },
+  shake: 0.3,
+  hipPos: [0.19, -0.15, -0.46],
+  hipRot: [0, -0.03, 0],
+  reloadTac: 1.0,
+  reloadEmpty: 1.0,
+  drawTime: 0.8,
+  magLen: 0.04,
+  noShells: true,
+};
+
+/**
  * Light machine gun: a 100-round box, 4 body shots like the rifle but a bit
  * slower (720 rpm). The price is weight: 0.38 s to aim, 0.9 s to draw, 88%
  * move speed while it is in hand, a recoil that keeps climbing through a long

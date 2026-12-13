@@ -12,7 +12,7 @@ test('smg primary', () => {
 
 test('invalid primary throws', () => {
   assert.throws(() => new Loadout('pistol'));
-  assert.throws(() => new Loadout('rocket'));
+  assert.throws(() => new Loadout('bazooka'));
 });
 
 test('other() swaps between the two chosen weapons only', () => {
@@ -23,7 +23,7 @@ test('other() swaps between the two chosen weapons only', () => {
 });
 
 test('PRIMARIES lists the four choices', () => {
-  assert.deepEqual(Loadout.PRIMARIES, ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow']);
+  assert.deepEqual(Loadout.PRIMARIES, ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket']);
 });
 
 test('shotgun and sniper primaries', () => {

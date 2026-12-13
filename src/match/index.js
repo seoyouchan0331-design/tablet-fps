@@ -36,7 +36,7 @@ import { killcamAngles } from './killcam.js';
 import { Loadout } from '../weapons/loadout.js';
 import { MAPS } from '../arena/layout.js';
 import { smoothRtt } from '../net/ice.js';
-import { grenadeDamage } from '../weapons/grenades.js';
+import { blastDamage } from '../weapons/grenades.js';
 import { cleanChat } from '../ui/chat.js';
 import { PACK } from '../world/healthpacks.js';
 import { cleanName } from '../ui/party.js';
@@ -189,7 +189,10 @@ export class MatchSystem {
     this._offNade = ctx.events.on('grenade:throw', (e) => {
       if (this.phase !== 'match' || !this.live) return;
       this._nadeOwner.set(e.gid, this.role);
-      this._send(MSG.NADE, { gid: e.gid, o: e.origin, v: e.vel });
+      this._send(MSG.NADE, { gid: e.gid, o: e.origin, v: e.vel, k: e.kind });
+    });
+    this._offDet = ctx.events.on('grenade:det', (e) => {
+      if (this.phase === 'match') this._send(MSG.NADEDET, { gid: e.gid, p: e.p });
     });
     this._offBoom = ctx.events.on('grenade:explode', (e) => this._onBoom(e));
     this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
@@ -816,12 +819,12 @@ export class MatchSystem {
     if (!q) return;
     const b = e.position;
     const chest = { x: q.x, y: q.y + 1.0, z: q.z };
-    const dmg = grenadeDamage(Math.hypot(chest.x - b.x, chest.y - b.y, chest.z - b.z));
+    const dmg = blastDamage(e.kind, Math.hypot(chest.x - b.x, chest.y - b.y, chest.z - b.z));
     if (dmg < 1) return;
     if (!this.ctx.peek('physics').lineOfSight(this._v1.set(b.x, b.y + 0.2, b.z), this._v2.set(chest.x, chest.y, chest.z))) return;
     const r = applyDamage(this.hp[victim], dmg, 'body');
     this.hp[victim] = r.hp;
-    const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: [b.x, b.y, b.z], weapon: 'grenade' };
+    const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: [b.x, b.y, b.z], weapon: e.kind === 'rocket' ? 'rocket' : 'grenade' };
     this._send(MSG.HP, body);
     this._applyHp(body);
     if (r.killed) {
@@ -1008,7 +1011,7 @@ export class MatchSystem {
       if (m.killed) this._onKilled(m);
       this._from.fromArray(m.from ?? [0, 0, 0]);
       ev.emit('damage:dealt', { target: this.ctx.peek('player'), amount: m.amount, headshot: m.headshot, killed: m.killed, from: this._from, confirmed: true });
-    } else if (!m.killed && (m.weapon === 'grenade' || m.weapon === 'laser')) {
+    } else if (!m.killed && (m.weapon === 'grenade' || m.weapon === 'rocket' || m.weapon === 'laser')) {
       // my grenade or laser hurt the opponent: a hit marker (bullets get theirs on the shot)
       const opp = this.ctx.peek('opponent');
       ev.emit('damage:dealt', { target: opp.target, amount: m.amount, headshot: false, killed: false, point: opp.avatar.position, confirmed: true });
@@ -1132,8 +1135,11 @@ export class MatchSystem {
       case MSG.NADE:
         if (this.phase === 'match' && this.live && typeof m.gid === 'string') {
           this._nadeOwner.set(m.gid, this.other);
-          this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: this.other, origin: m.o, vel: m.v });
+          this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: this.other, origin: m.o, vel: m.v, kind: m.k });
         }
+        break;
+      case MSG.NADEDET:
+        if (typeof m.gid === 'string' && this._nadeOwner.get(m.gid) === this.other) this.ctx.peek('grenades')?.detonate(m.gid, m.p);
         break;
       case MSG.BYE:
         this.transport?.close();
@@ -1223,6 +1229,7 @@ export class MatchSystem {
     this._offFire?.();
     this._offNade?.();
     this._offBoom?.();
+    this._offDet?.();
     this._offFall?.();
     this._offRewind?.();
     this._offKnockWall?.();

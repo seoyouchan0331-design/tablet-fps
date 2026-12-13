@@ -19,6 +19,7 @@ export const MSG = Object.freeze({
   PING: 'ping',
   PONG: 'pong',
   NADE: 'nade',
+  NADEDET: 'nadedet',
   CHAT: 'chat',
   HEAL: 'heal',
   POWER: 'pw', // host -> guest: the orbital laser's state

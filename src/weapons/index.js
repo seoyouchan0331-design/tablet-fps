@@ -20,7 +20,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -587,6 +587,10 @@ export class WeaponSystem {
         this.sim.spawn(round);
       }
       this._dir.copy(this._aim);
+    } else if (def.rocket) {
+      // a rocket leaves a little ahead of the eye and is the grenades system's from there
+      const from = (this._rocketFrom ??= new THREE.Vector3()).copy(this._eye).addScaledVector(this._dir, 0.9);
+      this.ctx.peek('grenades')?.launch(from, this._dir);
     } else {
       this.sim.spawn(round);
     }
@@ -990,6 +994,14 @@ export class WeaponSystem {
     if (def.rewind) {
       const adsNow = live && !!input.ads;
       if (adsNow && !this._altPrev && !this.switching) this.twin.rewind();
+      if (adsNow && input._adsToggled) input.toggleAds(false);
+      this._altPrev = adsNow && !input._adsToggled;
+      st.ads = false;
+    }
+    // the rocket launcher: the aim button sets off my newest rocket in flight
+    if (def.rocket) {
+      const adsNow = live && !!input.ads;
+      if (adsNow && !this._altPrev && this.ctx.peek('grenades')?.detonateMine()) this.ctx.events.emit('weapon:detonate', { weapon: def.id });
       if (adsNow && input._adsToggled) input.toggleAds(false);
       this._altPrev = adsNow && !input._adsToggled;
       st.ads = false;

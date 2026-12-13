@@ -27,9 +27,9 @@ import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } 
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
-const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol, bow: buildPistol };
+const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol, bow: buildPistol, rocket: buildRifle };
 /** Muzzle crown z for the guns that override the rifle's. */
-export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172 };
+export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172, rocket: -0.46 };
 
 /** Extrude a [z, y] side profile to `width` along X, centred on x = cx. */
 function side(points, width, cx = 0, bevel = 0.0012) {
@@ -401,6 +401,45 @@ function railBody() {
   reticle(a, 0, 0.142, -0.024);
   return a;
 }
+/**
+ * SKYHAMMER: a fat launch tube riding over the rifle's grip and trigger. A
+ * flared bell at the back, an orange-banded muzzle collar at the front, a cyan
+ * charge band, a side box optic and a stubby foregrip for the support hand.
+ * The loaded warhead (rocketWarhead) peeks out of the front of the tube.
+ */
+export const ROCKET_BORE = 0.108;
+function rocketBody() {
+  const a = new Assembly('lp-rocket-body');
+  const y = ROCKET_BORE;
+  rigLower(a);
+  a.add(side([[0.055, 0.056], [0.055, 0.082], [-0.16, 0.082], [-0.16, 0.056]], 0.04), 'lp_body'); // receiver saddle
+  a.add(tubeZ(0.033, 0.039, 0.5, 14), 'lp_body', { y, z: -0.19 }); // the tube
+  a.add(latheZ([[0.06, 0.039], [0.1, 0.042], [0.13, 0.05], [0.13, 0.044], [0.1, 0.035], [0.06, 0.033]], 14), 'lp_metal', { y }); // rear bell
+  a.add(tubeZ(0.038, 0.045, 0.05, 14), 'lp_accent', { y, z: -0.42 }); // muzzle collar
+  a.add(tubeZ(0.039, 0.043, 0.012, 14), 'lp_dark', { y, z: -0.446 });
+  a.add(tubeZ(0.039, 0.042, 0.03, 14), 'lp_glow', { y, z: -0.05 }); // charge band
+  a.add(tubeZ(0.039, 0.042, 0.016, 14), 'lp_accent', { y, z: 0.03 });
+  for (let i = 0; i < 4; i++) a.add(box(0.082, 0.006, 0.012, 0.001), 'lp_dark', { y: y + 0.024, z: -0.2 - i * 0.04 }); // grip ribs
+  a.add(box(0.03, 0.05, 0.05, 0.004), 'lp_dark', { y: 0.05, z: -0.24 }); // foregrip
+  a.add(box(0.034, 0.012, 0.054, 0.002), 'lp_accent', { y: 0.026, z: -0.24 });
+  // the box optic on the left of the tube
+  a.add(box(0.012, 0.02, 0.012, 0.002), 'lp_body', { x: -0.042, y: y + 0.018, z: -0.04 });
+  a.add(box(0.03, 0.034, 0.07, 0.004), 'lp_dark', { x: -0.056, y: y + 0.034, z: -0.04 });
+  a.add(box(0.022, 0.024, 0.004, 0.001), 'lp_glow', { x: -0.056, y: y + 0.034, z: -0.077 });
+  // iron sight over the tube, on the aim line
+  a.add(box(0.018, 0.022, 0.032, 0.002), 'lp_body', { y: 0.12, z: 0.0 });
+  a.add(tubeZ(0.0145, 0.016, 0.04), 'lp_body', { y: 0.142 + 0.025, z: -0.004 });
+  a.add(tubeZ(0.0145, 0.0175, 0.006), 'lp_accent', { y: 0.142 + 0.025, z: -0.024 });
+  reticle(a, 0, 0.167, -0.024);
+  return a;
+}
+/** The loaded rocket's nose, peeking out of the muzzle (hidden while the tube is empty). */
+function rocketWarhead() {
+  const a = new Assembly('lp-rocket-warhead');
+  a.add(latheZ([[0.0, 0.029], [-0.03, 0.031], [-0.065, 0.025], [-0.09, 0.012], [-0.1, 0.0]], 12), 'lp_accent', {});
+  a.add(tubeZ(0.0, 0.032, 0.008, 12), 'lp_glow', { z: -0.004 });
+  return a;
+}
 /** Grapple revolver rig: the break-top hinge (front of the frame, under the cylinder) and the hammer pivot. */
 export const HOOK_HINGE = [0, 0.0, -0.04];
 export const HOOK_HAMMER = [0, 0.03, 0.05];
@@ -635,8 +674,8 @@ function sculpt(id, model, key = id) {
   return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
-const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody, bow: bowBody };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff };
+const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody, bow: bowBody, rocket: rocketBody };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -693,6 +732,12 @@ export function lowpoly(id, key = id) {
     Object.assign(moving, bowParts());
     nodes = { ...nodes, muzzle: [NOCK_X, NOCK_Y, TIP[2] - ARROW_LEN], slideTravel: [0, 0, 0] };
   }
+  if (id === 'rocket') {
+    // no magazine: the next rocket's nose sits in the muzzle
+    moving.magazine = speck('lp-rocket-mag');
+    moving.warhead = rocketWarhead();
+    nodes = { ...nodes, muzzle: [0, ROCKET_BORE, -0.46], slideTravel: [0, 0, 0] };
+  }
   if (id === 'hook') {
     moving.magazine = hookLoader();
     moving.hook = hookHead();
@@ -710,7 +755,7 @@ export function lowpoly(id, key = id) {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' || id === 'rocket' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

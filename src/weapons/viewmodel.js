@@ -1070,6 +1070,12 @@ export class Viewmodel {
       this._bowP = null;
     }
 
+    // SKYHAMMER: the next rocket's nose sits in the muzzle while one is loaded
+    if (p.warhead) {
+      p.warhead.position.set(0, 0.108, -0.44); // lowpoly ROCKET_BORE
+      p.warhead.visible = !s?.empty;
+    }
+
     // Bolt / slide cycle: a fast rearward stroke and a slightly slower return.
     if (this.boltCycle > 0) {
       const cycle = Math.max(0.045, (w.def.cycleTime ?? 60 / w.def.rpm) * 0.62);

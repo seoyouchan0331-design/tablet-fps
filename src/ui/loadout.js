@@ -53,6 +53,7 @@ const CARDS = [
   ['twin', 'FLICKER', 'Twin pistols · BLINK x3 · aim button rewinds'],
   ['fist', 'IMPACT', 'Knuckle blast · hold aim: rocket punch · dash: slam'],
   ['bow', 'STORMBOW', 'Hold to draw · full draw headshot kills · aim: volley'],
+  ['rocket', 'SKYHAMMER', 'Rockets with splash · blast yourself to rocket jump · aim: detonate'],
 ];
 
 export class LoadoutPicker {

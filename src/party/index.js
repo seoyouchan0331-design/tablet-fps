@@ -33,7 +33,7 @@ import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
 import { packState, unpackState, grappleState, grappleIn } from './wire.js';
-import { grenadeDamage } from '../weapons/grenades.js';
+import { blastDamage } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
 import { PowerHost } from '../weapons/orbital-host.js';
 
@@ -115,6 +115,7 @@ export class PartySystem {
     this._nades = new Map(); // grenade id -> thrower id (host)
     this._offNade = ctx.events.on('grenade:throw', (e) => this._onLocalNade(e));
     this._offBoom = ctx.events.on('grenade:explode', (e) => this._onBoom(e));
+    this._offDet = ctx.events.on('grenade:det', (e) => this._onLocalDet(e));
     this._offFall = ctx.events.on('player:fall', (e) => this._onLocalFall(e));
     this._hpLog = new HpLog();
     // REWIND (FLICKER): the host owns health, so it heals from its own record
@@ -786,9 +787,17 @@ export class PartySystem {
       case 'p.nade':
         if (this.phase === 'match' && this.live && this.alive[id] !== false && typeof m.gid === 'string') {
           this._nades.set(m.gid, id);
-          const out = { type: 'p.nade', id, gid: m.gid, o: m.o, v: m.v };
+          const k = m.k === 'rocket' ? 'rocket' : 'grenade';
+          const out = { type: 'p.nade', id, gid: m.gid, o: m.o, v: m.v, k };
           this.link.broadcast(out, p?.peer);
-          this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: id, origin: m.o, vel: m.v });
+          this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: id, origin: m.o, vel: m.v, kind: k });
+        }
+        break;
+      case 'p.det':
+        // a rocket set off in flight by its owner: everyone sets it off there
+        if (typeof m.gid === 'string' && this._nades.get(m.gid) === id) {
+          this.link.broadcast({ type: 'p.det', gid: m.gid, p: m.p }, p?.peer);
+          this.ctx.peek('grenades')?.detonate(m.gid, m.p);
         }
         break;
     }
@@ -1147,7 +1156,10 @@ export class PartySystem {
         this._applyWallSlam(m);
         break;
       case 'p.nade':
-        if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v });
+        if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v, kind: m.k });
+        break;
+      case 'p.det':
+        if (typeof m.gid === 'string') this.ctx.peek('grenades')?.detonate(m.gid, m.p);
         break;
       case 'p.heal':
         this._applyHeal(m);
@@ -1544,13 +1556,13 @@ export class PartySystem {
       // the host's HP is the truth: a kill always empties the local bar
       const amount = m.killed ? Math.max(Number(m.amount) || 0, player?.health?.value ?? 0) : m.amount;
       ev.emit('damage:dealt', { target: player, amount, headshot: m.headshot, killed: m.killed, from: this._from, confirmed: true });
-    } else if (!m.killed && m.attacker === this.me && (m.weapon === 'grenade' || m.weapon === 'laser')) {
+    } else if (!m.killed && m.attacker === this.me && (m.weapon === 'grenade' || m.weapon === 'rocket' || m.weapon === 'laser')) {
       // my grenade or laser hurt someone: a hit marker (bullets get theirs on the shot)
       const r = this.ctx.peek('opponent')?.get(m.victim);
       if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: false, killed: false, point: r.avatar.position, confirmed: true });
     } else if (m.killed && m.attacker === this.me) {
       const r = this.ctx.peek('opponent')?.get(m.victim);
-      if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: m.headshot, killed: true, point: r.avatar.position, confirmed: true, noNumber: m.weapon !== 'grenade' && m.weapon !== 'laser' });
+      if (r) ev.emit('damage:dealt', { target: r.target, amount: m.amount, headshot: m.headshot, killed: true, point: r.avatar.position, confirmed: true, noNumber: m.weapon !== 'grenade' && m.weapon !== 'rocket' && m.weapon !== 'laser' });
     }
   }
 
@@ -1621,8 +1633,15 @@ export class PartySystem {
     if (this.phase !== 'match' || !this.live) return;
     if (this.host) {
       this._nades.set(e.gid, this.me);
-      this.link?.broadcast({ type: 'p.nade', id: this.me, gid: e.gid, o: e.origin, v: e.vel });
-    } else this._send({ type: 'p.nade', gid: e.gid, o: e.origin, v: e.vel });
+      this.link?.broadcast({ type: 'p.nade', id: this.me, gid: e.gid, o: e.origin, v: e.vel, k: e.kind });
+    } else this._send({ type: 'p.nade', gid: e.gid, o: e.origin, v: e.vel, k: e.kind });
+  }
+
+  /** I set my rocket off in flight: everyone sets it off there. */
+  _onLocalDet(e) {
+    if (this.phase !== 'match') return;
+    if (this.host) this.link?.broadcast({ type: 'p.det', gid: e.gid, p: e.p });
+    else this._send({ type: 'p.det', gid: e.gid, p: e.p });
   }
 
   /** Host: a grenade went off (on the host's own simulation): damage everyone in reach. */
@@ -1638,10 +1657,10 @@ export class PartySystem {
       const q = this._where(p.id);
       if (!q) continue;
       const chest = { x: q.x, y: q.y + 1.0, z: q.z };
-      const dmg = grenadeDamage(Math.hypot(chest.x - b.x, chest.y - b.y, chest.z - b.z));
+      const dmg = blastDamage(e.kind, Math.hypot(chest.x - b.x, chest.y - b.y, chest.z - b.z));
       if (dmg < 1) continue;
       if (!physics.lineOfSight(this._v1.set(b.x, b.y + 0.2, b.z), this._v2.set(chest.x, chest.y, chest.z))) continue;
-      this._hostDamage(owner, p.id, dmg, 'body', [b.x, b.y, b.z], 'grenade');
+      this._hostDamage(owner, p.id, dmg, 'body', [b.x, b.y, b.z], e.kind === 'rocket' ? 'rocket' : 'grenade');
     }
   }
 
@@ -2046,6 +2065,7 @@ export class PartySystem {
     this._offFire?.();
     this._offNade?.();
     this._offBoom?.();
+    this._offDet?.();
     this._offFall?.();
     this._offRewind?.();
     this._offKnockWall?.();

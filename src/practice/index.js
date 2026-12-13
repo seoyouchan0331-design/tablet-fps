@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Avatar, loadCharacterModel } from '../opponent/avatar.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
-import { grenadeDamage } from '../weapons/grenades.js';
+import { blastDamage } from '../weapons/grenades.js';
 import { cleanKnock, startBotKnock, knockBot, wallDamage } from '../weapons/knock.js';
 
 const RESPAWN_S = 2;
@@ -68,9 +68,9 @@ export class PracticeSystem {
       const p = this.avatar.position, b = e.position;
       const chest = new THREE.Vector3(p.x, p.y + 1.0, p.z);
       const d = chest.distanceTo(b);
-      const dmg = grenadeDamage(d);
+      const dmg = blastDamage(e.kind, d);
       if (dmg < 1 || !this.physics.lineOfSight(new THREE.Vector3(b.x, b.y + 0.2, b.z), chest)) return;
-      ctx.events.emit('damage:dealt', { target: this.dummy, amount: dmg, headshot: false, point: chest, weapon: 'grenade' });
+      ctx.events.emit('damage:dealt', { target: this.dummy, amount: dmg, headshot: false, point: chest, weapon: e.kind === 'rocket' ? 'rocket' : 'grenade' });
     });
     // free play has no match to bring me back: a fall that empties the bar
     // respawns me here (a party or duel takes over before this can fire)
