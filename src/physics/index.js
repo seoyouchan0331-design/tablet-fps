@@ -711,6 +711,7 @@ export class PhysicsSystem {
     this._bulletActors = this._bulletActors ?? new Set();
     this._bulletActors.clear();
     this._inBullet = true;
+    this._shot = opts.shot ?? 0;
     let n;
     try {
       n = this.ballistics.fire({ rng: this.rng, ...opts });
@@ -750,6 +751,7 @@ export class PhysicsSystem {
         headshot: hit?.part === 'head',
         killed: false,
         point: p.point,
+        shot: this._inBullet ? this._shot : 0,
       });
     }
   }

@@ -90,6 +90,7 @@ export class ProjectileSim {
     p.skinFx = o.skinFx ?? null; // the local player's skin effects (fx/skinfx.js)
     p.mask = o.mask;
     p.gravity = o.gravity ?? 1;
+    p.shot = o.shot ?? 0;
     p.vis = !!o.visFrom;
     if (p.vis) p.visFrom.copy(o.visFrom).sub(o.origin); // the gun's offset from the eye
     this.live.push(p);
@@ -148,6 +149,7 @@ export class ProjectileSim {
             penetration: p.penetration,
             dropoff: 1,
             mask: p.mask,
+            shot: p.shot,
           });
           this.stats.impacts++;
           // a drawn star stops where it struck: it sticks in a wall for a moment

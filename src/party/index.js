@@ -791,7 +791,7 @@ export class PartySystem {
       live: true,
       alive: { [c.shooter]: true, [c.target]: true },
       lastFire: { [c.shooter]: shot.prev },
-      cycleTime: () => def?.cycleTime ?? 0.05,
+      cycleTime: () => def?.minInterval ?? def?.cycleTime ?? 0.05,
       lineOfSight: (a, b) => def?.pierce || physics.lineOfSight(this._v1.fromArray(a), this._v2.fromArray(b)),
     });
     if (!res.ok) return;
@@ -1487,6 +1487,7 @@ export class PartySystem {
     if (e?.remote || this.phase !== 'match' || !this.live || this.alive[this.me] === false) return;
     const t = this.ctx.time.raw;
     const seq = ++this._seq;
+    this._noteShot(e, seq);
     const weapon = e?.weapon?.id ?? this._weaponId();
     const k = e?.melee && e.kind === 'heavy' ? 1 : 0;
     if (this.host) {
@@ -1495,6 +1496,19 @@ export class PartySystem {
       if (k) out.k = 1;
       this.link.broadcast(out);
     } else this._send(k ? { type: 'p.fire', seq, t, weapon, k } : { type: 'p.fire', seq, t, weapon });
+  }
+
+  /** A projectile lands after later shots went off: remember which seq each trigger pull got. */
+  _noteShot(e, seq) {
+    if (!e?.shot) return;
+    const m = (this._shotSeq ??= new Map());
+    m.set(e.shot, seq);
+    if (m.size > 64) m.delete(m.keys().next().value);
+  }
+
+  /** The seq a hit belongs to: its own shot's, else the latest. */
+  _hitSeq(e) {
+    return (e?.shot && this._shotSeq?.get(e.shot)) || this._seq;
   }
 
   _weaponId() {
@@ -1667,7 +1681,7 @@ export class PartySystem {
     const eye = this.ctx.peek('player')?.eyePosition;
     const claim = {
       type: 'p.hit',
-      seq: this._seq,
+      seq: this._hitSeq(e),
       shooter: this.me,
       target: id,
       weapon: e.weapon === 'gale' ? 'gale' : this._weaponId(),

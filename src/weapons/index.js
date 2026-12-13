@@ -120,6 +120,7 @@ export class WeaponSystem {
       spin: 0,
     };
     this._pendingShots = 0;
+    this._shotNo = 0; // numbers each trigger pull: its rounds' hits are claimed under it
     this._pendingFirst = false;
 
     // Deferred shell ejections (a case leaves the port a few ms after the shot).
@@ -174,6 +175,9 @@ export class WeaponSystem {
     for (const id of WEAPON_IDS) {
       const def = { ...WEAPON_DEFS[id] };
       def.cycleTime = 60 / def.rpm;
+      // the shortest real gap between two rounds, for the host's fire-rate check:
+      // a burst, a fanned hammer or a fan of stars fires faster than the rpm
+      def.minInterval = Math.min(def.cycleTime, def.burstRpm ? 60 / def.burstRpm : Infinity, def.fan?.interval ?? Infinity, def.altFan ? 0 : Infinity);
       // Tablet build: low-poly guns with the same rig contract (see lowpoly.js).
       // Shotgun and sniper only exist as low-poly models.
       // A skinned gun is always the low-poly one (skins recolour its slots).
@@ -542,6 +546,7 @@ export class WeaponSystem {
       tracer: !def.projectile && this.stats.fired % def.tracerEvery === 0,
       skinFx: this._shotFx(def.id),
       gravity: def.gravity ?? 1,
+      shot: ++this._shotNo,
       // a drawn projectile leaves the gun on screen, then rides the real path
       visFrom: def.projectile ? this._handWorld(this._visFrom ?? (this._visFrom = new THREE.Vector3())) : null,
     };
@@ -1121,7 +1126,9 @@ export class WeaponSystem {
       this._firePayload.skinFx = this._shotFx(def.id);
       this._firePayload.seed = this._fireSeed >>> 0;
       this._firePayload.charge = def.chargeTime ? this._chargeShot : def.ramp ? this._ramp : 1;
+      const first = this._shotNo - this._pendingShots + 1;
       for (let i = 0; i < this._pendingShots; i++) {
+        this._firePayload.shot = first + i;
         ctx.events.emit('weapon:fire', this._firePayload);
       }
       this._pendingShots = 0;

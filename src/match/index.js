@@ -615,6 +615,7 @@ export class MatchSystem {
     if (e?.remote || this.phase !== 'match' || !this.live) return;
     const t = this.ctx.time.raw;
     const seq = ++this._seq;
+    this._noteShot(e, seq);
     this._recordShot(this.role, seq, t);
     // Both sides announce shots: the host books them for hit checks, and the
     // other player hears and sees the opponent's gun go off.
@@ -647,6 +648,19 @@ export class MatchSystem {
     this.ctx.events.emit('weapon:fire', e);
   }
 
+  /** A projectile lands after later shots went off: remember which seq each trigger pull got. */
+  _noteShot(e, seq) {
+    if (!e?.shot) return;
+    const m = (this._shotSeq ??= new Map());
+    m.set(e.shot, seq);
+    if (m.size > 64) m.delete(m.keys().next().value);
+  }
+
+  /** The seq a hit belongs to: its own shot's, else the latest. */
+  _hitSeq(e) {
+    return (e?.shot && this._shotSeq?.get(e.shot)) || this._seq;
+  }
+
   _weaponId() {
     if (this.ctx.peek('melee')?.active) return 'knife';
     return this.ctx.peek('weapons')?.activeId ?? 'rifle';
@@ -667,8 +681,8 @@ export class MatchSystem {
     if (this.phase !== 'match' || !this.live) return;
     const eye = this.ctx.peek('player')?.eyePosition;
     const claim = {
-      seq: this._seq,
-      t: this._shots[this.role].get(this._seq)?.t ?? this.ctx.time.raw,
+      seq: this._hitSeq(e),
+      t: this._shots[this.role].get(this._hitSeq(e))?.t ?? this.ctx.time.raw,
       shooter: this.role,
       target: this.other,
       weapon: e.weapon === 'gale' ? 'gale' : this._weaponId(),
@@ -694,7 +708,7 @@ export class MatchSystem {
       live: this.live && this.mode.state === 'live',
       alive: this.alive,
       lastFire: { [c.shooter]: shot.prev },
-      cycleTime: () => def?.cycleTime ?? 0.05,
+      cycleTime: () => def?.minInterval ?? def?.cycleTime ?? 0.05,
       lineOfSight: (a, b) => def?.pierce || physics.lineOfSight(this._v1.fromArray(a), this._v2.fromArray(b)),
     });
     if (!res.ok) return;
