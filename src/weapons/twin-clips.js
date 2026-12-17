@@ -5,8 +5,8 @@
  * The twirls (spinX/Y/Z) turn each gun about its trigger guard; the left one
  * turns the mirrored way.
  *
- *  reload   both guns flip up and backward one full turn, the spent cells
- *           blink out at the top, a second turn brings fresh ones, snap level
+ *  reload   both guns flip up and backward one full turn: the spent cells
+ *           blink out at the top, fresh ones in on the way down, snap level
  *  draw     the pair rises from the hips spinning, caught level
  *  holster  a quick spin down out of frame
  *  inspect  spin, toss, flat helicopter spin, crossed show-off, back to aim
@@ -32,18 +32,18 @@ export function buildTwinClips(nodes, def) {
   const reloadParts = [
     { t: 0, mag: 0, magVisible: 1, spinX: 0, rpose: 'grip' },
     { t: t(0.1), magVisible: 1, spinX: 0, rpose: 'ring' },
-    { t: t(0.42), magVisible: 1, spinX: 2 * PI, rpose: 'ring', ease: 'out' },
-    { t: t(0.44), magVisible: 0, spinX: 2 * PI, rpose: 'ring' },
-    { t: t(0.56), magVisible: 0, spinX: 2 * PI, rpose: 'ring' },
-    { t: t(0.58), magVisible: 1, spinX: 2 * PI, rpose: 'ring' },
-    { t: t(0.86), magVisible: 1, spinX: 4 * PI, rpose: 'ring', ease: 'smooth' },
-    { t: t(0.9), magVisible: 1, spinX: 4 * PI, rpose: 'grip' },
-    { t: R, magVisible: 1, spinX: 4 * PI, rpose: 'grip' },
+    { t: t(0.38), magVisible: 1, spinX: PI * 0.9, rpose: 'ring', ease: 'in' },
+    { t: t(0.4), magVisible: 0, spinX: PI, rpose: 'ring' },
+    { t: t(0.54), magVisible: 0, spinX: PI * 1.35 },
+    { t: t(0.56), magVisible: 1, spinX: PI * 1.4, rpose: 'ring' },
+    { t: t(0.84), magVisible: 1, spinX: 2 * PI, rpose: 'ring', ease: 'out' },
+    { t: t(0.9), magVisible: 1, spinX: 2 * PI, rpose: 'grip' },
+    { t: R, magVisible: 1, spinX: 2 * PI, rpose: 'grip' },
   ];
   const reloadEvents = [
     { t: t(0.02), name: 'start' },
-    { t: t(0.44), name: 'magout' },
-    { t: t(0.58), name: 'magin' },
+    { t: t(0.4), name: 'magout' },
+    { t: t(0.56), name: 'magin' },
     { t: t(0.88), name: 'slap' },
     { t: R * 0.995, name: 'end' },
   ];

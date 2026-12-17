@@ -986,7 +986,11 @@ export class WeaponSystem {
     if (def.punch) {
       const adsNow = live && !!input.ads && !this.switching && !this.reloading;
       if (adsNow && !this._altPrev && this.impact.startCharge()) this.viewmodel.play('charge');
-      if (!adsNow && this._altPrev && this.impact.charging && this.impact.release()) this.viewmodel.play('punch');
+      // let go: the punch flies; killed or interrupted mid wind-up: it is dropped, not thrown
+      if (!adsNow && this._altPrev && this.impact.charging) {
+        if (!live || this.switching || this.reloading) this.impact.cancel();
+        else if (this.impact.release()) this.viewmodel.play('punch');
+      }
       if (this.impact.punching && this.viewmodel.clipName === 'charge') this.viewmodel.play('punch');
       this._altPrev = adsNow;
       st.ads = false;

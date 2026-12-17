@@ -749,8 +749,10 @@ export class PartySystem {
         if (u) {
           const st = { ...u, id }; // the sender's id is the link it came on, not what it claims
           this._latest.set(id, st); // where everyone is (spawn picks)
-          this._fresh.set(id, st); // what goes out in the next batch
           this._applyState(st);
+          // pass it on at once (waiting for the host's next batch added up to 50 ms and bunched them)
+          const out = { type: 'p.states', s: [packState(st)] };
+          for (const q of this.players.values()) if (q.peer && q.id !== id) this.link.send(q.peer, out);
         }
         break;
       }

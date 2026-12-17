@@ -536,7 +536,7 @@ WEAPON_DEFS.star = {
 
 /**
  * FLICKER: a pair of compact energy pistols, one in each hand, firing in turn
- * (right, left, right...) at 20 rounds a second. 9 a round, double to the head;
+ * (right, left, right...) at 22.5 rounds a second. 12.5 a round, double to the head;
  * it falls off hard past 15 m. With them out DASH is a BLINK (three charges,
  * weapons/twin.js) and the aim button a REWIND: no sights to look down.
  * The left gun is the right one's mirror image (viewmodel.js `dual`).
@@ -548,15 +548,15 @@ WEAPON_DEFS.twin = {
   class: 'twin',
   caliber: 'pulse',
   dual: true,
-  rpm: 1200,
+  rpm: 1350,
   modes: ['auto'],
   burstCount: 1,
-  burstRpm: 1200,
+  burstRpm: 1350,
   magSize: 40,
   noChamber: true,
   reserve: 240,
   muzzleVelocity: 420,
-  damage: 11,
+  damage: 12.5,
   headMult: 2,
   penetration: 0.1,
   dropoff: 0.35,
@@ -575,8 +575,8 @@ WEAPON_DEFS.twin = {
   rewind: true, // the aim button rewinds 3 s
   dashLabel: 'BLINK',
   altLabel: 'REWIND',
-  reloadTac: 1.05,
-  reloadEmpty: 1.05,
+  reloadTac: 0.75,
+  reloadEmpty: 0.75,
   drawTime: 0.6,
   holsterTime: 0.3,
   inspectTime: 3.4,

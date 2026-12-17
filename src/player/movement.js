@@ -369,6 +369,7 @@ export class Movement {
       if (this._galeGrace > 0) this._galeGrace -= h;
       if (this._leap) {
         this._leap.t += h;
+        if (!c.grounded) this._leap.air = true;
         if (this._leap.t > 4) this._leap = null; // never landed (a fall into the void)
       }
       if (c.grounded && !jumped && v.y < 0) v.y = 0;
@@ -429,6 +430,7 @@ export class Movement {
     if (!cmd.dashPressed) return;
     const now = this.ctx.time.elapsed;
     const gale = this.dashOverride?.();
+    if (gale?.kind === 'none') return;
     if (gale?.kind === 'leap') {
       // SEISMIC SLAM: up and forward off the ground, straight down from the air
       if (this._galeT > 0 || this._rewind || this._leap || !this.dash.tryStart(now, this._fwd.x, this._fwd.z, gale.cooldown)) return;
@@ -1096,13 +1098,20 @@ export class Movement {
     this.speed = Math.hypot(v.x, v.y, v.z);
     this.horizontalSpeed = Math.hypot(v.x, v.z);
 
+    // a slam whose landing frame was missed (ground already under the feet): land it now
+    if (this._leap && this.grounded && this.wasGrounded && this._leap.t > 0.25) {
+      this._leap = null;
+      this.ctx.events?.emit?.('player:leap-land', { position: this.position });
+    }
+
     // ---- landing ---------------------------------------------------------
     if (this.grounded && !this.wasGrounded) {
       let impact = Math.max(c.landingSpeed, -Math.min(0, this._prevVy));
       // a GALE CUT slashed into the floor: the rush's speed is no fall
       if (this._galeT > 0 || this._galeGrace > 0) impact = Math.min(impact, 6);
       // SEISMIC SLAM: the landing is the attack, not a fall
-      if (this._leap && this._leap.t > 0.08) {
+      // (a slam from a low hop lands in a frame or two: off the ground at all counts)
+      if (this._leap && (this._leap.air || this._leap.t > 0.08)) {
         impact = Math.min(impact, 6);
         this._leap = null;
         this.ctx.events?.emit?.('player:leap-land', { position: this.position });

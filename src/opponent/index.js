@@ -23,7 +23,8 @@ import * as THREE from 'three';
 const _hand = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-const DELAY = 0.1; // seconds behind the newest snapshot
+const DELAY = 0.1; // seconds behind the newest snapshot, at least
+const DELAY_MAX = 0.35;
 export const ENEMY_ACCENT = 0xff5a36;
 export const TEAM_ACCENT = 0x2fd8ff;
 
@@ -48,12 +49,20 @@ class Remote {
     this._hookT = 0;
     this._hook = new THREE.Vector3();
     this._s = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, w: 'rifle', rl: false, alive: false, air: false, crouch: false, ln: 0 };
+    this.delay = DELAY;
   }
 
-  step(dt, now) {
+  step(dt, now, replay = false) {
     const s = this._s;
     const av = this.avatar;
-    if (this.buffer.sample(now - DELAY, s)) {
+    // how far behind to draw: far enough to cover this link's jitter (SnapshotBuffer.late),
+    // eased (time runs up to 50% slower or 5% faster while it moves) so nothing jumps
+    if (!replay) {
+      const want = Math.min(DELAY_MAX, Math.max(DELAY, this.buffer.late + 0.07));
+      const d = want - this.delay;
+      this.delay += d > 0 ? Math.min(d, dt * 0.5) : Math.max(d, -dt * 0.05);
+    }
+    if (this.buffer.sample(now - (replay ? DELAY : this.delay), s)) {
       if (av.alive !== !!s.alive) av.setAlive(!!s.alive);
       if (s.alive) av.setPose(s.x, s.y, s.z, s.yaw);
       av.setAir(s.air);
@@ -138,7 +147,7 @@ export class OpponentSystem {
   // ------------------------------------------------------------------ duel --
   /** New authoritative state for the duel opponent (t in seconds, sender clock rebased by MatchSystem). */
   push(t, state) {
-    this.duel.buffer.push(t, state);
+    this.duel.buffer.push(t, state, this.ctx.time.raw);
   }
 
   /** Show/hide the duel opponent entirely (menus, lobby, between matches). */
@@ -172,7 +181,7 @@ export class OpponentSystem {
   }
 
   pushFor(id, t, state) {
-    this.party.get(id)?.buffer.push(t, state);
+    this.party.get(id)?.buffer.push(t, state, this.ctx.time.raw);
   }
 
   remove(id) {
@@ -209,9 +218,10 @@ export class OpponentSystem {
   update(dt, ctx) {
     const step = ctx.time.dt || dt;
     const now = this.replayAt ?? ctx.time.raw;
-    if (this.visible) this.duel.step(step, now);
-    for (const r of this.party.values()) r.step(step, now);
-    if (this.replayAt != null && this._ghost) this._ghost.step(step, now);
+    const replay = this.replayAt != null;
+    if (this.visible) this.duel.step(step, now, replay);
+    for (const r of this.party.values()) r.step(step, now, replay);
+    if (replay && this._ghost) this._ghost.step(step, now, true);
   }
 
   dispose() {

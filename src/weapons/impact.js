@@ -50,7 +50,9 @@ export class ImpactKit {
     this._dir = new THREE.Vector3();
     this._leapSpec = { kind: 'leap', cooldown: SLAM.cooldown, fwd: SLAM.fwd, up: SLAM.up, down: SLAM.down };
     this._punchSpec = { kind: 'punch', dist: PUNCH.minDist, time: PUNCH.time, carry: PUNCH.carry };
-    this.hook = () => (this.ctx.peek('weapons')?.fistReady?.() && !this.charging && !this.punching ? this._aimLeap() : null);
+    // gauntlet on: DASH is the slam; mid wind-up or mid punch it does nothing (never a plain dash)
+    this._noDash = { kind: 'none' };
+    this.hook = () => (!this.ctx.peek('weapons')?.fistReady?.() ? null : this.charging || this.punching ? this._noDash : this._aimLeap());
     this._fireEv = { weapon: { id: 'punch', label: 'ROCKET PUNCH' }, melee: true, fx: false, kind: 'punch', remote: false };
     this.stats = { punches: 0, hits: 0, wallSlams: 0, slams: 0, slamHits: 0 };
     const ev = ctx.events;
@@ -120,6 +122,14 @@ export class ImpactKit {
   }
 
   update(dt) {
+    const pl = this.ctx.peek('player');
+    // dead: nothing winds up or flies (a respawn must find the kit clean)
+    if (pl?.dead) {
+      if (this.charging || this.punching) this.reset();
+      return;
+    }
+    // the rush that carried the punch is gone (a teleport, a respawn, a rewind): the punch is over
+    if (this.punching && pl?.movement && !pl.movement.galing) this._endPunch();
     if (this.punchLeft > 0 && !this.punching) this.punchLeft = Math.max(0, this.punchLeft - dt);
     if (this.charging) {
       this.chargeT += dt;

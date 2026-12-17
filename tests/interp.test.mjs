@@ -25,12 +25,31 @@ test('yaw takes the short way across +/- PI', () => {
   assert.ok(Math.abs(Math.abs(o.yaw) - Math.PI) < 0.01, String(o.yaw));
 });
 
-test('after the last snapshot it holds the last state', () => {
+test('after the last snapshot it runs on along the last step for 0.1 s, then holds', () => {
   const b = new SnapshotBuffer();
-  b.push(1, S(0)); b.push(2, S(10));
+  b.push(1.9, S(9)); b.push(2, S(10));
   const o = {};
+  b.sample(2.05, o);
+  assert.ok(Math.abs(o.x - 10.5) < 1e-9, String(o.x));
   b.sample(5, o);
+  assert.ok(Math.abs(o.x - 11) < 1e-9, String(o.x));
+});
+
+test('a dead snapshot does not run on', () => {
+  const b = new SnapshotBuffer();
+  b.push(1.9, S(9)); b.push(2, { ...S(10), alive: false });
+  const o = {};
+  b.sample(3, o);
   assert.equal(o.x, 10);
+});
+
+test('late arrivals raise `late`; it eases back down on a steady stream', () => {
+  const b = new SnapshotBuffer();
+  b.push(1, S(0), 1.0); b.push(1.05, S(0), 1.3);
+  assert.ok(Math.abs(b.late - 0.25) < 1e-9, String(b.late));
+  // 30 ms off per second of stream: 3 s of on-time snapshots later it is near 0.16
+  for (let i = 2; i < 62; i++) b.push(1 + i * 0.05, S(0), 1 + i * 0.05);
+  assert.ok(b.late < 0.17 && b.late > 0.14, String(b.late));
 });
 
 test('drops snapshots older than 4 s (the killcam replays the last ~2.5 s)', () => {
@@ -62,7 +81,8 @@ test('ClockSync maps sender time onto the local clock even when packets arrive i
     local.push(c.map(sendT, recvT));
   }
   // mapped times stay evenly spaced (1/30 s) once the offset has settled
-  for (let i = 10; i < 30; i++) assert.ok(Math.abs(local[i] - local[i - 1] - 1 / 30) < 1e-6, `gap ${i}`);
+  // (within a millisecond: the offset creeps up 3 ms/s to follow clock drift)
+  for (let i = 10; i < 30; i++) assert.ok(Math.abs(local[i] - local[i - 1] - 1 / 30) < 1e-3, `gap ${i}`);
   // and never run ahead of when the packet actually arrived
   // (the monotonic nudge may add up to a fraction of a millisecond)
   for (let i = 0; i < 30; i++) assert.ok(local[i] <= 5 + Math.ceil((i + 1) / 3) * 0.1 + 0.02 + 1e-3);
