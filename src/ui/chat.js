@@ -60,6 +60,7 @@ export class ChatSystem {
     this.log = el('div', 'ow-chat-log', host);
     this.log.dataset.act = 'chat-log';
     this.btn = el('button', 'ow-chat-btn', host, 'CHAT');
+    this.btn.dataset.hud = '1'; // play's own button: not a menu that needs the cursor (pointer lock)
     this.btn.type = 'button';
     this.btn.dataset.act = 'chat-open';
     this.btn.hidden = true;
