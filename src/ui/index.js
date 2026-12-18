@@ -569,6 +569,7 @@ export class UiSystem {
       if (ws.ammo !== undefined) s.ammo = ws.ammo;
       if (ws.reserve !== undefined) s.reserve = ws.reserve;
       s.ammoRegen = !!ws.ammoRegen;
+      s.noReserve = !!ws.noReserve;
       if (ws.magSize !== undefined) s.magSize = ws.magSize;
       if (ws.reloading !== undefined) s.reloading = !!ws.reloading;
       if (ws.reloadProgress !== undefined) s.reloadProgress = ws.reloadProgress;

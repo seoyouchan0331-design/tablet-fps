@@ -33,7 +33,7 @@ import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
 import { packState, unpackState, grappleState, grappleIn } from './wire.js';
-import { blastDamage } from '../weapons/grenades.js';
+import { blastDamage, blastDist, blastWeapon, BLAST_KINDS } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
 import { PowerHost } from '../weapons/orbital-host.js';
 
@@ -789,14 +789,14 @@ export class PartySystem {
       case 'p.nade':
         if (this.phase === 'match' && this.live && this.alive[id] !== false && typeof m.gid === 'string') {
           this._nades.set(m.gid, id);
-          const k = m.k === 'rocket' ? 'rocket' : 'grenade';
+          const k = BLAST_KINDS.includes(m.k) ? m.k : 'grenade';
           const out = { type: 'p.nade', id, gid: m.gid, o: m.o, v: m.v, k };
           this.link.broadcast(out, p?.peer);
           this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: id, origin: m.o, vel: m.v, kind: k });
         }
         break;
       case 'p.det':
-        // a rocket set off in flight by its owner: everyone sets it off there
+        // a mine set off by its owner: everyone sets it off there
         if (typeof m.gid === 'string' && this._nades.get(m.gid) === id) {
           this.link.broadcast({ type: 'p.det', gid: m.gid, p: m.p }, p?.peer);
           this.ctx.peek('grenades')?.detonate(m.gid, m.p);
@@ -1158,7 +1158,7 @@ export class PartySystem {
         this._applyWallSlam(m);
         break;
       case 'p.nade':
-        if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v, kind: m.k });
+        if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v, kind: BLAST_KINDS.includes(m.k) ? m.k : 'grenade' });
         break;
       case 'p.det':
         if (typeof m.gid === 'string') this.ctx.peek('grenades')?.detonate(m.gid, m.p);
@@ -1639,7 +1639,7 @@ export class PartySystem {
     } else this._send({ type: 'p.nade', gid: e.gid, o: e.origin, v: e.vel, k: e.kind });
   }
 
-  /** I set my rocket off in flight: everyone sets it off there. */
+  /** I set my mine off: everyone sets it off there. */
   _onLocalDet(e) {
     if (this.phase !== 'match') return;
     if (this.host) this.link?.broadcast({ type: 'p.det', gid: e.gid, p: e.p });
@@ -1659,10 +1659,10 @@ export class PartySystem {
       const q = this._where(p.id);
       if (!q) continue;
       const chest = { x: q.x, y: q.y + 1.0, z: q.z };
-      const dmg = blastDamage(e.kind, Math.hypot(chest.x - b.x, chest.y - b.y, chest.z - b.z));
+      const dmg = blastDamage(e.kind, blastDist(e.kind, q, b));
       if (dmg < 1) continue;
       if (!physics.lineOfSight(this._v1.set(b.x, b.y + 0.2, b.z), this._v2.set(chest.x, chest.y, chest.z))) continue;
-      this._hostDamage(owner, p.id, dmg, 'body', [b.x, b.y, b.z], e.kind === 'rocket' ? 'rocket' : 'grenade');
+      this._hostDamage(owner, p.id, dmg, 'body', [b.x, b.y, b.z], blastWeapon(e.kind));
     }
   }
 

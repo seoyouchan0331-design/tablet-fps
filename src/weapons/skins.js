@@ -87,8 +87,8 @@ const GUN_BASE = {
   fist: { metal: [0x8a929c, 0.35, 0.7], body: [0x23304a, 0.5, 0.3], dark: [0x15181d, 0.6, 0.3] },
   // STORMBOW: graphite riser, steel fittings, a charcoal grip wrap
   bow: { body: [0x2b2f38, 0.45, 0.35], metal: [0xa8b0bc, 0.3, 0.8], grip: [0x1a1c21, 0.85, 0.0], dark: [0x17191e, 0.5, 0.3] },
-  // SKYHAMMER: a white launch tube over graphite fittings
-  rocket: { body: [0xe6e9ee, 0.5, 0.1], metal: [0x6c7480, 0.35, 0.7], dark: [0x22262c, 0.55, 0.25] },
+  // SCRAPPER: a graphite launcher with orange bands
+  rocket: { body: [0x3a4048, 0.5, 0.35], metal: [0x8a929c, 0.35, 0.7], dark: [0x1c1f24, 0.55, 0.25] },
 };
 
 const DEFAULT = { id: 'default', label: 'STANDARD', rarity: 'base', parts: {} };

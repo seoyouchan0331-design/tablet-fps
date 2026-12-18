@@ -107,8 +107,8 @@ export class AmmoPanel {
       setText(this.cur, ammo);
     }
     setText(this.res, Math.max(0, s.reserve | 0));
-    setStyle(this.res, 'display', s.ammoRegen ? 'none' : '');
-    setStyle(this.sep, 'display', s.ammoRegen ? 'none' : '');
+    setStyle(this.res, 'display', s.ammoRegen || s.noReserve ? 'none' : '');
+    setStyle(this.sep, 'display', s.ammoRegen || s.noReserve ? 'none' : '');
     this._fitName(String(s.weaponName ?? s.name ?? 'M4A1'));
     setText(this.mode, s.fireMode ?? 'AUTO');
 

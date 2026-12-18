@@ -741,50 +741,51 @@ WEAPON_DEFS.bow = {
 };
 
 /**
- * SKYHAMMER: a shoulder rocket launcher. Each shot is one rocket (40 m/s, no
- * drop): 90 on a direct hit, falling to 18 at the edge of a 4.5 m blast. The
- * blast throws everyone near it, the shooter too: fire at your feet mid-jump
- * to rocket jump. Two rockets, one back every 2.2 s, never a reload.
- * The aim button DETONATES my newest rocket in flight (air bursts round cover).
- * Rockets and blasts: weapons/grenades.js.
+ * SCRAPPER: a drum-fed bomb launcher (the slot's id stays 'rocket'). Each
+ * shot lobs a bomb that drops, bounces off walls and floors, and goes off on
+ * the first player it touches (50 on a direct hit, 12 at the edge of a 3 m
+ * blast) or after 1.3 s. Five in the drum, 1.5 s to reload.
+ * The aim button throws a MINE that sticks where it lands; press again to set
+ * it off: little damage, a big throw for everyone near it, you too (a mine
+ * jump). Two mines, one back every 6 s. Bombs and mines: weapons/grenades.js.
  */
 WEAPON_DEFS.rocket = {
   ...RIFLE,
   id: 'rocket',
-  label: 'SKYHAMMER',
+  label: 'SCRAPPER',
   class: 'rocket',
-  caliber: 'rocket',
-  rocket: true,
-  rpm: 75,
+  caliber: 'bomb',
+  bomb: true,
+  rpm: 95,
   modes: ['semi'],
   burstCount: 1,
-  burstRpm: 75,
-  magSize: 2,
+  burstRpm: 95,
+  magSize: 5,
   noChamber: true,
-  reserve: 99,
-  regen: 2.2,
-  muzzleVelocity: 40,
-  damage: 90,
+  reserve: 9999,
+  endless: true,
+  muzzleVelocity: 24,
+  damage: 50,
   penetration: 0,
   dropoff: 1,
-  maxRange: 120,
+  maxRange: 60,
   dragK: 0,
   tracerEvery: 1000000,
-  spreadHip: 0.6,
-  spreadAds: 0.6,
+  spreadHip: 0.4,
+  spreadAds: 0.4,
   spreadPerShot: 0,
-  spreadMax: 0.6,
+  spreadMax: 0.4,
   spreadDecay: 6,
-  altLabel: 'DETONATE',
-  moveScale: 0.9,
-  recoil: { ...RIFLE.recoil, pitch: 0.05, yaw: 0.01, kickBack: 0.09, kickUp: 0.02, roll: 0.05, punch: 1.1, weight: 2,
+  altLabel: 'MINE',
+  moveScale: 0.95,
+  recoil: { ...RIFLE.recoil, pitch: 0.035, yaw: 0.01, kickBack: 0.07, kickUp: 0.03, roll: 0.04, punch: 0.8, weight: 1.6,
     patternLength: 2, patternSeed: 0x51a7e3, climbShape: [1], drift: 0 },
-  shake: 0.3,
-  hipPos: [0.19, -0.15, -0.46],
+  shake: 0.2,
+  hipPos: [0.19, -0.16, -0.44],
   hipRot: [0, -0.03, 0],
-  reloadTac: 1.0,
-  reloadEmpty: 1.0,
-  drawTime: 0.8,
+  reloadTac: 1.5,
+  reloadEmpty: 1.5,
+  drawTime: 0.6,
   magLen: 0.04,
   noShells: true,
 };

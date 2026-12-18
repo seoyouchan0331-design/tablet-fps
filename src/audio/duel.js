@@ -475,16 +475,15 @@ export class DuelAudioSystem {
       if (k > 0.95 && fx.laser_impact && !e.remote) this._voice(fx.laser_impact, null, 0.18, 1.8);
       return;
     }
-    // a rocket: a deep thump out of the tube and the motor's roar leaving
+    // a bomb lobbed: a hollow thunk out of the barrel and the drum clacking round
     if (wid === 'rocket') {
       const at = e.remote ? e.origin : null;
       const fx = this._files.fx;
       const shot = this._files.shots.shotgun;
       this._n++;
-      if (shot) this._voice(shot, at, e.remote ? 0.75 : 0.6, 0.62 + ((this._n * 0.37) % 1) * 0.05, 30);
-      if (fx.boom_low) this._voice(fx.boom_low, at, e.remote ? 0.4 : 0.32, 1.35, 30);
-      if (fx.knife_heavy) this._voice(fx.knife_heavy, at, e.remote ? 0.6 : 0.5, 0.55, 22);
-      if (fx.laser_fire && !e.remote) this._voice(fx.laser_fire, null, 0.12, 0.6);
+      if (shot) this._voice(shot, at, e.remote ? 0.55 : 0.42, 0.82 + ((this._n * 0.37) % 1) * 0.06, 28);
+      if (fx.knife_heavy) this._voice(fx.knife_heavy, at, e.remote ? 0.55 : 0.45, 0.7, 20);
+      if (fx['bf/clack1'] && !e.remote) this._voice(fx['bf/clack1'], null, 0.3, 0.8);
       return;
     }
     // a thrown star: a sharp whoosh, no gunshot
@@ -522,6 +521,13 @@ export class DuelAudioSystem {
   _onBlast(e) {
     if (!this.running || !e?.position) return;
     const fx = this._files.fx;
+    // a SCRAPPER bomb: a smaller, sharper pop
+    if (e.bomb && fx.boom_crunch) {
+      this._n++;
+      this._voice(this._n % 2 ? fx.boom_crunch : fx.boom_crunch2 ?? fx.boom_crunch, e.position, 0.95, 1.12 + ((this._n * 0.37) % 1) * 0.12, 14);
+      if (fx.boom_low) this._voice(fx.boom_low, e.position, 0.7, 1.15, 30);
+      return;
+    }
     if (fx.boom_crunch) {
       this._n++;
       const crunch = this._n % 2 ? fx.boom_crunch : fx.boom_crunch2 ?? fx.boom_crunch;

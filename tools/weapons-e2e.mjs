@@ -309,6 +309,29 @@ else {
   if (hook.state === 'pull') fail('still hanging on the rope after 3 s');
 }
 
+// ---- SCRAPPER: the trigger lobs a bomb, the aim button throws a mine then sets it off ----
+await p.evaluate(() => { const w = window.__ENGINE__.ctx.peek('weapons'); w.setLoadout('rocket'); w.setWeapon('rocket'); });
+await p.waitForFunction(() => { const w = window.__ENGINE__.ctx.peek('weapons'); return w.activeId === 'rocket' && w.canFire(); }, null, { timeout: 30000 });
+const scrap = await p.evaluate(async () => {
+  const c = window.__ENGINE__.ctx; const w = c.peek('weapons'); const G = c.peek('grenades'); const m = c.peek('player').movement;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const kinds = []; const off = c.events.on('grenade:explode', (e) => kinds.push(e.kind));
+  m.pitch = 0.3; const mag0 = w.ammo.mag;
+  w.tryFire(); await sleep(60);
+  const bomb = G.live.some((g) => g.kind === 'bomb'); const mag1 = w.ammo.mag;
+  m.pitch = -1.2;
+  const throwIt = G.mineButton(c.peek('player').eyePosition, new (m.position.constructor)(0, -1, 0.3).normalize());
+  await sleep(500); const stuck = G.live.find((g) => g.kind === 'mine')?.rest === true;
+  const det = G.mineButton(c.peek('player').eyePosition, new (m.position.constructor)(0, -1, 0));
+  await sleep(1500); off();
+  return { bomb, used: mag0 - mag1, throwIt, stuck, det, kinds, alt: w.current.altLabel };
+});
+console.log('scrapper', JSON.stringify(scrap));
+if (!scrap.bomb || scrap.used !== 1) fail(`SCRAPPER did not lob a bomb ${JSON.stringify(scrap)}`);
+if (scrap.throwIt !== 'throw' || !scrap.stuck || scrap.det !== 'det') fail(`SCRAPPER mine ${JSON.stringify(scrap)}`);
+if (!scrap.kinds.includes('bomb') || !scrap.kinds.includes('mine')) fail(`SCRAPPER blasts ${JSON.stringify(scrap)}`);
+if (scrap.alt !== 'MINE') fail('SCRAPPER alt label');
+
 // ---- audio --------------------------------------------------------------------
 await p.keyboard.down('KeyW'); await p.waitForTimeout(1200); await p.keyboard.up('KeyW');
 const au = await p.evaluate(() => ({ ...window.__AUDIO__.report(), duel: typeof window.__AUDIO__._step === 'function' && !('ambience' in window.__AUDIO__) }));

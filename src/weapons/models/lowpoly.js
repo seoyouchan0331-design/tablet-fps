@@ -29,7 +29,7 @@ import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } 
 // mag seat, hand targets, bolt travel) with their own muzzle position.
 const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol, bow: buildPistol, rocket: buildRifle };
 /** Muzzle crown z for the guns that override the rifle's. */
-export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172, rocket: -0.46 };
+export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172, rocket: -0.45 };
 
 /** Extrude a [z, y] side profile to `width` along X, centred on x = cx. */
 function side(points, width, cx = 0, bevel = 0.0012) {
@@ -402,42 +402,40 @@ function railBody() {
   return a;
 }
 /**
- * SKYHAMMER: a fat launch tube riding over the rifle's grip and trigger. A
- * flared bell at the back, an orange-banded muzzle collar at the front, a cyan
- * charge band, a side box optic and a stubby foregrip for the support hand.
- * The loaded warhead (rocketWarhead) peeks out of the front of the tube.
+ * SCRAPPER: a stubby bomb launcher. A wide short barrel with a flared mouth,
+ * a big six-chamber drum at its back (orange bands, a cyan cap), a pipe and
+ * strap down the side, a stubby foregrip and a ring sight on top.
  */
-export const ROCKET_BORE = 0.108;
+export const ROCKET_BORE = 0.1;
 function rocketBody() {
   const a = new Assembly('lp-rocket-body');
   const y = ROCKET_BORE;
   rigLower(a);
-  a.add(side([[0.055, 0.056], [0.055, 0.082], [-0.16, 0.082], [-0.16, 0.056]], 0.04), 'lp_body'); // receiver saddle
-  a.add(tubeZ(0.033, 0.039, 0.5, 14), 'lp_body', { y, z: -0.19 }); // the tube
-  a.add(latheZ([[0.06, 0.039], [0.1, 0.042], [0.13, 0.05], [0.13, 0.044], [0.1, 0.035], [0.06, 0.033]], 14), 'lp_metal', { y }); // rear bell
-  a.add(tubeZ(0.038, 0.045, 0.05, 14), 'lp_accent', { y, z: -0.42 }); // muzzle collar
-  a.add(tubeZ(0.039, 0.043, 0.012, 14), 'lp_dark', { y, z: -0.446 });
-  a.add(tubeZ(0.039, 0.042, 0.03, 14), 'lp_glow', { y, z: -0.05 }); // charge band
-  a.add(tubeZ(0.039, 0.042, 0.016, 14), 'lp_accent', { y, z: 0.03 });
-  for (let i = 0; i < 4; i++) a.add(box(0.082, 0.006, 0.012, 0.001), 'lp_dark', { y: y + 0.024, z: -0.2 - i * 0.04 }); // grip ribs
-  a.add(box(0.03, 0.05, 0.05, 0.004), 'lp_dark', { y: 0.05, z: -0.24 }); // foregrip
-  a.add(box(0.034, 0.012, 0.054, 0.002), 'lp_accent', { y: 0.026, z: -0.24 });
-  // the box optic on the left of the tube
-  a.add(box(0.012, 0.02, 0.012, 0.002), 'lp_body', { x: -0.042, y: y + 0.018, z: -0.04 });
-  a.add(box(0.03, 0.034, 0.07, 0.004), 'lp_dark', { x: -0.056, y: y + 0.034, z: -0.04 });
-  a.add(box(0.022, 0.024, 0.004, 0.001), 'lp_glow', { x: -0.056, y: y + 0.034, z: -0.077 });
-  // iron sight over the tube, on the aim line
-  a.add(box(0.018, 0.022, 0.032, 0.002), 'lp_body', { y: 0.12, z: 0.0 });
-  a.add(tubeZ(0.0145, 0.016, 0.04), 'lp_body', { y: 0.142 + 0.025, z: -0.004 });
-  a.add(tubeZ(0.0145, 0.0175, 0.006), 'lp_accent', { y: 0.142 + 0.025, z: -0.024 });
-  reticle(a, 0, 0.167, -0.024);
-  return a;
-}
-/** The loaded rocket's nose, peeking out of the muzzle (hidden while the tube is empty). */
-function rocketWarhead() {
-  const a = new Assembly('lp-rocket-warhead');
-  a.add(latheZ([[0.0, 0.029], [-0.03, 0.031], [-0.065, 0.025], [-0.09, 0.012], [-0.1, 0.0]], 12), 'lp_accent', {});
-  a.add(tubeZ(0.0, 0.032, 0.008, 12), 'lp_glow', { z: -0.004 });
+  a.add(side([[0.07, 0.05], [0.07, 0.08], [-0.02, 0.08], [-0.02, 0.05]], 0.05), 'lp_body'); // receiver block
+  a.add(tubeZ(0.031, 0.04, 0.3, 14), 'lp_body', { y, z: -0.27 }); // the barrel
+  a.add(latheZ([[-0.39, 0.04], [-0.42, 0.047], [-0.44, 0.053], [-0.44, 0.031], [-0.39, 0.031]], 14), 'lp_accent', { y }); // flared mouth
+  a.add(tubeZ(0.04, 0.044, 0.014, 14), 'lp_dark', { y, z: -0.2 });
+  a.add(tubeZ(0.04, 0.044, 0.014, 14), 'lp_dark', { y, z: -0.32 });
+  // the drum: six chambers round the barrel's back
+  const dz = -0.07;
+  a.add(tubeZ(0.0, 0.066, 0.12, 12), 'lp_metal', { y: y - 0.012, z: dz });
+  a.add(tubeZ(0.066, 0.071, 0.02, 12), 'lp_accent', { y: y - 0.012, z: dz - 0.045 });
+  a.add(tubeZ(0.066, 0.071, 0.02, 12), 'lp_accent', { y: y - 0.012, z: dz + 0.045 });
+  for (let i = 0; i < 6; i++) {
+    const t = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    a.add(tubeZ(0.0, 0.017, 0.006, 8), 'lp_dark', { x: Math.cos(t) * 0.042, y: y - 0.012 + Math.sin(t) * 0.042, z: dz - 0.061 });
+  }
+  a.add(tubeZ(0.0, 0.02, 0.012, 10), 'lp_glow', { y: y - 0.012, z: dz + 0.064 }); // cap
+  // pipe and strap down the right side
+  a.add(tubeZ(0.0, 0.009, 0.26, 8), 'lp_dark', { x: 0.048, y: y - 0.02, z: -0.24 });
+  a.add(box(0.012, 0.03, 0.02, 0.002), 'lp_accent', { x: 0.044, y: y - 0.01, z: -0.3 });
+  // foregrip
+  a.add(box(0.032, 0.055, 0.045, 0.004), 'lp_dark', { y: 0.042, z: -0.25 });
+  a.add(box(0.036, 0.012, 0.05, 0.002), 'lp_accent', { y: 0.016, z: -0.25 });
+  // ring sight on the barrel
+  a.add(box(0.016, 0.02, 0.03, 0.002), 'lp_body', { y: y + 0.048, z: -0.14 });
+  a.add(tubeZ(0.0145, 0.018, 0.008, 12), 'lp_accent', { y: y + 0.072, z: -0.14 });
+  reticle(a, 0, y + 0.072, -0.14);
   return a;
 }
 /** Grapple revolver rig: the break-top hinge (front of the frame, under the cylinder) and the hammer pivot. */
@@ -733,10 +731,9 @@ export function lowpoly(id, key = id) {
     nodes = { ...nodes, muzzle: [NOCK_X, NOCK_Y, TIP[2] - ARROW_LEN], slideTravel: [0, 0, 0] };
   }
   if (id === 'rocket') {
-    // no magazine: the next rocket's nose sits in the muzzle
+    // no magazine: the drum is part of the body
     moving.magazine = speck('lp-rocket-mag');
-    moving.warhead = rocketWarhead();
-    nodes = { ...nodes, muzzle: [0, ROCKET_BORE, -0.46], slideTravel: [0, 0, 0] };
+    nodes = { ...nodes, muzzle: [0, ROCKET_BORE, -0.45], slideTravel: [0, 0, 0] };
   }
   if (id === 'hook') {
     moving.magazine = hookLoader();

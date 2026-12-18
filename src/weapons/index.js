@@ -347,6 +347,7 @@ export class WeaponSystem {
     h.ammo = Math.min(a.mag, a.magSize);
     h.reserve = a.reserve;
     h.ammoRegen = !!s.def.regen && !this.holstered; // no reserve, no reload: rounds come back by themselves
+    h.noReserve = !!s.def.endless && !this.holstered; // endless spare rounds: no reserve count
     h.magSize = a.magSize;
     h.reloading = this.reloading;
     // 0..1 through the active reload clip; the bar is meaningless otherwise.
@@ -587,10 +588,11 @@ export class WeaponSystem {
         this.sim.spawn(round);
       }
       this._dir.copy(this._aim);
-    } else if (def.rocket) {
-      // a rocket leaves a little ahead of the eye and is the grenades system's from there
-      const from = (this._rocketFrom ??= new THREE.Vector3()).copy(this._eye).addScaledVector(this._dir, 0.9);
-      this.ctx.peek('grenades')?.launch(from, this._dir);
+    } else if (def.bomb) {
+      // a bomb leaves a little ahead of the eye and is the grenades system's from there
+      const from = (this._bombFrom ??= new THREE.Vector3()).copy(this._eye).addScaledVector(this._dir, 0.7);
+      from.y -= 0.12;
+      this.ctx.peek('grenades')?.lob(from, this._dir);
     } else {
       this.sim.spawn(round);
     }
@@ -1002,10 +1004,16 @@ export class WeaponSystem {
       this._altPrev = adsNow && !input._adsToggled;
       st.ads = false;
     }
-    // the rocket launcher: the aim button sets off my newest rocket in flight
-    if (def.rocket) {
+    // the bomb launcher: the aim button throws a mine, or sets off the one that is out
+    if (def.bomb) {
       const adsNow = live && !!input.ads;
-      if (adsNow && !this._altPrev && this.ctx.peek('grenades')?.detonateMine()) this.ctx.events.emit('weapon:detonate', { weapon: def.id });
+      if (adsNow && !this._altPrev && !this.switching) {
+        const dir = this._lookDir(this._aim);
+        const from = (this._bombFrom ??= new THREE.Vector3()).copy(player?.eyePosition ?? this._eye).addScaledVector(dir, 0.5);
+        const r = this.ctx.peek('grenades')?.mineButton(from, dir);
+        if (r === 'det') this.ctx.events.emit('weapon:detonate', { weapon: def.id });
+        else if (r === 'throw') this.ctx.events.emit('weapon:mine', { weapon: def.id });
+      }
       if (adsNow && input._adsToggled) input.toggleAds(false);
       this._altPrev = adsNow && !input._adsToggled;
       st.ads = false;

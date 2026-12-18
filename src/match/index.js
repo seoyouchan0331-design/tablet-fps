@@ -36,7 +36,7 @@ import { killcamAngles } from './killcam.js';
 import { Loadout } from '../weapons/loadout.js';
 import { MAPS } from '../arena/layout.js';
 import { smoothRtt } from '../net/ice.js';
-import { blastDamage } from '../weapons/grenades.js';
+import { blastDamage, blastDist, blastWeapon, BLAST_KINDS } from '../weapons/grenades.js';
 import { cleanChat } from '../ui/chat.js';
 import { PACK } from '../world/healthpacks.js';
 import { cleanName } from '../ui/party.js';
@@ -819,12 +819,12 @@ export class MatchSystem {
     if (!q) return;
     const b = e.position;
     const chest = { x: q.x, y: q.y + 1.0, z: q.z };
-    const dmg = blastDamage(e.kind, Math.hypot(chest.x - b.x, chest.y - b.y, chest.z - b.z));
+    const dmg = blastDamage(e.kind, blastDist(e.kind, q, b));
     if (dmg < 1) return;
     if (!this.ctx.peek('physics').lineOfSight(this._v1.set(b.x, b.y + 0.2, b.z), this._v2.set(chest.x, chest.y, chest.z))) return;
     const r = applyDamage(this.hp[victim], dmg, 'body');
     this.hp[victim] = r.hp;
-    const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: [b.x, b.y, b.z], weapon: e.kind === 'rocket' ? 'rocket' : 'grenade' };
+    const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: [b.x, b.y, b.z], weapon: blastWeapon(e.kind) };
     this._send(MSG.HP, body);
     this._applyHp(body);
     if (r.killed) {
@@ -1135,7 +1135,7 @@ export class MatchSystem {
       case MSG.NADE:
         if (this.phase === 'match' && this.live && typeof m.gid === 'string') {
           this._nadeOwner.set(m.gid, this.other);
-          this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: this.other, origin: m.o, vel: m.v, kind: m.k });
+          this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: this.other, origin: m.o, vel: m.v, kind: BLAST_KINDS.includes(m.k) ? m.k : 'grenade' });
         }
         break;
       case MSG.NADEDET:
