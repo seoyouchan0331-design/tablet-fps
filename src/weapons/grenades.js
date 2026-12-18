@@ -44,15 +44,15 @@ export function grenadeDamage(d) {
  * the first player they touch, or when the fuse runs out.
  */
 export const BOMB = {
-  speed: 24,
-  lift: 0.06, // aimed this much above the view line
+  speed: 30,
+  lift: 0.05, // aimed this much above the view line
   gravity: 14,
   bounce: 0.6,
   fuse: 1.3,
   radius: 3, // damage radius, m
-  maxDamage: 50, // a direct hit
+  maxDamage: 100, // a direct hit
   core: 0.6, // full damage this close to the body
-  minDamage: 12, // at the edge
+  minDamage: 24, // at the edge
 };
 
 /**
@@ -61,7 +61,7 @@ export const BOMB = {
  * the blast, the owner too: a mine jump.
  */
 export const MINE = {
-  speed: 16,
+  speed: 19,
   lift: 0.2,
   charges: 2,
   regen: 6, // s per charge

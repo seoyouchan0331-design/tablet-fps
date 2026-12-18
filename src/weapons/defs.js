@@ -743,7 +743,7 @@ WEAPON_DEFS.bow = {
 /**
  * SCRAPPER: a drum-fed bomb launcher (the slot's id stays 'rocket'). Each
  * shot lobs a bomb that drops, bounces off walls and floors, and goes off on
- * the first player it touches (50 on a direct hit, 12 at the edge of a 3 m
+ * the first player it touches (100 on a direct hit, 24 at the edge of a 3 m
  * blast) or after 1.3 s. Five in the drum, 1.5 s to reload.
  * The aim button throws a MINE that sticks where it lands; press again to set
  * it off: little damage, a big throw for everyone near it, you too (a mine
@@ -764,8 +764,8 @@ WEAPON_DEFS.rocket = {
   noChamber: true,
   reserve: 9999,
   endless: true,
-  muzzleVelocity: 24,
-  damage: 50,
+  muzzleVelocity: 30,
+  damage: 100,
   penetration: 0,
   dropoff: 1,
   maxRange: 60,
