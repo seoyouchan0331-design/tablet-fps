@@ -69,8 +69,6 @@ export class StormFx {
       ev.on('maul:charge', () => this._chargeBurst()),
       ev.on('blade:slash', (e) => this._slash(e)),
       ev.on('blade:hit', (e) => this._sparks(e.point, e.power ? GOLD : RED, e.power ? 12 : 7, 0.45)),
-      ev.on('blade:lunge', (e) => (this._lungeFrom = e.from?.clone?.() ?? null)),
-      ev.on('player:lunge-end', () => this._lungeEnd()),
       ev.on('guard:spark', (e) => this._block(e.at)),
       ev.on('ability:remote', (e) => this._remote(e)),
       ev.on('maul:reset', () => (this._trailN = 0)),
@@ -328,6 +326,8 @@ export class StormFx {
     this.stats.slashes++;
     this._slashT = 0;
     this._slashSide = e.side ?? 1;
+    this._slashDir = e.dir ?? null; // the cut's line on screen (rad): the chain, the vertical flash
+    this._slashLife = e.tall ? 0.22 : 0.16;
     this._slashColor = e.power ? GOLD : RED;
     this.crescent.material.uniforms.color.value.setHex(this._slashColor);
   }
@@ -569,7 +569,7 @@ export class StormFx {
 
   _stepSlash(dt) {
     if (!this.crescent) return;
-    const life = 0.16;
+    const life = this._slashLife ?? 0.16;
     if (this._slashT >= life) {
       this.crescent.visible = false;
       return;
@@ -583,10 +583,17 @@ export class StormFx {
     c.position.copy(cam.position);
     c.quaternion.copy(cam.quaternion);
     c.translateZ(-0.9);
-    // sweeps across as it fades: right-to-left on one cut, left-to-right on the next
-    c.rotateZ(this._slashSide > 0 ? 0.5 - k * 1.1 : Math.PI - 0.5 + k * 1.1);
-    const s = 0.65 + k * 0.25;
-    c.scale.set(s, s * 0.55, s);
+    if (this._slashDir != null) {
+      // laid along the cut, sweeping a little the way it goes
+      c.rotateZ(this._slashDir - Math.PI / 2 + (k - 0.5) * 0.45 * this._slashSide);
+      const s = 0.7 + k * 0.3;
+      c.scale.set(s * 0.6, s * 1.15, s);
+    } else {
+      // sweeps across as it fades: right-to-left on one cut, left-to-right on the next
+      c.rotateZ(this._slashSide > 0 ? 0.5 - k * 1.1 : Math.PI - 0.5 + k * 1.1);
+      const s = 0.65 + k * 0.25;
+      c.scale.set(s, s * 0.55, s);
+    }
     c.material.uniforms.op.value = 1 - k;
   }
 

@@ -134,57 +134,182 @@ export function buildMaulClips(nodes, def) {
 }
 
 export function buildBladeClips(nodes, def) {
-  const A = 0.3;
-  const slashA = new Clip('slashA', A, {
+  // the left hand on the handle, below the right (two-handed cuts)
+  const LH = v3(0.028, -0.1, 0.07);
+  const two = (D, pose = 'wrap') => [
+    { t: 0, p: LH, pose, weight: 0 },
+    { t: 0.035, p: LH, pose, weight: 1 },
+    { t: D - 0.06, p: LH, pose, weight: 1 },
+    { t: D, p: LH, pose, weight: 0 },
+  ];
+  const grip = [{ t: 0, mag: 0, magVisible: 1, rpose: G }];
+  // the three cuts of the chain (from the reference: 0.28 s each, the blade
+  // lands about 0.07 s in)
+  const C = 0.28;
+  const cut = (name, wind, strike, follow) => new Clip(name, C, {
     weapon: [
       { t: 0, ...rest },
-      { t: 0.05, p: v3(0.12, 0.08, 0.02), r: v3(0.2, -0.7, -0.4), ease: 'out' },
-      { t: 0.13, p: v3(-0.2, -0.02, -0.12), r: v3(-0.2, 0.9, 0.6), ease: 'in' },
-      { t: 0.18, p: v3(-0.24, -0.05, -0.1), r: v3(-0.25, 1.0, 0.7), ease: 'out' },
-      { t: A, ...rest, ease: 'smooth' },
+      { t: 0.05, ...wind, ease: 'out' },
+      { t: 0.1, ...strike, ease: 'in' },
+      { t: 0.17, ...follow, ease: 'out' },
+      { t: C, ...rest, ease: 'smooth' },
     ],
-    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    lhand: two(C),
+    parts: grip,
     events: [],
   });
-  const slashB = new Clip('slashB', A, {
+  // 1: up from the lower right to the upper left
+  const cut1 = cut('cut1', { p: v3(0.08, -0.1, 0.02), r: v3(-0.2, 0, -1.3) }, { p: v3(-0.18, 0.1, -0.1), r: v3(0.3, 0, 1.0) }, { p: v3(-0.2, 0.11, -0.08), r: v3(0.35, 0, 1.1) });
+  // 2: wound behind the left shoulder, a wide flat cut to the right
+  const cut2 = cut('cut2', { p: v3(-0.3, 0.12, 0.12), r: v3(0.95, 0.4, 1.55) }, { p: v3(-0.1, 0.04, -0.12), r: v3(0.6, -0.6, -1.4) }, { p: v3(0.0, 0.04, -0.1), r: v3(0.95, -0.3, -1.3) });
+  // 3: raised on the right, down to the lower left
+  const cut3 = cut('cut3', { p: v3(0.08, 0.24, 0.1), r: v3(0.9, 0, -0.35) }, { p: v3(-0.12, 0.0, -0.12), r: v3(-0.3, 0, 0.8) }, { p: v3(-0.16, -0.04, -0.1), r: v3(-0.45, 0, 1.0) });
+  // the vertical flash: overhead in both hands, straight down
+  const H = 0.62;
+  const chop = new Clip('chop', H, {
     weapon: [
       { t: 0, ...rest },
-      { t: 0.05, p: v3(-0.16, 0.1, 0), r: v3(0.1, 0.8, 0.9), ease: 'out' },
-      { t: 0.13, p: v3(0.14, 0.04, -0.12), r: v3(-0.1, -0.9, -0.5), ease: 'in' },
-      { t: 0.18, p: v3(0.16, 0.02, -0.1), r: v3(-0.15, -1.0, -0.55), ease: 'out' },
-      { t: A, ...rest, ease: 'smooth' },
+      { t: 0.12, p: v3(-0.08, 0.3, 0.15), r: v3(1.5, 0, 0.2), ease: 'out' },
+      { t: 0.29, p: v3(-0.08, 0.31, 0.16), r: v3(1.56, 0, 0.2) },
+      { t: 0.35, p: v3(-0.15, 0.05, -0.15), r: v3(-0.6, 0, 0.25), ease: 'in' },
+      { t: 0.46, p: v3(-0.15, -0.02, -0.15), r: v3(-0.8, 0, 0.25) },
+      { t: H, ...rest, ease: 'smooth' },
     ],
-    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    lhand: two(H),
+    parts: grip,
     events: [],
   });
-  const P = 0.38;
+  const P = 0.4;
   const parry = new Clip('parry', P, {
     weapon: [
       { t: 0, ...rest },
-      { t: 0.05, p: v3(-0.12, 0.12, -0.06), r: v3(0.1, 0.2, 1.35), ease: 'out' },
-      { t: 0.25, p: v3(-0.12, 0.125, -0.06), r: v3(0.1, 0.2, 1.38) },
+      { t: 0.05, p: v3(-0.12, 0.14, 0.0), r: v3(0.95, 0, 1.5), ease: 'out' },
+      { t: 0.3, p: v3(-0.12, 0.145, 0.0), r: v3(0.95, 0, 1.52) },
       { t: P, ...rest, ease: 'smooth' },
     ],
-    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    lhand: two(P, 'open'),
+    parts: grip,
     events: [],
   });
   const L = 0.42;
   const lunge = new Clip('lunge', L, {
     weapon: [
       { t: 0, ...rest },
-      { t: 0.06, p: v3(-0.06, 0.05, 0.08), r: v3(-0.45, 0.1, 0.2), ease: 'out' },
-      { t: 0.14, p: v3(-0.1, 0.08, -0.22), r: v3(-0.6, 0.15, 0.2), ease: 'in' },
-      { t: 0.3, p: v3(-0.1, 0.07, -0.2), r: v3(-0.58, 0.15, 0.2) },
+      { t: 0.06, p: v3(0.0, 0.0, 0.1), r: v3(0.4, 0, 0.3), ease: 'out' },
+      { t: 0.14, p: v3(-0.08, 0.08, -0.22), r: v3(-0.6, 0, 0.2), ease: 'in' },
+      { t: 0.3, p: v3(-0.08, 0.07, -0.2), r: v3(-0.58, 0, 0.2) },
       { t: L, ...rest, ease: 'smooth' },
     ],
-    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    lhand: two(L),
+    parts: grip,
     events: [],
   });
-  const base = common(def, (I) => [
-    { t: 0.2 * I, p: v3(-0.1, 0.1, 0.02), r: v3(0.1, 0.3, 1.3), ease: 'out' },
-    { t: 0.55 * I, p: v3(-0.1, 0.1, 0.02), r: v3(0.12, 0.35, 1.35) },
-    { t: 0.7 * I, p: v3(-0.05, 0.06, 0), r: v3(0.4, -0.3, 0.1), ease: 'smooth' },
-    { t: 0.85 * I, p: v3(-0.05, 0.06, 0), r: v3(0.42, -0.32, 0.12) },
-  ]);
-  return { ...base, slashA, slashB, parry, lunge };
+  // MUEIKEN: thrown up out of sight (held there till the catch cuts it short)
+  const UT = 3;
+  const up = { p: v3(-0.05, 1.7, -0.4), r: v3(4.2, 0, 0.2) };
+  const ultThrow = new Clip('ultThrow', UT, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.14, p: v3(-0.05, 0.22, 0.02), r: v3(0.95, 0, 0.2), ease: 'out' },
+      { t: 0.3, ...up, ease: 'in' },
+      { t: UT, ...up },
+    ],
+    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }, { t: 0.2, mag: 0, magVisible: 1, rpose: 'open' }],
+    events: [],
+  });
+  const UC = 0.55;
+  const across = { p: v3(0.02, 0.1, 0.04), r: v3(0.95, 0, 1.45) };
+  const ultCatch = new Clip('ultCatch', UC, {
+    weapon: [
+      { t: 0, p: v3(-0.05, 1.2, -0.2), r: v3(0.95 + Math.PI * 2, 0, 0.2) },
+      { t: 0.16, p: v3(-0.04, 0.12, 0.02), r: v3(0.95, 0, 0.2), ease: 'in' },
+      { t: 0.26, ...across, ease: 'out' },
+      { t: 0.44, p: v3(-0.12, 0.1, 0.05), r: v3(0.95, 0, 1.45), ease: 'in' },
+      { t: UC, ...rest, ease: 'smooth' },
+    ],
+    lhand: [
+      { t: 0, p: v3(0, 0.6, 0.02), pose: 'grip', weight: 0 },
+      { t: 0.2, p: v3(0, 0.6, 0.02), pose: 'grip', weight: 1 },
+      { t: 0.44, p: v3(0, 0.15, 0.02), pose: 'grip', weight: 1 },
+      { t: UC, p: v3(0, 0.15, 0.02), pose: 'grip', weight: 0 },
+    ],
+    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: 'open' }, { t: 0.14, mag: 0, magVisible: 1, rpose: G }],
+    events: [],
+  });
+  // inspect (from the reference): out of the scabbard across the chest, a spin
+  // in the hand, flicked forward end over end and caught, held out, sheathed
+  const I = def.inspectTime ?? 4.4;
+  const TAU = Math.PI * 2;
+  const draw0 = { p: v3(-0.12, 0.12, 0.05), r: v3(0.95, 0, 1.45) };
+  const draw1 = { p: v3(0.04, 0.12, 0.05), r: v3(0.95, 0, 1.45) };
+  const vert = (z) => ({ p: v3(-0.05, 0.1, 0.0), r: v3(0.95, 0, z) });
+  const inspect = new Clip('inspect', I, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.25, ...draw0, ease: 'smooth' },
+      { t: 1.0, ...draw1, ease: 'smooth' },
+      { t: 1.35, ...vert(0.2), ease: 'smooth' },
+      // the spin round the hand
+      { t: 2.05, ...vert(0.2 + TAU), ease: 'smooth' },
+      { t: 2.0505, ...vert(0.2) },
+      { t: 2.3, p: v3(-0.15, -0.08, 0.02), r: v3(0.3, 0, 0.9), ease: 'smooth' },
+      // flicked forward, end over end, caught
+      { t: 2.75, p: v3(-0.08, 0.06, -0.2), r: v3(0.3 - TAU, 0, 0.9), ease: 'smooth' },
+      { t: 2.7505, p: v3(-0.08, 0.06, -0.2), r: v3(0.3, 0, 0.9) },
+      { t: 2.95, p: v3(-0.04, 0.03, -0.05), r: v3(0.2, 0, 0.5), ease: 'out' },
+      { t: 3.35, p: v3(-0.15, 0.06, -0.15), r: v3(0.5, 0, 1.45), ease: 'smooth' },
+      // back into the scabbard
+      { t: 3.6, ...draw1, ease: 'smooth' },
+      { t: 4.15, ...draw0, ease: 'smooth' },
+      { t: I, ...rest, ease: 'smooth' },
+    ],
+    lhand: [
+      { t: 0, p: v3(0, 0.16, 0.02), pose: 'grip', weight: 0 },
+      { t: 0.2, p: v3(0, 0.16, 0.02), pose: 'grip', weight: 1 },
+      { t: 0.3, p: v3(0, 0.16, 0.02), pose: 'grip', weight: 1 },
+      { t: 1.0, p: v3(0, 0.84, 0.02), pose: 'grip', weight: 1 },
+      { t: 1.15, p: v3(0, 0.84, 0.02), pose: 'grip', weight: 0 },
+      { t: 3.4, p: v3(0, 0.84, 0.02), pose: 'grip', weight: 0 },
+      { t: 3.55, p: v3(0, 0.84, 0.02), pose: 'grip', weight: 1 },
+      { t: 4.15, p: v3(0, 0.16, 0.02), pose: 'grip', weight: 1 },
+      { t: I, p: v3(0, 0.16, 0.02), pose: 'grip', weight: 0 },
+    ],
+    parts: [
+      { t: 0, mag: 0, magVisible: 1, rpose: G },
+      { t: 1.4, mag: 0, magVisible: 1, rpose: 'open' },
+      { t: 1.95, mag: 0, magVisible: 1, rpose: G },
+      { t: 2.5, mag: 0, magVisible: 1, rpose: 'open' },
+      { t: 2.85, mag: 0, magVisible: 1, rpose: G },
+    ],
+    events: [{ t: 0.995 * I, name: 'end' }],
+  });
+  const base = common(def, () => []);
+  return { ...base, inspect, cut1, cut2, cut3, chop, parry, lunge, ultThrow, ultCatch };
 }
+
+/**
+ * KAGEBLADE's scabbard during the inspect and the MUEIKEN catch: how far it
+ * has slid off the blade (0 sheathed, 1 off the tip) and whether it shows,
+ * from the clip and its time. The weapon system moves the mesh (index.js).
+ */
+export function scabbardAt(clip, t) {
+  if (clip === 'inspect') {
+    if (t < 0.15) return 0;
+    if (t < 1.0) return smooth((t - 0.15) / 0.85);
+    if (t < 1.12) return 1;
+    if (t < 3.45) return -1;
+    if (t < 4.15) return 1 - smooth((t - 3.45) / 0.7);
+    return t < 4.38 ? 0 : -1;
+  }
+  if (clip === 'ultCatch') {
+    if (t < 0.2) return -1;
+    if (t < 0.46) return 1 - smooth((t - 0.2) / 0.26);
+    return t < 0.53 ? 0 : -1;
+  }
+  return -1;
+}
+
+const smooth = (x) => {
+  const k = Math.max(0, Math.min(1, x));
+  return k * k * (3 - 2 * k);
+};

@@ -124,7 +124,7 @@ export class Engine {
     const rawDt = Math.min(0.1, Math.max(0, (now - this._last) / 1000));
     this._last = now;
     t.raw += rawDt;
-    t.dt = rawDt * t.scale;
+    t.dt = rawDt * t.scale * (t.slow ?? 1); // slow: a moment of slow motion (KAGEBLADE's parry)
     t.elapsed += t.dt;
     t.frame++;
 

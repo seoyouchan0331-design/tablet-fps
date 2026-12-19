@@ -137,6 +137,9 @@ export class DuelAudioSystem {
       ctx.events.on('maul:chain', (e) => this.running && this._kit('chain', e?.to ?? null)),
       ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
       ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
+      ctx.events.on('blade:cutline', () => this.running && setTimeout(() => this.running && this._kit('cutburst', null), 300)),
+      ctx.events.on('blade:ult-cut', () => this.running && this._kit('ultcut', null)),
+      ctx.events.on('blade:sheathe', () => this.running && this._kit('sheathe', null)),
       ctx.events.on('flicker:remote', (e) => this.running && e?.avatar?.position && this._melee('light', e.avatar.position)),
       // the balisong's inspect: the owner's recording (its last ring lands on the
       // final flick open); faded out if the inspect is cut short
@@ -414,6 +417,33 @@ export class DuelAudioSystem {
         break;
       case 'parry':
         play('knife_light', 0.4, 1.5);
+        break;
+      case 'wave':
+        play('laser_fire', 0.4, 1.3);
+        break;
+      case 'chop':
+        this._melee('heavy', at);
+        play('laser_fire', 0.55, 0.75);
+        break;
+      case 'counter':
+        this._melee('heavy', at);
+        play('laser_fire', 0.5, 1.1);
+        break;
+      case 'cutburst':
+        play('boom_crunch2', 0.8, 1.6, 40);
+        play('laser_impact', 0.7, 1.3, 40);
+        break;
+      case 'ultcut':
+        play('knife_light', 0.6, 1.2 + ((this._n % 5) * 0.06));
+        break;
+      case 'mueiken':
+        play('boom_low', 1.2, 1.1, 50);
+        play('boom_crunch', 1.0, 1.4, 50);
+        play('laser_impact', 0.9, 1.1, 50);
+        break;
+      case 'sheathe':
+        play('knife_light', 0.7, 2.2);
+        play('boom_crunch2', 0.3, 2.6);
         break;
       case 'block':
         play('boom_crunch2', 0.6, 2.0, 35);

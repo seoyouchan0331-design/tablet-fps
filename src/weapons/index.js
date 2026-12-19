@@ -4,6 +4,8 @@ import { TwinKit } from './twin.js';
 import { ImpactKit } from './impact.js';
 import { MaulKit } from './maul.js';
 import { BladeKit } from './blade.js';
+import { scabbardAt } from './maul-clips.js';
+import { GUARD_Y, BLADE_LEN } from './models/maul-model.js';
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { WeaponMaterials, ENV_OCCLUSION } from './materials.js';
@@ -455,6 +457,43 @@ export class WeaponSystem {
     this._switchTo = id;
     this._switchTimer = this.viewmodel.play('holster');
     return true;
+  }
+
+  /** KAGEBLADE's scabbard: only out for the inspect and the MUEIKEN catch (maul-clips.js scabbardAt). */
+  _scabbard() {
+    const vm = this.viewmodel;
+    const s = this.activeId === 'blade' && vm ? scabbardAt(vm.clipName, vm.clipT ?? 0) : -1;
+    if (s < 0) {
+      if (this._sheath) this._sheath.visible = false;
+      return;
+    }
+    const w = vm.active;
+    if (!this._sheath || this._sheathOn !== w) {
+      // the blade body: the long mesh in the weapon (its space is the model's: blade along +y)
+      let body = null;
+      w?.group?.traverse((o) => {
+        if (body || !o.isMesh || !o.geometry) return;
+        o.geometry.computeBoundingBox?.();
+        const bb = o.geometry.boundingBox;
+        if (bb && bb.max.y - bb.min.y > 0.5) body = o;
+      });
+      if (!body) return;
+      if (!this._sheath) {
+        const L = BLADE_LEN + 0.06;
+        const g = new THREE.BoxGeometry(0.03, L, 0.05);
+        g.translate(0, L / 2, 0.012);
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x14080b, roughness: 0.45, metalness: 0.2 }));
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.02, 0.054), new THREE.MeshStandardMaterial({ color: 0xc0202e, roughness: 0.4 }));
+        band.position.set(0, 0.03, 0.012);
+        m.add(band);
+        m.renderOrder = 2;
+        this._sheath = m;
+      }
+      body.add(this._sheath);
+      this._sheathOn = w;
+    }
+    this._sheath.visible = true;
+    this._sheath.position.set(0, GUARD_Y + 0.01 + s * (BLADE_LEN + 0.12), 0);
   }
 
   /** Full magazines and reserves for every weapon (start of a duel round). */
@@ -980,6 +1019,7 @@ export class WeaponSystem {
     if (!def.fist && this.impact.charging) this.impact.cancel();
     this.maul.update(dt);
     this.blade.update(dt);
+    this._scabbard();
     if (!def.maul && this.maul.spinning) this.maul._stopSpin();
     if (!def.maul && this.maul.pulling) this.maul._stopPull();
     // the hammer in hand is the one "round": thrown, the hand is empty
@@ -1103,7 +1143,7 @@ export class WeaponSystem {
     if (live) {
       if (input.actionPressed('reload') && !def.kit) this.reload();
       if (input.pressed('KeyB')) this.cycleFireMode();
-      if (input.pressed('KeyI')) this.inspect();
+      if (input.pressed('KeyI') || input.pressed('KeyY')) this.inspect();
       // Fixed slots: 1 the secondary, 2 the primary (3 the knife, see knife.js).
       if (input.pressed('Digit1')) this.setWeapon(this.loadout.secondary);
       if (input.pressed('Digit2')) this.setWeapon(this.loadout.primary);
