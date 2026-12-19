@@ -578,7 +578,8 @@ export class Movement {
   _updateStance(cmd, rawInput) {
     const c = this.character;
     if (this.sliding) {
-      this.stanceWant = 'crouch';
+      // a dash glides standing; only a real slide holds you crouched
+      if (!this._slideStand) this.stanceWant = 'crouch';
     } else {
       if (cmd.crouchPressed) {
         this.stanceWant = this.stanceWant === 'crouch' ? 'stand' : 'crouch';
