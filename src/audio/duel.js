@@ -137,7 +137,7 @@ export class DuelAudioSystem {
       ctx.events.on('maul:chain', (e) => this.running && this._kit('chain', e?.to ?? null)),
       ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
       ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
-      ctx.events.on('blade:kdash-end', () => this.running && setTimeout(() => this.running && this._kit('cutburst', null), 120)),
+      ctx.events.on('blade:kdash-end', () => this.running && this._kit('cutburst', null)),
       ctx.events.on('blade:cut', (e) => this.running && !e?.big && this._kit(e?.step === 2 ? 'swing3' : 'swing', null)),
       ctx.events.on('blade:iai', () => this.running && this._kit('iai', null)),
       ctx.events.on('blade:mark-kill', () => this.running && this._kit('ultcut', null)),
@@ -380,6 +380,17 @@ export class DuelAudioSystem {
     this._voice(this._gs[key], at, big ? 1.05 : 0.8, 0.97 + ((this._n * 0.37) % 1) * 0.06, big ? 60 : 35);
   }
 
+  /** a made sound (see synthSlices / synthRip / synthShing), built once */
+  _synth(kind, at, level, reach) {
+    const actx = this.actx;
+    if (!actx || actx.state === 'closed') return;
+    this._gs ??= {};
+    this._gs[kind] ??= kind === 'rip' ? synthRip(actx) : kind === 'shing' ? synthShing(actx)
+      : synthSlices(actx, kind === 'storm' ? { dur: 0.9, from: 0.0, to: 0.5, count: 26, seed: 7 } : { dur: 0.75, from: 0.1, to: 0.55, count: 18, seed: 3 });
+    this._n++;
+    this._voice(this._gs[kind], at, level, 0.97 + ((this._n * 0.37) % 1) * 0.06, reach);
+  }
+
   /** VOLTMAUL / KAGEBLADE: the hammer's whoosh and thunder, the blade's cuts */
   _kit(kind, at) {
     const fx = this._files.fx;
@@ -459,8 +470,8 @@ export class DuelAudioSystem {
         play('laser_fire', 0.5, 1.1);
         break;
       case 'kdash':
-        this._melee('heavy', at);
-        play('laser_fire', 0.45, 1.25);
+        play('knife_heavy', 0.6, 0.95);
+        this._synth('rip', at, 0.75, 35);
         break;
       case 'reflect':
       case 'perfect':
@@ -479,12 +490,14 @@ export class DuelAudioSystem {
         play('knife_light', 0.4, 0.8);
         break;
       case 'iai':
-        play('knife_heavy', 0.9, 1.3);
-        play('laser_fire', 0.6, 1.6);
+        // the draw: one long ring of steel; as the marks burst, a hail of cuts
+        play('knife_heavy', 0.8, 1.1);
+        this._synth('shing', null, 0.85, 30);
+        setTimeout(() => this.running && this._synth('storm', null, 1.0, 30), 470);
         break;
       case 'cutburst':
-        play('boom_crunch2', 0.8, 1.6, 40);
-        play('laser_impact', 0.7, 1.3, 40);
+        // the storm of cuts left on the path (no boom)
+        this._synth('gale', at, 0.9, 40);
         break;
       case 'ultcut':
         play('knife_light', 0.6, 1.2 + ((this._n % 5) * 0.06));
@@ -955,5 +968,112 @@ function synthGetsuga(actx, big) {
     for (let i = 0; i < n; i++) out[i] *= g;
   }
   return buf;
+}
+
+function finish(buf, n, peakTo = 0.9) {
+  let peak = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
+  }
+  const g = peakTo / (peak || 1);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < n; i++) d[i] *= g;
+  }
+  return buf;
+}
+
+/**
+ * A hail of small cuts: `count` slices between `from` and `to` seconds, densest
+ * in the middle. Each is a short bright swish of air and a tiny tick of steel,
+ * thrown left or right, so it sounds like a storm of blades all around.
+ */
+function synthSlices(actx, { dur, from, to, count, seed: s0 }) {
+  const sr = actx.sampleRate;
+  const n = Math.floor(sr * dur);
+  const buf = actx.createBuffer(2, n, sr);
+  const L = buf.getChannelData(0), R = buf.getChannelData(1);
+  let seed = 9001 + s0;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const TAU = Math.PI * 2;
+  for (let c = 0; c < count; c++) {
+    // more in the middle of the span
+    const u = (rnd() + rnd()) / 2;
+    const t0 = from + (to - from) * u;
+    const len = 0.03 + rnd() * 0.035;
+    const pan = rnd() * 2 - 1;
+    const gl = Math.sqrt((1 - pan) / 2), gr = Math.sqrt((1 + pan) / 2);
+    const amp = 0.5 + rnd() * 0.5;
+    const fc = 2600 + rnd() * 3800;
+    const F = 2 * Math.sin(Math.PI * Math.min(0.45, fc / sr));
+    const f1 = 2400 + rnd() * 3600, f2 = f1 * (1.48 + rnd() * 0.2);
+    let lo = 0, bp = 0;
+    const i0 = Math.floor(t0 * sr), m = Math.floor((len + 0.06) * sr);
+    for (let i = 0; i < m && i0 + i < n; i++) {
+      const t = i / sr;
+      const w = rnd() * 2 - 1;
+      lo += F * bp;
+      const hi = w - lo - 0.6 * bp;
+      bp += F * hi;
+      // the swish rises and falls fast; the tick is right at its peak
+      const env = t < len * 0.35 ? t / (len * 0.35) : Math.exp(-(t - len * 0.35) / (len * 0.3));
+      const tick = (Math.sin(TAU * f1 * t) + 0.6 * Math.sin(TAU * f2 * t)) * Math.exp(-t / 0.03) * Math.min(1, t / 0.002);
+      const v = amp * (bp * env * 0.9 + tick * 0.18);
+      L[i0 + i] += v * gl;
+      R[i0 + i] += v * gr;
+    }
+  }
+  return finish(buf, n, 0.9);
+}
+
+/** GALE STEP's start: air torn open, a band of noise sweeping up then away */
+function synthRip(actx) {
+  const sr = actx.sampleRate, dur = 0.32, n = Math.floor(sr * dur);
+  const buf = actx.createBuffer(2, n, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let seed = 444 + ch * 31;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    let lo = 0, bp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, k = t / dur;
+      const fc = k < 0.3 ? 500 * Math.pow(7, k / 0.3) : 3500 * Math.pow(0.25, (k - 0.3) / 0.7);
+      const F = 2 * Math.sin(Math.PI * Math.min(0.45, fc / sr));
+      lo += F * bp;
+      const hi = rnd() - lo - 0.5 * bp;
+      bp += F * hi;
+      const env = Math.min(1, t / 0.02) * (k < 0.3 ? 1 : Math.exp(-(k - 0.3) * 6));
+      d[i] = bp * env;
+    }
+  }
+  return finish(buf, n, 0.85);
+}
+
+/** MUEIKEN's draw: a long, clean ring of steel with a slow shimmer (two close partials beating) */
+function synthShing(actx) {
+  const sr = actx.sampleRate, dur = 1.4, n = Math.floor(sr * dur);
+  const buf = actx.createBuffer(2, n, sr);
+  const TAU = Math.PI * 2;
+  const P = [[1870, 1], [1876, 0.7], [2960, 0.6], [4420, 0.35], [6110, 0.2]];
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let seed = 77 + ch;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    let lo = 0, bp = 0;
+    const F = 2 * Math.sin(Math.PI * 5200 / sr);
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      let v = 0;
+      for (const [f, a] of P) v += a * Math.sin(TAU * (f + ch * 1.5) * t) * Math.exp(-t / (0.5 * (2000 / f) + 0.12));
+      // the scrape of the draw at the start
+      lo += F * bp;
+      const hi = rnd() - lo - 0.7 * bp;
+      bp += F * hi;
+      v = v * Math.min(1, t / 0.003) * 0.6 + bp * Math.exp(-t / 0.05) * 0.9;
+      d[i] = v;
+    }
+  }
+  return finish(buf, n, 0.8);
 }
 

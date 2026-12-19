@@ -25,8 +25,8 @@ import * as THREE from 'three';
 import { foes } from './maul.js';
 
 export const BLADE = {
-  reach: 2.7, arc: 1.6, combo: 45, wind: 0.19, comboGap: 0.46, comboReset: 1.0,
-  wave: 40, waveRange: 22, waveSpeed: 50, waveHalf: 1.7,
+  reach: 2.7, arc: 1.6, combo: 60, comboHead: 1.5, wind: 0.19, comboGap: 0.46, comboReset: 1.0,
+  wave: 90, waveRange: 22, waveSpeed: 50, waveHalf: 1.7,
   gauge: 2, gaugeRegen: 1, gaugeDelay: 0.5, perfect: 0.22, reflect: 35, cone: 0.35,
   dashCharges: 3, dashRecharge: 3.5, dashDist: 9, dashTime: 0.16, dashCarry: 6, dash: 55, dashHalf: 1.5, dashRefund: 0.8, decoy: 0.7,
   moonMin: 0.25, moonFull: 0.8, moonLo: 70, moonHi: 130, moonRange: 50, moonSpeed: 56, moonHalf: 3.2, moonCd: 7,
@@ -39,12 +39,12 @@ export const WAVE_TILT = Math.PI - 0.4;
 export const MOON_TILT = Math.PI - 0.6;
 
 export const BLADE_ABILITIES = {
-  slash: { damage: BLADE.combo, maxClaim: BLADE.reach + 2.2, cycleTime: 0.01, pellets: 1 },
-  wave: { damage: BLADE.wave, maxClaim: BLADE.waveRange + 4, cycleTime: 0.01, pellets: 6, pierce: true },
-  kdash: { damage: BLADE.dash, maxClaim: BLADE.dashDist + 5, cycleTime: 0.01, pellets: 6, pierce: true },
-  reflect: { damage: BLADE.reflect, maxClaim: 120, cycleTime: 0.01, pellets: 4, pierce: true },
-  kagetsuki: { damage: BLADE.moonHi, maxClaim: BLADE.moonRange + 6, cycleTime: 0.01, pellets: 8, pierce: true },
-  mueiken: { damage: BLADE.markMax, maxClaim: BLADE.ultRange + 12, cycleTime: 0.01, pellets: BLADE.ultMax, pierce: true },
+  slash: { damage: BLADE.combo, headMult: BLADE.comboHead, maxClaim: BLADE.reach + 2.2, cycleTime: 0.01, pellets: 1 },
+  wave: { damage: BLADE.wave, headMult: 1, maxClaim: BLADE.waveRange + 4, cycleTime: 0.01, pellets: 6, pierce: true },
+  kdash: { damage: BLADE.dash, headMult: 1, maxClaim: BLADE.dashDist + 5, cycleTime: 0.01, pellets: 6, pierce: true },
+  reflect: { damage: BLADE.reflect, headMult: 1, maxClaim: 120, cycleTime: 0.01, pellets: 4, pierce: true },
+  kagetsuki: { damage: BLADE.moonHi, headMult: 1, maxClaim: BLADE.moonRange + 6, cycleTime: 0.01, pellets: 8, pierce: true },
+  mueiken: { damage: BLADE.markMax, headMult: 1, maxClaim: BLADE.ultRange + 12, cycleTime: 0.01, pellets: BLADE.ultMax, pierce: true },
 };
 
 /** Host: health a KAGEBLADE hit gives back to its owner (0 for any other weapon). */
@@ -143,10 +143,10 @@ export class BladeKit {
     return w?.state?.def?.blade ? w.viewmodel : null;
   }
 
-  _hit(actor, amount, point, id) {
-    this.ctx.events.emit('blade:hit', { point, power: amount >= 80, id });
+  _hit(actor, amount, point, id, head = false) {
+    this.ctx.events.emit('blade:hit', { point, power: amount >= 80 || head, id, head });
     this.ctx.events.emit('damage:dealt', {
-      target: actor, amount, headshot: false, killed: false,
+      target: actor, amount, headshot: head, killed: false,
       point, weapon: id, shot: this._shots?.[id], melee: true,
     });
   }
@@ -236,12 +236,14 @@ export class BladeKit {
         _a.copy(eye).addScaledVector(UP, dy);
         const h = physics.raycast(_a, _d, BLADE.reach, mask);
         if (!h?.hit || !h.actor) continue;
-        if (!best || h.distance < best.distance) best = { actor: h.actor, point: h.point.clone(), distance: h.distance };
+        // a head counts from the middle of the cut, at the eye's height
+        const head = h.part === 'head' && dy === 0 && Math.abs(a) <= 0.45;
+        if (!best || h.distance < best.distance - 0.05 || (head && !best.head && best.actor === h.actor)) best = { actor: h.actor, point: h.point.clone(), distance: h.distance, head };
       }
     }
     if (!best) return null;
     this.stats.hits++;
-    this._hit(best.actor, amount, best.point, id);
+    this._hit(best.actor, amount, best.point, id, best.head);
     // hit-stop: the hands hang on the cut
     const vm = this._vm();
     if (vm?.clip) vm.clipT = Math.max(0, vm.clipT - 0.06);

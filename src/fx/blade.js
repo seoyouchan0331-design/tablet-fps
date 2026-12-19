@@ -17,12 +17,13 @@
  *   ghosts    dark afterimages (GALE STEP, the decoy)
  *   cutline   the line a step leaves, bursting a moment later
  *   MUEIKEN   a dark red vignette and a mark on each enemy that fills while the
- *             focus lasts (斬 once it kills); the draw is one white flash across
+ *             focus lasts (a red skull once it kills); the draw is one white flash across
  *             the screen, the sheathe bursts every mark
  */
 import * as THREE from 'three';
 import { GUARD_Y, BLADE_LEN } from '../weapons/models/maul-model.js';
 import { markGlow } from '../render/glow.js';
+import { Slashes } from './slashes.js';
 import { BLADE, MOON_TILT, WAVE_TILT } from '../weapons/blade.js';
 
 const RED = 0xff2236;
@@ -289,7 +290,7 @@ export class BladeFx {
       ev.on('blade:kdash', (e) => this._ghost(e.from, e.yaw, 0.3, 1)),
       ev.on('blade:decoy', (e) => this._ghost(e.pos, e.yaw, e.t ?? 0.7, 2)),
       ev.on('blade:ghost', (e) => this._ghost(e.pos, e.yaw, 0.26, 0)),
-      ev.on('blade:kdash-end', (e) => this._line(e.a, e.b, 0.12)),
+      ev.on('blade:kdash-end', (e) => this._gale(e.a, e.b)),
       ev.on('blade:refund', () => this.ctx.peek('player')?.addTrauma?.(0.08)),
       ev.on('blade:focus', (e) => this._setFocus(!!e.on)),
       ev.on('blade:iai', (e) => this._iai(e.targets)),
@@ -417,6 +418,7 @@ export class BladeFx {
       scene.add(markGlow(g));
       this.crosses.push({ g, mat, on: false, t: 0 });
     }
+    this.slashes = new Slashes(scene);
     this._dom();
   }
 
@@ -438,20 +440,23 @@ export class BladeFx {
       .kb-fx .mk .ring { position:absolute; inset:6px; border-radius:50%;
         background: conic-gradient(#ff2236 calc(var(--k) * 1turn), rgba(255,34,54,.15) 0);
         -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); }
-      .kb-fx .mk .dia { position:absolute; left:50%; top:50%; width:22px; height:22px; margin:-11px 0 0 -11px; transform:rotate(45deg);
-        border:2px solid rgba(255,60,80,.9); box-shadow:0 0 10px rgba(255,30,50,.8); }
-      .kb-fx .mk .zan { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 30px/1 serif;
-        color:#fff; text-shadow: 0 0 8px #ff2236, 0 0 18px #ff2236; opacity:0; transform:scale(1.6); transition: opacity .1s, transform .12s; }
-      .kb-fx .mk.kill .zan { opacity:1; transform:scale(1); }
-      .kb-fx .mk.kill .dia { opacity:0; }
+      .kb-fx .mk .sk { position:absolute; left:50%; top:50%; width:30px; height:34px; margin:-17px 0 0 -15px; color:rgba(255,235,238,.55);
+        filter: drop-shadow(0 0 3px rgba(0,0,0,.8)); transition: color .08s, transform .12s; transform: scale(.85); }
+      .kb-fx .mk .sk svg { width:100%; height:100%; display:block; }
+      .kb-fx .mk.kill .sk { color:#ff2236; transform: scale(1.15); filter: drop-shadow(0 0 6px #ff2236) drop-shadow(0 0 14px #ff2236); animation: kbpulse .35s ease-in-out infinite alternate; }
+      @keyframes kbpulse { to { transform: scale(1.28); } }
       .kb-fx .mk.kill .ring { filter: drop-shadow(0 0 6px #ff2236); }
       .kb-fx .mk .n { position:absolute; left:50%; top:62px; transform:translateX(-50%); font:800 13px/1 system-ui, sans-serif; color:#ffd5da;
         text-shadow:0 0 6px #ff2236; letter-spacing:.04em; }
-      .kb-fx .slash { position:absolute; left:-10%; width:120%; height:6px; top:50%; margin-top:-3px; opacity:0; transform: rotate(-4deg) scaleX(0);
-        background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent); box-shadow: 0 0 18px #ff2236, 0 0 40px #ff2236; }
+      .kb-fx .sl { position:absolute; left:-15%; width:130%; height:26px; top:50%; margin-top:-13px; opacity:0; transform-origin: 0 50%;
+        filter: drop-shadow(0 0 6px #ff2236) drop-shadow(0 0 22px #ff1030); }
+      .kb-fx .sl .core { position:absolute; inset:0; background: linear-gradient(90deg, transparent 0%, #ffd9de 18%, #fff 50%, #ffd9de 82%, transparent 100%);
+        clip-path: polygon(0 50%, 46% 0, 100% 50%, 46% 100%); }
+      .kb-fx .sl .rift { position:absolute; left:4%; right:4%; top:50%; height:4px; margin-top:-2px; background: linear-gradient(90deg, transparent, #3a0008 12%, #120002 50%, #3a0008 88%, transparent);
+        box-shadow: 0 0 10px #ff2236, 0 0 3px #ff6070 inset; clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%); }
       .kb-fx .white { position:absolute; inset:0; background:#fff; opacity:0; }
-      .kb-fx .ttl { position:absolute; left:50%; top:22%; transform:translateX(-50%); font: 900 34px/1 serif; letter-spacing:.3em; color:#fff;
-        text-shadow: 0 0 10px #ff2236, 0 0 26px #ff2236; opacity:0; transition: opacity .2s; }
+      .kb-fx .ink { position:absolute; inset:0; opacity:0; background:
+        radial-gradient(ellipse at center, rgba(255,20,40,.0) 30%, rgba(120,0,12,.55) 100%); mix-blend-mode: multiply; }
     `;
     root.append(css);
     const el = (cls) => {
@@ -460,11 +465,10 @@ export class BladeFx {
       root.append(d);
       return d;
     };
-    this.dom = { root, vig: el('vig'), tint: el('tint'), slash: el('slash'), white: el('white'), ttl: el('ttl'), marks: [] };
-    this.dom.ttl.textContent = '無影斬';
+    this.dom = { root, vig: el('vig'), tint: el('tint'), ink: el('ink'), slashes: [0, 1, 2, 3, 4].map(() => { const e = el('sl'); e.innerHTML = '<div class="rift"></div><div class="core"></div>'; return e; }), white: el('white'), marks: [] };
     for (let i = 0; i < 8; i++) {
       const d = el('mk');
-      d.innerHTML = '<div class="ring"></div><div class="dia"></div><div class="zan">斬</div><div class="n"></div>';
+      d.innerHTML = '<div class="ring"></div><div class="sk"><svg viewBox="0 0 30 34" fill="currentColor"><path fill-rule="evenodd" d="M15 1C7.3 1 2 6.4 2 13.4c0 4 1.7 6.8 4.2 8.6V26c0 1.2.9 2 2 2h1.4v3.4c0 .9.7 1.6 1.6 1.6h7.6c.9 0 1.6-.7 1.6-1.6V28h1.4c1.1 0 2-.8 2-2v-4c2.5-1.8 4.2-4.6 4.2-8.6C28 6.4 22.7 1 15 1zM9.6 11.2c2 0 3.6 1.7 3.6 3.8s-1.4 3.2-3.4 3.2S6 17 6 14.9s1.6-3.7 3.6-3.7zm10.8 0c2 0 3.6 1.7 3.6 3.7s-1.8 3.3-3.8 3.3-3.4-1.1-3.4-3.2 1.6-3.8 3.6-3.8zM15 18.6l2 3.6h-4l2-3.6zM12.4 28h1.6v3h-1.6v-3zm3.6 0h1.6v3H16v-3z"/></svg></div><div class="n"></div>';
       this.dom.marks.push({ d, n: d.querySelector('.n'), shown: false, kill: false, txt: '' });
     }
     document.body.appendChild(root);
@@ -477,7 +481,6 @@ export class BladeFx {
     if (!d) return;
     d.vig.style.opacity = on ? '1' : '0';
     d.tint.style.opacity = on ? '1' : '0';
-    d.ttl.style.opacity = on ? '0.9' : '0';
     if (!on) {
       for (const m of d.marks) {
         m.shown = false;
@@ -686,7 +689,7 @@ export class BladeFx {
     const k = this._boost;
     // along the blade from the guard; turned about the blade to face the eye
     aura.position.set(0, GUARD_Y - 0.01, 0.012);
-    aura.scale.set(2 * (0.018 + 0.05 * k), BLADE_LEN * (0.34 + 0.66 * k), 1);
+    aura.scale.set(2 * (0.016 + 0.034 * k), BLADE_LEN * (0.34 + 0.66 * k), 1);
     const vc = this.ctx.viewCamera;
     if (vc) {
       _c.copy(vc.position);
@@ -797,6 +800,40 @@ export class BladeFx {
     this.stats.lines++;
   }
 
+  _randDir(out) {
+    out.set(this._rand() * 2 - 1, this._rand() * 2 - 1, this._rand() * 2 - 1);
+    if (out.lengthSq() < 1e-3) out.set(1, 0.3, 0);
+    return out.normalize();
+  }
+
+  /** GALE STEP's wake: the line flashes, then a storm of cuts sweeps along it from start to end */
+  _gale(a, b) {
+    if (!a || !b) return;
+    this._ensure();
+    this._line(a, b, 0.1);
+    _z.set(b.x - a.x, 0, b.z - a.z);
+    const len = Math.max(0.5, _z.length());
+    _z.divideScalar(len);
+    _x.set(-_z.z, 0, _z.x);
+    const n = Math.min(54, 18 + Math.round(len * 4));
+    for (let i = 0; i < n; i++) {
+      const k = this._rand();
+      _c.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 0.25 + this._rand() * 1.8, a.z + (b.z - a.z) * k).addScaledVector(_x, (this._rand() - 0.5) * 2.6);
+      this._randDir(_y).multiplyScalar(0.35 + this._rand() * 0.9);
+      this.slashes.spawn(_a.copy(_c).sub(_y), _b.copy(_c).add(_y), 0.12 + k * 0.2 + this._rand() * 0.22, 0.018 + this._rand() * 0.03);
+    }
+    // and a few long ones through the whole width, last
+    for (let i = 0; i < 4; i++) {
+      const k = 0.2 + 0.6 * this._rand();
+      _c.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 0.7 + this._rand() * 0.9, a.z + (b.z - a.z) * k);
+      this._randDir(_y);
+      _y.y *= 0.5;
+      _y.normalize().multiplyScalar(1.6 + this._rand());
+      this.slashes.spawn(_a.copy(_c).sub(_y), _b.copy(_c).add(_y), 0.4 + i * 0.05, 0.06);
+    }
+    this._galeT = 0;
+  }
+
   _ghost(pos, yaw, life, kind) {
     if (!pos) return;
     this._ensure();
@@ -826,7 +863,13 @@ export class BladeFx {
       c.g.scale.setScalar(0.2);
       c.g.visible = true;
       this.stats.crosses++;
-      if (eye) this.fx?.storm?.bolt?.(eye.clone().addScaledVector(_up, -0.3), p.clone(), { color: HOT, life: 0.16, width: 0.035, jag: 0.01, flick: false });
+      // the draw passes through each of them: a long cut from me to the mark, then one across it
+      if (eye) this.slashes.spawn(_a.copy(eye).addScaledVector(_up, -0.4), _b.copy(p), 0.02, 0.07);
+      if (cam) {
+        _x.set(1, 0, 0).applyQuaternion(cam.quaternion).multiplyScalar(1.3);
+        _x.y += 0.5;
+        this.slashes.spawn(_a.copy(p).sub(_x), _b.copy(p).add(_x), 0.06, 0.09);
+      }
     }
     this.ctx.peek('player')?.addTrauma?.(0.3);
   }
@@ -836,9 +879,23 @@ export class BladeFx {
     this.stats.bursts++;
     const st = this.fx?.storm;
     const big = (dmg ?? 100) >= 100;
-    st?._sparks?.(pos.clone(), big ? HOT : RED, big ? 18 : 10, big ? 1.4 : 0.9);
-    st?._sparks?.(pos.clone(), RED, 10, 1.1);
-    st?._ring?.(_a.set(pos.x, pos.y - 1.05, pos.z), 0.2, big ? 3 : 2, 0.4, RED);
+    // torn apart: a storm of cuts through the body, then two huge ones across it
+    const n = big ? 22 : 12;
+    for (let i = 0; i < n; i++) {
+      _c.set(pos.x + (this._rand() - 0.5) * 1.1, pos.y - 0.4 + this._rand() * 1.3, pos.z + (this._rand() - 0.5) * 1.1);
+      this._randDir(_x).multiplyScalar(0.7 + this._rand() * 1.1);
+      this.slashes.spawn(_a.copy(_c).sub(_x), _b.copy(_c).add(_x), (i / n) * 0.22 + this._rand() * 0.05, 0.03 + this._rand() * 0.03);
+    }
+    const cam = this.ctx.camera;
+    if (cam) {
+      _x.set(1, 0, 0).applyQuaternion(cam.quaternion);
+      _y.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      for (const [sx, sy, d] of [[1, 0.8, 0.26], [1, -0.7, 0.32]]) {
+        _z.copy(_x).multiplyScalar(sx * 1.9).addScaledVector(_y, sy * 1.9);
+        this.slashes.spawn(_a.copy(pos).sub(_z), _b.copy(pos).add(_z), d, big ? 0.11 : 0.08);
+      }
+    }
+    st?._sparks?.(pos.clone(), big ? HOT : RED, big ? 10 : 6, 0.8);
   }
 
   _sheathe() {
@@ -889,14 +946,50 @@ export class BladeFx {
     this._stepAura(dt, body);
     this._stepSparks(dt);
     this._stepMarks();
+    const cam = this.ctx.camera;
+    if (cam) this.slashes.update(dt, cam.position);
+    // the storm of cuts lands in pulses
+    if (this._galeT != null) {
+      const t0 = this._galeT;
+      this._galeT += dt;
+      for (const at of [0.16, 0.28, 0.42]) if (t0 < at && this._galeT >= at) this.ctx.peek('player')?.addTrauma?.(0.07);
+      if (this._galeT > 0.6) this._galeT = null;
+    }
     const d = this.dom;
     if (d) {
-      if (this._slashT < 0.4) {
+      // the draw: the world drains to black and red, three cuts across the screen,
+      if (this._slashT < 1.4) {
         this._slashT += dt;
-        const k = this._slashT;
-        d.slash.style.opacity = String(k < 0.05 ? 1 : Math.max(0, 1 - (k - 0.05) / 0.3));
-        d.slash.style.transform = `rotate(-4deg) scaleX(${Math.min(1, k / 0.04).toFixed(3)}) scaleY(${(1 + k * 6).toFixed(2)})`;
-      } else if (d.slash.style.opacity !== '0') d.slash.style.opacity = '0';
+        const T = this._slashT;
+        // five blades across the screen in a blink: each draws from one side,
+        // flares white, thins away and leaves a dark red rift that closes slower
+        const SL = [[-6, 0, 50], [31, 0.05, 40], [-37, 0.1, 58], [12, 0.15, 33], [-64, 0.2, 52]];
+        for (let i = 0; i < SL.length; i++) {
+          const [rot, at, top] = SL[i];
+          const k = T - at;
+          const el = d.slashes[i];
+          if (k < 0 || k > 0.75) {
+            if (el.style.opacity !== '0') el.style.opacity = '0';
+            continue;
+          }
+          if (k - dt < 0 && k >= 0) this.ctx.peek('player')?.addTrauma?.(0.12);
+          el.style.top = top + '%';
+          el.style.opacity = '1';
+          const draw = Math.min(1, k / 0.03);
+          el.style.transform = `rotate(${rot}deg) scaleX(${draw.toFixed(3)})`;
+          const c = el.firstChild.nextSibling, r = el.firstChild;
+          const flare = k < 0.04 ? 1 : Math.max(0, 1 - (k - 0.04) / 0.22);
+          c.style.opacity = flare.toFixed(3);
+          c.style.transform = `scaleY(${(0.25 + 1.1 * flare).toFixed(3)})`;
+          r.style.opacity = String(k < 0.04 ? 0 : k < 0.45 ? 1 : Math.max(0, 1 - (k - 0.45) / 0.3));
+          r.style.transform = `scaleY(${(1 + Math.min(1, k * 4)).toFixed(3)})`;
+        }
+        const drain = T < 0.5 ? 1 : Math.max(0, 1 - (T - 0.5) / 0.35);
+        const cv = this._canvas ??= this.ctx.peek('render')?.renderer?.domElement ?? document.querySelector('canvas');
+        if (cv) cv.style.filter = drain > 0.01 ? `grayscale(${drain.toFixed(2)}) contrast(${(1 + 0.5 * drain).toFixed(2)}) brightness(${(1 - 0.25 * drain).toFixed(2)})` : '';
+        d.ink.style.opacity = String(drain);
+        if (this._slashT >= 1.4 && cv) cv.style.filter = '';
+      }
       if (this._whiteT < 0.25) {
         this._whiteT += dt;
         d.white.style.opacity = String(Math.max(0, 0.55 * (1 - this._whiteT / 0.12)));
@@ -961,9 +1054,7 @@ export class BladeFx {
       }
       if (!l.burst) {
         l.burst = true;
-        const st = this.fx?.storm;
-        for (let i = 0; i <= 4; i++) st?._sparks?.(_a.lerpVectors(l.a, l.b, i / 4).clone(), RED, 3, 0.6);
-        this.ctx.peek('player')?.addTrauma?.(0.15);
+        this.ctx.peek('player')?.addTrauma?.(0.12);
       }
       const k = (l.t - l.delay) / 0.22;
       m.material.color.setHex(HOT);
@@ -985,6 +1076,9 @@ export class BladeFx {
       }
       // the decoy holds solid, then fades fast; trail ghosts fade straight away
       const a = g.kind === 2 ? (k < 0.75 ? 1 : (1 - k) / 0.25) : 1 - k;
+      // never from inside it (the decoy is left where I stood)
+      const cp = this.ctx.camera?.position;
+      g.g.visible = !cp || Math.hypot(cp.x - g.g.position.x, cp.z - g.g.position.z) > 0.9;
       g.dark.opacity = (g.kind === 2 ? 0.7 : 0.5) * a;
       g.rim.opacity = (g.kind === 2 ? 0.6 + 0.3 * Math.sin(g.t * 30) : 0.4) * a;
     }
@@ -1002,6 +1096,7 @@ export class BladeFx {
 
   dispose() {
     for (const off of this._off) off?.();
+    if (this._canvas) this._canvas.style.filter = '';
     this.dom?.root?.remove();
   }
 }

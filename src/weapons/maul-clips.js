@@ -245,7 +245,7 @@ export function buildBladeClips(nodes, def) {
     events: [],
   });
   // MUEIKEN: the focus: blade low across the hips, edge out, ready to draw
-  const FP = { p: v3(0.103, 0.018, -0.123), r: v3(0.022, -0.053, 1.036) };
+  const FP = { p: v3(0.162, 0.071, -0.135), r: v3(0.108, -0.003, 0.955) };
   const focus = new Clip('focus', 8, {
     weapon: [{ t: 0, ...rest }, { t: 0.2, ...FP, ease: 'smooth' }, { t: 8, ...FP }],
     lhand: two(8),
