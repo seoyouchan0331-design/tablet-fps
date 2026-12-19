@@ -10,7 +10,8 @@
  *     api.price(gun, skinId), api.toShop()
  *     state.sel             the weapon whose skins are open (kept across redraws)
  */
-import { CATEGORIES, RARITY, getSkin, skinsFor } from '../weapons/skins.js';
+import { RARITY, getSkin, skinsFor } from '../weapons/skins.js';
+import { ROLES } from './weaponpicker.js';
 import { gunThumb } from './gunthumbs.js';
 import { el } from './util.js';
 
@@ -18,9 +19,13 @@ const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE'
 
 const CSS = `
 .inv { flex: 1; min-height: 0; width: 100%; display: flex; gap: 14px; align-items: stretch; text-align: left; }
-.inv-cols { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; align-content: start; overflow-y: auto; padding-bottom: 6px; }
+.inv-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.inv-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; flex: none; }
+.ow-lobby .inv-tab { min-width: 0; min-height: 38px; padding: 0 4px; font: 800 13px var(--ff-d); letter-spacing: .1em; color: var(--mute); }
+.ow-lobby .inv-tab.on { color: var(--ink); box-shadow: inset 0 -3px 0 var(--sel); }
+.inv-cols { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; overflow-y: auto; padding-bottom: 6px; }
 .inv-cat h4 { margin: 0 0 6px; font: 800 15px var(--ff-d); letter-spacing: .16em; color: var(--ink); text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-.ow-lobby .inv-card { width: 100%; min-height: 0; height: clamp(84px, 24vh, 210px); padding: 0; position: relative; display: block; overflow: hidden;
+.ow-lobby .inv-card { width: 100%; min-height: 0; height: clamp(72px, 20vh, 170px); padding: 0; position: relative; display: block; overflow: hidden;
   border: 1px solid var(--line); background: linear-gradient(160deg, rgba(36,46,66,.92), rgba(20,26,38,.92)); }
 .ow-lobby .inv-card.on { border-color: var(--sel); box-shadow: inset 0 -4px 0 var(--sel); }
 .inv-card img, .inv-big img, .inv-skin img { position: absolute; inset: 8% 6% 22% 6%; width: 88%; height: 70%; object-fit: contain; pointer-events: none; }
@@ -46,7 +51,7 @@ const CSS = `
 .inv-skin .lk { position: absolute; right: 0; top: 0; padding: 2px 6px; font: 800 10px var(--ff-d); letter-spacing: .1em; background: rgba(0,0,0,.6); color: var(--gold); }
 .inv-note { font: 600 12px var(--ff-b); color: var(--mute); }
 @media (max-height: 560px) {
-  .inv { gap: 8px; } .inv-cols { gap: 6px 8px; } .inv-cat h4 { font-size: 11px; margin-bottom: 3px; }
+  .inv { gap: 8px; } .inv-cols { gap: 6px; } .ow-lobby .inv-tab { min-height: 30px; font-size: 11px; } .inv-cat h4 { font-size: 11px; margin-bottom: 3px; }
   .ow-lobby .inv-card { height: 21vh; } .inv-card .nm { font-size: 10px; } .inv-card .sk { display: none; }
   .inv-side { padding: 8px; gap: 6px; } .inv-big { height: 22vh; } .inv-title b { font-size: 16px; }
   .ow-lobby .inv-skin { height: 60px; } .inv-note { display: none; }
@@ -62,17 +67,24 @@ export function renderInventory(parent, api, state) {
     document.head.appendChild(st);
     styled = true;
   }
-  const all = CATEGORIES.flatMap(([, ids]) => ids);
+  // the same role tabs as the weapon picker, plus sidearms and the knife
+  const TABS = [...ROLES, ['side', 'SIDEARM', ['pistol', 'hook', 'knife']]];
+  const all = TABS.flatMap(([, , ids]) => ids);
   if (!all.includes(state.sel)) state.sel = 'rifle';
   const R = el('div', 'inv', parent);
   R.dataset.act = 'inventory';
 
-  // ---- the weapons, by category ----
-  const cols = el('div', 'inv-cols', R);
+  // ---- the weapons, one role at a time ----
+  const left = el('div', 'inv-left', R);
+  const tabs = el('div', 'inv-tabs', left);
+  const cols = el('div', 'inv-cols', left);
   const cards = new Map();
-  for (const [label, ids] of CATEGORIES) {
-    const cat = el('div', 'inv-cat', cols);
-    el('h4', null, cat, label);
+  state.tab = TABS.find(([, , ids]) => ids.includes(state.sel))?.[0] ?? 'assault';
+  const drawTab = () => {
+    cols.replaceChildren();
+    for (const b of tabs.children) b.classList.toggle('on', b.dataset.act === `inv-tab-${state.tab}`);
+    const [, , ids] = TABS.find(([id]) => id === state.tab);
+    const cat = cols;
     for (const gun of ids) {
       const skin = getSkin(gun, api.get(gun));
       const b = el('button', 'inv-card', cat);
@@ -93,7 +105,14 @@ export function renderInventory(parent, api, state) {
       b.classList.toggle('on', gun === state.sel);
       cards.set(gun, b);
     }
+  };
+  for (const [id, label] of TABS) {
+    const t = el('button', 'inv-tab', tabs, label);
+    t.type = 'button';
+    t.dataset.act = `inv-tab-${id}`;
+    t.addEventListener('click', () => { state.tab = id; drawTab(); });
   }
+  drawTab();
 
   // ---- the chosen weapon and its skins ----
   const side = el('div', 'inv-side', R);
@@ -132,6 +151,7 @@ export function renderInventory(parent, api, state) {
         if (s.id === getSkin(gun, api.get(gun)).id) return;
         api.set(gun, s.id);
         const card = cards.get(gun);
+        if (!card?.isConnected) { drawSide(); return; }
         const now = getSkin(gun, api.get(gun));
         card.style.setProperty('--rc', RARITY[now.rarity]?.color ?? 'transparent');
         card.querySelector('.sk').textContent = now.label;

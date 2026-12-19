@@ -52,7 +52,7 @@ step('both in lobby');
 await click(A, 'rounds-3');
 await waitMatch(B, () => window.__ENGINE__.ctx.peek('match').settings.winTarget === 3, 15000).catch(() => fail('guest did not receive host settings'));
 
-await click(A, 'primary-smg');
+await click(A, 'primary-open'); await click(A, 'primary-smg'); await click(A, 'pick-equip');
 await click(A, 'ready');
 await click(B, 'ready');
 await Promise.all([

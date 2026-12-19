@@ -67,7 +67,7 @@ await waitMatch(B, () => window.__ENGINE__.ctx.peek('match').settings.winTarget 
 await click(A, 'map-lanes');
 await waitMatch(B, () => window.__ENGINE__.ctx.peek('match').settings.map === 'lanes', 15000).catch(() => fail('guest did not receive the map pick'));
 await B.screenshot({ path: 'shots/lobby-guest.png' });
-await click(A, 'primary-smg');
+await click(A, 'primary-open'); await click(A, 'primary-smg'); await click(A, 'pick-equip');
 await click(A, 'ready');
 await click(B, 'ready');
 await Promise.all([
@@ -124,10 +124,10 @@ if (!/MPX-9 · SMG/.test(dr.text)) fail('recap does not name the SMG that killed
 if (!dr.active || dr.camOff > 0.5 || !dr.ghost) fail('killcam did not replay from A\'s eyes');
 
 // ---- between rounds: B switches to the shotgun ------------------------------------
-await waitAct(B, 'round-pick-shotgun', 15000).catch(() => fail('no weapon pick between rounds'));
+await waitAct(B, 'round-pick-all', 15000).catch(() => fail('no weapon pick between rounds'));
 const pickShown = await B.evaluate(() => getComputedStyle(document.querySelector('.ow-rpick')).display);
 if (pickShown !== 'flex') fail('round pick hidden during the round break');
-await click(B, 'round-pick-shotgun');
+await click(B, 'round-pick-all'); await click(B, 'primary-shotgun'); await click(B, 'pick-equip');
 
 // ---- round 2: sides swapped ---------------------------------------------------
 await waitMatch(A, () => { const m = window.__ENGINE__.ctx.peek('match'); return m.live && m.score.host === 1; });

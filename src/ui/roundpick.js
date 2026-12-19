@@ -1,10 +1,12 @@
 /**
  * Between-round weapon pick. Shown from the end of a round until the next one
- * goes live (~6 s): four big buttons for the primary, the current one lit.
+ * goes live (~6 s): the current weapon + the last picks as quick buttons, and
+ * ALL opens the full picker (weaponpicker.js).
  * A pick applies at once, so the next round starts with it drawn; the opponent sees the swap on their screen.
  * Keyboard: 1-4.
  */
 import { el, setStyle } from './util.js';
+import { openWeaponPicker, closeWeaponPicker, recentWeapons, pushRecent, WEAPON_INFO } from './weaponpicker.js';
 
 const CSS = `
 .ow-rpick { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 7; display: none;
@@ -33,39 +35,61 @@ export class RoundPick {
     this.onPick = onPick;
     this.root = el('div', 'ow-rpick', host);
     el('div', 'lbl', this.root, 'NEXT ROUND WEAPON');
-    const row = el('div', 'row', this.root);
+    this.row = el('div', 'row', this.root);
     this.btns = new Map();
-    ids.forEach((id, i) => {
-      const b = el('button', null, row, LABELS[id] ?? id.toUpperCase());
-      el('small', null, b, `KEY ${i + 1}`);
-      b.type = 'button';
-      b.dataset.act = `round-pick-${id}`;
-      b.addEventListener('click', () => this._pick(id));
-      this.btns.set(id, b);
-    });
+    this.quick = [];
     this.open = false;
     this._onKey = (e) => {
       if (!this.open) return;
       const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-      if (i >= 0 && this.ids[i]) this._pick(this.ids[i]);
+      if (i >= 0 && this.quick[i]) this._pick(this.quick[i]);
+      else if (i === this.quick.length) this._all();
     };
     addEventListener('keydown', this._onKey);
   }
 
   _pick(id) {
     this.current = id;
-    for (const [k, b] of this.btns) b.classList.toggle('on', k === id);
+    pushRecent(id);
+    this._draw();
     this.onPick(id);
+  }
+
+  _all() {
+    openWeaponPicker({ title: 'NEXT ROUND WEAPON', current: this.current, onPick: (id) => this._pick(id) });
+  }
+
+  /** current first, then the recent picks; ALL at the end */
+  _draw() {
+    this.row.replaceChildren();
+    this.btns.clear();
+    const cur = this.current;
+    this.quick = [cur, ...recentWeapons().filter((id) => id !== cur && this.ids.includes(id))].filter((id) => this.ids.includes(id)).slice(0, 3);
+    this.quick.forEach((id, i) => {
+      const b = el('button', null, this.row, WEAPON_INFO[id]?.name ?? LABELS[id] ?? id.toUpperCase());
+      el('small', null, b, `KEY ${i + 1}`);
+      b.type = 'button';
+      b.dataset.act = `round-pick-${id}`;
+      b.classList.toggle('on', id === cur);
+      b.addEventListener('click', () => this._pick(id));
+      this.btns.set(id, b);
+    });
+    const all = el('button', 'all', this.row, 'ALL ▸');
+    el('small', null, all, `KEY ${this.quick.length + 1}`);
+    all.type = 'button';
+    all.dataset.act = 'round-pick-all';
+    all.addEventListener('click', () => this._all());
   }
 
   show(current) {
     this.current = current;
-    for (const [k, b] of this.btns) b.classList.toggle('on', k === current);
+    this._draw();
     this.open = true;
     setStyle(this.root, 'display', 'flex');
   }
 
   hide() {
+    if (this.open) closeWeaponPicker();
     this.open = false;
     setStyle(this.root, 'display', 'none');
   }

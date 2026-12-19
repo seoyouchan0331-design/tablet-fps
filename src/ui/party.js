@@ -10,6 +10,7 @@ import { MAPS, MAP_IDS } from '../arena/layout.js';
 import { PARTY_MODES, TIME_LIMITS, isTeamMode } from '../party/rules.js';
 import { BOT_LEVELS } from '../party/bots.js';
 import { el } from './util.js';
+import { openWeaponPicker, WEAPON_INFO } from './weaponpicker.js';
 import { installTheme, enter } from './theme.js';
 
 const CSS = `
@@ -183,14 +184,12 @@ export class PartyUI {
       b.disabled = locked;
     }
     const lo = set('PRIMARY');
-    for (const id of Loadout.PRIMARIES) {
-      const b = this._btn(lo, id.toUpperCase(), `primary-${id}`, () => {
-        this.primary = id;
-        this.showLobby(s);
-      });
-      b.classList.toggle('on', this.primary === id);
-      b.disabled = !!me?.ready || s.settings.mode === 'gun'; // gun game hands out the guns
-    }
+    const pb = this._btn(lo, `${WEAPON_INFO[this.primary]?.name ?? this.primary.toUpperCase()} ▸`, 'primary-open', () => openWeaponPicker({
+      current: this.primary,
+      onPick: (id) => { this.primary = id; this.showLobby(s); },
+    }));
+    pb.classList.add('on', 'wpick');
+    pb.disabled = !!me?.ready || s.settings.mode === 'gun'; // gun game hands out the guns
     // the secondary: one button on the primary's line that cycles (phones have no room for another line)
     const secs = Loadout.SECONDARIES.filter((id) => id !== this.primary);
     const sec = secs.includes(this.secondary) ? this.secondary : 'pistol';

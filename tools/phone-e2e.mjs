@@ -45,7 +45,7 @@ await check('lobby READY', '[data-act="ready"]');
 // nothing hidden under the READY bar: the whole lobby fits without scrolling
 const fits = await p.evaluate(() => { const r = document.querySelector('.ow-lobby'); return r.scrollHeight <= r.clientHeight + 1; });
 if (!fits) fail('lobby needs scrolling on a phone (settings hidden under READY)');
-await check('lobby SNIPER', '[data-act="primary-sniper"]');
+await check('lobby PRIMARY', '[data-act="primary-open"]');
 await check('lobby MAP', '[data-act="map-blocks"]');
 await p.evaluate(() => window.__ENGINE__.ctx.peek('match').lobby.showMenu());
 

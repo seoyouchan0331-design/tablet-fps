@@ -13,6 +13,7 @@ import { Loadout } from '../weapons/loadout.js';
 import { MAPS, MAP_IDS } from '../arena/layout.js';
 import { el } from './util.js';
 import { renderInventory } from './inventory.js';
+import { openWeaponPicker, WEAPON_INFO } from './weaponpicker.js';
 import { renderShop } from './shop.js';
 import { PARTY_MODES } from '../party/rules.js';
 import { BOT_LEVELS } from '../party/bots.js';
@@ -531,12 +532,18 @@ export class Lobby {
       for (const id of ids) this._btn(row, id === 'hook' ? 'GRAPPLE' : id.toUpperCase(), `${act}-${id}`, () => { fn(id); this.showMenu(); }).classList.toggle('on', cur === id);
     };
     const save = () => { try { localStorage.setItem('tfps.loadout', JSON.stringify({ primary: this.primary, secondary: this.secondary })); } catch { /* private mode */ } };
-    pick('PRIMARY', Loadout.PRIMARIES, this.primary, 'mm-primary', (id) => {
-      this.primary = id;
-      if (this.secondary === id) this.secondary = 'pistol';
-      save();
-      this.on.primary?.(id);
-    });
+    el('div', 'ui-lbl', box, 'PRIMARY');
+    const pb = this._btn(el('div', 'row', box), `${WEAPON_INFO[this.primary]?.name ?? this.primary.toUpperCase()} ▸`, 'mm-primary-open', () => openWeaponPicker({
+      current: this.primary,
+      onPick: (id) => {
+        this.primary = id;
+        if (this.secondary === id) this.secondary = 'pistol';
+        save();
+        this.on.primary?.(id);
+        this.showMenu();
+      },
+    }));
+    pb.classList.add('on', 'wpick');
     pick('SECONDARY', Loadout.SECONDARIES.filter((id) => id !== this.primary), this.secondary, 'mm-secondary', (id) => { this.secondary = id; save(); this.on.secondary?.(id); });
     pick('KNIFE · LOOKS ONLY', ['combat', 'karambit', 'butterfly'], this.on.knife?.() ?? 'combat', 'mm-knife', (id) => this.on.knife?.(id));
   }
@@ -621,14 +628,12 @@ export class Lobby {
       b.disabled = s.role !== 'host' || s.myReady;
     }
     const lo = set('PRIMARY');
-    for (const id of Loadout.PRIMARIES) {
-      const b = this._btn(lo, id.toUpperCase(), `primary-${id}`, () => {
-        this.primary = id;
-        this.showLobby(s);
-      });
-      b.classList.toggle('on', this.primary === id);
-      b.disabled = s.myReady;
-    }
+    const pb = this._btn(lo, `${WEAPON_INFO[this.primary]?.name ?? this.primary.toUpperCase()} ▸`, 'primary-open', () => openWeaponPicker({
+      current: this.primary,
+      onPick: (id) => { this.primary = id; this.showLobby(s); },
+    }));
+    pb.classList.add('on', 'wpick');
+    pb.disabled = s.myReady;
     // the secondary: one button on the primary's line that cycles (phones have no room for another line)
     const secs = Loadout.SECONDARIES.filter((id) => id !== this.primary);
     const sec = secs.includes(this.secondary) ? this.secondary : 'pistol';
