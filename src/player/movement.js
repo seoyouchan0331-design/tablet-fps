@@ -467,11 +467,11 @@ export class Movement {
     this.dash.launch(this._dashV, grounded);
     v.x = this._dashV.x;
     v.z = this._dashV.z;
-    // On the ground the dash IS a slide: crouched camera, slide drag bleeds the
-    // speed off so it glides, and jump-out keeps the burst.
+    // On the ground the dash glides like a slide (slide drag bleeds the speed
+    // off, jump-out keeps the burst) but stays standing: no crouched camera.
     if (grounded) {
       if (this.sliding) this.sliding = false;
-      this._beginSlide(cmd, wish, wishLen, this.dash.slideSpeed, this.dash.slideSpeed);
+      this._beginSlide(cmd, wish, wishLen, this.dash.slideSpeed, this.dash.slideSpeed, true);
       this.dashing = true;
     }
     this.ctx.events?.emit?.('player:dash', { x: dx, z: dz, grounded });
@@ -693,7 +693,7 @@ export class Movement {
   }
 
   /** forceSpeed (dash) overrides the usual entry-speed clamp. */
-  _beginSlide(cmd, wish, wishLen, currentSpeed, forceSpeed = 0) {
+  _beginSlide(cmd, wish, wishLen, currentSpeed, forceSpeed = 0, standing = false) {
     const v = this.velocity;
     let dx = v.x, dz = v.z;
     let l = Math.hypot(dx, dz);
@@ -715,13 +715,17 @@ export class Movement {
     this.sliding = true;
     this.sprinting = false;
     this.tacticalSprint = false;
-    this.stanceWant = 'crouch';
-    // Force the capsule down immediately; a slide is a commitment.
-    this.character.height = STANCE.crouch.height;
-    this.character.stepHeight = STANCE.crouch.stepHeight;
-    this.stance = 'crouch';
-    this._setState('slide');
-    this.slideStarted = true;
+    this._slideStand = standing;
+    if (standing) this.stanceWant = this.stance === 'prone' ? 'crouch' : this.stance;
+    if (!standing) {
+      this.stanceWant = 'crouch';
+      // Force the capsule down immediately; a slide is a commitment.
+      this.character.height = STANCE.crouch.height;
+      this.character.stepHeight = STANCE.crouch.stepHeight;
+      this.stance = 'crouch';
+    }
+    if (!standing) this._setState('slide');
+    this.slideStarted = !standing;
   }
 
   _endSlide(intoJump) {
@@ -747,8 +751,9 @@ export class Movement {
       }
       this._doJump();
     } else {
-      this.stanceWant = 'crouch';
+      this.stanceWant = this._slideStand ? this.stanceWant : 'crouch';
     }
+    this._slideStand = false;
     this.slideEnded = true;
   }
 
@@ -1181,7 +1186,7 @@ export class Movement {
   _resolveState() {
     if (this.mantleMotion.active) return;
     let next;
-    if (this.sliding) next = 'slide';
+    if (this.sliding && !this._slideStand) next = 'slide';
     else if (!this.grounded) next = this.velocity.y > 0.35 ? 'jump' : 'fall';
     else if (this.stance === 'prone') next = 'prone';
     else if (this.stance === 'crouch') next = 'crouch';

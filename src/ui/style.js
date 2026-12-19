@@ -314,15 +314,16 @@ const CSS = `
   justify-content:end; align-items:center;
   column-gap: calc(var(--gut) * 2); margin-bottom: calc(var(--u) * 1.4);
 }
-.ow-slot {
+.ow-skill {
   display:grid; grid-auto-flow:column; grid-auto-columns:max-content;
-  align-items:center; column-gap: var(--gut); opacity:.9;
+  align-items:center; column-gap: var(--gut); opacity:.95;
 }
-.ow-slot svg { width: calc(13px * var(--k)); height: calc(16.5px * var(--k)); display:block;
-  filter: drop-shadow(0 0 calc(2px * var(--k)) rgba(0,0,0,.95)); }
-.ow-slot span { font-size: calc(11px * var(--k)); color: var(--ink-2); text-shadow: var(--sh-o1);
-  min-width: calc(7px * var(--k)); text-align:left; }
-.ow-slot.empty { opacity:.34; }
+.ow-skill b { font-size: calc(10px * var(--k)); padding: 0 calc(4px * var(--k)); border: 1px solid rgba(255,255,255,.5);
+  color: var(--ink); text-shadow: var(--sh-o1); }
+.ow-skill span { font-size: calc(11px * var(--k)); color: var(--ink-2); text-shadow: var(--sh-o1); letter-spacing: .06em; }
+.ow-skill.empty { opacity:.45; }
+.ow-skill.ready b { border-color: #ffd65a; color: #ffe7a0; box-shadow: 0 0 calc(6px * var(--k)) rgba(255,200,60,.6); }
+.ow-skill.ready span { color: #ffe7a0; }
 
 /* ============================================================== killfeed */
 .ow-killfeed {

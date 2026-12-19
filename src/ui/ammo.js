@@ -57,13 +57,14 @@ export class AmmoPanel {
   constructor(parent) {
     this.root = el('div', 'ow-ammo', parent);
 
+    // weapon skills (Z / T / G) for the weapons that have them
     this.equip = el('div', 'ow-equip', this.root);
-    this.slotL = el('div', 'ow-slot', this.equip);
-    fragIcon(this.slotL);
-    this.slotLn = el('span', null, this.slotL, '2');
-    this.slotT = el('div', 'ow-slot', this.equip);
-    flashIcon(this.slotT);
-    this.slotTn = el('span', null, this.slotT, '1');
+    this.sk = ['Z', 'T', 'G'].map((key) => {
+      const c = el('div', 'ow-skill', this.equip);
+      el('b', null, c, key);
+      return { c, t: el('span', null, c, '') };
+    });
+    setStyle(this.equip, 'display', 'none');
 
     const head = el('div', 'ow-ammo-head', this.root);
     this.mode = el('div', 'ow-ammo-mode', head, 'AUTO');
@@ -169,13 +170,23 @@ export class AmmoPanel {
     setStyle(this.reloadBar, 'display', reloading ? '' : 'none');
     if (reloading) setStyle(this.reloadFill, 'transform', `scaleX(${reloadP.toFixed(3)})`);
 
-    // --- equipment --------------------------------------------------------
-    const lc = s.lethalCount ?? 0;
-    const tc = s.tacticalCount ?? 0;
-    setText(this.slotLn, lc);
-    setText(this.slotTn, tc);
-    setClass(this.slotL, 'empty', lc <= 0);
-    setClass(this.slotT, 'empty', tc <= 0);
+    // --- skills -----------------------------------------------------------
+    const k = s.skills;
+    if (!!k !== this._skOn) setStyle(this.equip, 'display', (this._skOn = !!k) ? '' : 'none');
+    if (k) {
+      const cd = (left, label) => (left > 0 ? `${label} ${Math.ceil(left)}` : label);
+      this._chip(0, cd(k.s1Left, k.s1), k.s1Empty, false);
+      this._chip(1, cd(k.s2Left, k.s2), k.s2Empty, false);
+      const u = k.ultK ?? 0;
+      this._chip(2, k.ult ? (u >= 1 ? k.ult : `${Math.floor(u * 100)}%`) : '—', !k.ult || u < 1, !!k.ult && u >= 1);
+    }
+  }
+
+  _chip(i, text, empty, ready) {
+    const c = this.sk[i];
+    setText(c.t, text);
+    setClass(c.c, 'empty', !!empty);
+    setClass(c.c, 'ready', !!ready);
   }
 
   /**

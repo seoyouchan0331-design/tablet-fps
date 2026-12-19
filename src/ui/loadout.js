@@ -67,7 +67,7 @@ export class LoadoutPicker {
 
     this.root = el('div', 'ow-loadout', host);
     el('h2', null, this.root, 'Choose your loadout');
-    el('div', 'sub', this.root, 'Primary + secondary · SWAP switches in the match · G / NADE throws a grenade');
+    el('div', 'sub', this.root, 'Primary + secondary · 1 / 2 (SWAP) switch in the match · skill weapons: Z / T skills, G ultimate');
     const row = el('div', 'row', this.root);
     this.cards = new Map();
     for (const [id, name, desc] of CARDS) {

@@ -20,10 +20,12 @@ export const ACTIONS = {
   dash: ['KeyV', 'TouchDash'],
   leanLeft: ['KeyQ', 'TouchLeanL'],
   leanRight: ['KeyE', 'TouchLeanR'],
-  grenade: ['KeyG', 'TouchNade'],
+  skill1: ['KeyZ', 'TouchSkill1'],
+  skill2: ['KeyT', 'TouchSkill2'],
+  ult: ['KeyG', 'TouchUlt'],
   fire: ['KeyF'],
   ads: ['KeyX'],
-  swapWeapon: ['KeyZ', 'TouchSwap'],
+  swapWeapon: ['TouchSwap'], // touch only: 1 / 2 on a keyboard
   knife: ['Digit3', 'TouchKnife'],
   use: ['Digit4', 'TouchUse'], // bomb mode: hold to plant / defuse
   pause: ['Escape'],
@@ -32,7 +34,7 @@ export const ACTIONS = {
 /** Virtual codes the touch overlay presses; they stay bound whatever the keyboard map is. */
 const TOUCH_CODES = {
   sprint: ['TouchSprint'], dash: ['TouchDash'], jump: ['TouchJump'], crouch: ['TouchCrouch'],
-  reload: ['TouchReload'], swapWeapon: ['TouchSwap'], grenade: ['TouchNade'], knife: ['TouchKnife'], use: ['TouchUse'],
+  reload: ['TouchReload'], swapWeapon: ['TouchSwap'], skill1: ['TouchSkill1'], skill2: ['TouchSkill2'], ult: ['TouchUlt'], knife: ['TouchKnife'], use: ['TouchUse'],
   leanLeft: ['TouchLeanL'], leanRight: ['TouchLeanR'],
 };
 const LEAN_TOUCH = ['TouchLeanL', 'TouchLeanR'];

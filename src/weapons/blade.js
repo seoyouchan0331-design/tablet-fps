@@ -74,11 +74,13 @@ export class BladeKit {
   }
 
   ui() {
-    const out = this._ui ??= { alt: 'PARRY', altEmpty: false };
-    out.alt = this.lockLeft > 0 ? `${Math.ceil(this.lockLeft)}` : 'PARRY';
-    out.altEmpty = this.lockLeft > 0;
-    out.r = this.lungeLeft > 0 ? `${Math.ceil(this.lungeLeft)}` : 'LUNGE';
-    out.rEmpty = this.lungeLeft > 0;
+    const out = this._ui ??= { alt: '—', altEmpty: true, r: '—', rEmpty: true, s1: 'PARRY', s1k: 0, s1Empty: false, s2: 'LUNGE', s2k: 0, s2Empty: false, ult: null };
+    out.s1k = this.lockLeft / BLADE.parryLock;
+    out.s1Empty = this.lockLeft > 0;
+    out.s1Left = this.lockLeft;
+    out.s2k = this.lungeLeft / BLADE.lungeCd;
+    out.s2Empty = this.lungeLeft > 0;
+    out.s2Left = this.lungeLeft;
     return out;
   }
 
@@ -102,22 +104,10 @@ export class BladeKit {
     if (!pl || pl.dead) return;
     const mv = pl.movement;
     if (live && input.fire && this.slashLeft <= 0 && !this.lunging) this.slash();
-    const alt = live && !!input.ads;
-    if (alt && !this._altPrev) {
-      this._altT = 0;
-      this._heldLunge = false;
-      if (this.lockLeft <= 0 && this.parryLeft <= 0) this.parry();
-    }
-    if (alt) {
-      this._altT += dt;
-      if (!this._heldLunge && this._altT >= BLADE.holdT) {
-        this._heldLunge = true;
-        if (this.lungeLeft <= 0 && mv && !mv.galing && !mv.rewinding) this.lunge(mv);
-      }
-    }
-    this._altPrev = alt;
-    // R: the lunge too (a thumb on the arc can reach it)
-    if (live && input.actionPressed?.('reload') && this.lungeLeft <= 0 && mv && !mv.galing && !mv.rewinding) this.lunge(mv);
+    if (!live) return;
+    // SKILL 1: parry · SKILL 2: lunge
+    if (input.actionPressed?.('skill1') && this.lockLeft <= 0 && this.parryLeft <= 0) this.parry();
+    if (input.actionPressed?.('skill2') && this.lungeLeft <= 0 && mv && !mv.galing && !mv.rewinding) this.lunge(mv);
   }
 
   slash() {

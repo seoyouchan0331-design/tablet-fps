@@ -186,7 +186,8 @@ export class CameraRig {
     const ads = clamp01(m.adsAmount);
 
     // ---- stance / eye height --------------------------------------------
-    const targetEye = m.eyeHeight + (m.sliding ? -0.1 : 0);
+    const crouchSlide = m.sliding && !m.dashing; // a dash glides standing
+    const targetEye = m.eyeHeight + (crouchSlide ? -0.1 : 0);
     const growing = targetEye > this.eye;
     const tau = m.stance === 'prone' || this.eye < 0.75
       ? MOVE.stanceTau.prone
@@ -195,7 +196,7 @@ export class CameraRig {
     this.crouchBlend = clamp01(1 - (this.eye - 1.0) / 0.66);
 
     // ---- slide envelope --------------------------------------------------
-    const slideTarget = m.sliding ? 1 - 0.45 * m.slideProgress : 0;
+    const slideTarget = crouchSlide ? 1 - 0.45 * m.slideProgress : 0;
     this.slideBlend = approach(this.slideBlend, slideTarget, m.sliding ? 0.045 : 0.09, dt);
 
     // ---- yaw basis -------------------------------------------------------
@@ -223,7 +224,7 @@ export class CameraRig {
     this.strafeRoll = approach(this.strafeRoll, strafeTarget, R.tau, dt);
     const turnTarget = clamp(m.yawRate * R.yawRate, -R.yawRateMax, R.yawRateMax) * (1 - 0.5 * ads);
     this.turnRoll = approach(this.turnRoll, turnTarget, R.tau * 1.4, dt);
-    const slideRollTarget = m.sliding ? -this.slideSide * R.slide : 0;
+    const slideRollTarget = crouchSlide ? -this.slideSide * R.slide : 0;
     this.slideRoll = approach(this.slideRoll, slideRollTarget, 0.1, dt);
     const airTarget = m.grounded ? 0 : clamp(-m.velocity.y * 0.02, -1, 1) * R.air;
     this.airRoll = approach(this.airRoll, airTarget, 0.22, dt);

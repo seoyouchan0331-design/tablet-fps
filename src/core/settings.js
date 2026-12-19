@@ -12,14 +12,14 @@ export const BINDABLE = [
   'forward', 'back', 'left', 'right',
   'jump', 'crouch', 'sprint', 'dash',
   'leanLeft', 'leanRight',
-  'fire', 'ads', 'reload', 'swapWeapon', 'grenade', 'knife', 'use',
+  'fire', 'ads', 'reload', 'skill1', 'skill2', 'ult', 'knife', 'use',
 ];
 
 export const ACTION_LABELS = {
   forward: 'Move forward', back: 'Move back', left: 'Move left', right: 'Move right',
   jump: 'Jump', crouch: 'Crouch / slide', sprint: 'Sprint', dash: 'Dash',
   leanLeft: 'Lean left', leanRight: 'Lean right',
-  fire: 'Fire', ads: 'Aim (hold)', reload: 'Reload', swapWeapon: 'Swap weapon', grenade: 'Throw grenade',
+  fire: 'Fire', ads: 'Aim (hold)', reload: 'Reload', skill1: 'Skill 1', skill2: 'Skill 2', ult: 'Ultimate',
   knife: 'Knife', use: 'Plant / defuse (hold)',
 };
 
@@ -37,8 +37,9 @@ export const DEFAULT_BINDINGS = Object.freeze({
   fire: ['KeyF'],
   ads: ['KeyX'], // the right mouse button always aims too
   reload: ['KeyR'],
-  swapWeapon: ['KeyZ'], // Tab holds the scoreboard
-  grenade: ['KeyG'],
+  skill1: ['KeyZ'], // weapon skills (VOLTMAUL, KAGEBLADE); 1 / 2 / 3 pick the weapon, Tab holds the scoreboard
+  skill2: ['KeyT'],
+  ult: ['KeyG'],
   knife: ['Digit3'],
   use: ['Digit4'],
 });
@@ -106,6 +107,14 @@ function sanitize(raw) {
       for (const a of BINDABLE) {
         if (a === 'leanLeft' || a === 'leanRight') continue;
         s.bindings[a] = s.bindings[a].filter((c) => c !== 'KeyQ' && c !== 'KeyE');
+        if (!s.bindings[a].length) s.bindings[a] = [...DEFAULT_BINDINGS[a]];
+      }
+    }
+    // Saved before the skill keys: Z / T / G go to the skills.
+    if (!('skill1' in b)) {
+      for (const a of BINDABLE) {
+        if (a === 'skill1' || a === 'skill2' || a === 'ult') continue;
+        s.bindings[a] = s.bindings[a].filter((c) => c !== 'KeyZ' && c !== 'KeyT' && c !== 'KeyG');
         if (!s.bindings[a].length) s.bindings[a] = [...DEFAULT_BINDINGS[a]];
       }
     }

@@ -22,6 +22,9 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
+/** The ultimate: full after `cost` damage dealt, or slowly by itself (per second). */
+export const ULT = { cost: 600, passive: 1 / 150 };
+
 const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
 
 /**
@@ -233,7 +236,15 @@ export class WeaponSystem {
     this._off.push(
       ctx.events.on('maul:throw', () => this.activeId === 'maul' && this.viewmodel.play('throw')),
       ctx.events.on('maul:catch', () => this.activeId === 'maul' && !this.switching && this.viewmodel.play('catch')),
+      // the ultimate fills from the damage I deal (my own claims, not the host's echo)
+      ctx.events.on('damage:dealt', (e) => {
+        if (!e || e.confirmed || e.from || !(e.amount > 0)) return;
+        const pl = ctx.peek('player');
+        if (e.target === pl || e.target === 'player' || e.target?.isPlayer) return;
+        this.ult = Math.min(1, this.ult + e.amount / ULT.cost);
+      }),
     );
+    this.ult = 0; // 0..1: the skill weapons' ultimate (G / ULT) is ready at 1
     this._grappleCfg = WEAPON_DEFS.hook.grapple;
     this._hand = new THREE.Vector3();
 
@@ -448,6 +459,7 @@ export class WeaponSystem {
 
   /** Full magazines and reserves for every weapon (start of a duel round). */
   refillAll() {
+    this.ult = 0;
     this.grapple?.reset();
     this.maul?.refill();
     this.blade?.refill();
@@ -1018,6 +1030,7 @@ export class WeaponSystem {
     const live = !this.holstered && !input.frozen && input.enabled !== false && this.debugMode === null && !this.ctx.peek('orbital')?.aiming;
     st.ads = live ? input.ads || player?.adsRequested === true : this.debugMode === 'ads';
     // VOLTMAUL / KAGEBLADE: their kits have FIRE, AIM and R
+    if (!player?.dead && this.ult < 1) this.ult = Math.min(1, this.ult + dt * ULT.passive);
     if (def.kit) {
       const kit = def.maul ? this.maul : this.blade;
       kit.control(dt, input, live && !this.switching);

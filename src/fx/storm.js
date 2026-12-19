@@ -266,7 +266,7 @@ export class StormFx {
   /** a SKYBOLT called down: a pulsing ring, then the strike */
   _mark(pos, delay, radius, mine) {
     if (!pos) return;
-    const at = pos.clone();
+    const at = mine ? pos : pos.clone(); // mine: the kit moves it (THUNDERFALL's bolts follow their target)
     const ring = this._ring(at, radius, radius, delay + 0.05, CYAN, { mark: true });
     this._marks.push({ pos: at, t: 0, delay, radius, ring, mine });
   }
@@ -389,6 +389,7 @@ export class StormFx {
     for (let i = this._marks.length - 1; i >= 0; i--) {
       const m = this._marks[i];
       m.t += dt;
+      if (m.mine && m.ring) m.ring.mesh.position.set(m.pos.x, m.pos.y + 0.06, m.pos.z);
       if (m.ring?.mark) m.ring.disc.material.opacity = 0.03 + 0.08 * (m.t / m.delay) + 0.03 * Math.sin(m.t * 40);
       if (m.t >= m.delay) {
         this._marks.splice(i, 1);

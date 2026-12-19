@@ -2,24 +2,17 @@
  * VOLTMAUL: a throwing hammer that comes back (the gameplay; the model is
  * maul-model.js, the lightning fx/storm.js).
  *
- * In hand
- *   FIRE        throw it: 40 m/s, a little drop, it spins. A body is 75, a head
- *               150 (a kill). After a body it skips once to the nearest other
- *               enemy within 8 m (40), then drops.
- *   AIM hold    spin it: frontal guard (bullets from ahead are blocked by the
- *               host) while it spins; let go after 0.4 s and you are flung
- *               along the look (cooldown 5 s)
- *   CROUCH air  THUNDERFALL: dive, and the landing is a shockwave (60 centre,
- *               20 at 4 m), knocking them up (cooldown 6 s)
- *   R           charge it for 5 s: the next hit chains lightning to 2 more
- *               within 6 m (30 each) (cooldown 12 s, shared with SKYBOLT)
- * Out of hand (flying, dropped, or stuck in the world)
- *   AIM tap     recall: it flies straight back to the hand through everything,
+ *   FIRE        in hand: throw it: 40 m/s, a little drop, it spins. A body is
+ *               75, a head 150 (a kill). After a body it skips once to the
+ *               nearest other enemy within 8 m (40), then drops.
+ *               out of hand, held: hand lightning, 12 m, 8 every 0.2 s
+ *   SKILL 1 (Z) recall: it flies straight back to the hand through everything,
  *               45 to everyone on the way
- *   AIM hold    stuck in the world: you are pulled to it (and catch it)
- *   R           SKYBOLT: a ring shows where it lies, 0.5 s on lightning strikes
- *               it, 70 within 3.5 m
- *   FIRE hold   hand lightning: 12 m, 8 every 0.2 s
+ *   SKILL 2 (T) out of hand: ride the lightning to it (it stops where it is)
+ *               and catch it. In hand: a short flight along the look (5 s)
+ *   ULT (G)     THUNDERFALL: up, then down like a meteor; the landing is a
+ *               shockwave (60 centre, 20 at 5 m, knocked up) and sky bolts
+ *               fall on up to 4 enemies within 16 m in sight (70 each)
  *   it comes back by itself after 8 s
  *
  * Every hit is an ability claim (abilities.js MAUL_ABILITIES): the host checks
@@ -34,8 +27,8 @@ export const MAUL = {
   recallSpeed: 50, recall: 45, recallRadius: 0.6, autoReturn: 8,
   pullMax: 28, pullAccel: 90, pullRelease: 1.7, holdT: 0.22,
   spinMin: 0.4, flySpeed: 21, flyUp: 6.5, flyCd: 5,
-  slamDown: 30, slamRadius: 4, slamMax: 60, slamMin: 20, slamCd: 6, slamUp: 7.5, slamPush: 6,
-  boltCd: 12, boltDelay: 0.5, boltRadius: 3.5, bolt: 70,
+  slamDown: 30, slamRadius: 5, slamMax: 60, slamMin: 20, slamCd: 6, slamUp: 7.5, slamPush: 6,
+  boltDelay: 0.55, boltRadius: 3.5, bolt: 70, boltRange: 16, boltCount: 4, boltGap: 0.18, ultUp: 13,
   chargeT: 5, chain: 30, chainRange: 6, chainCount: 2,
   zapRange: 12, zapTick: 0.2, zap: 8,
 };
@@ -109,7 +102,7 @@ export class MaulKit {
     this.boltLeft = 0;
     this.chargedUntil = 0;
     this.diving = false;
-    this.bolt = null; // { t, pos } a SKYBOLT on its way
+    this.bolts = []; // { t, pos } THUNDERFALL's sky bolts on their way
     this._zapT = 0;
     this._foes = [];
     this._fireEv = { weapon: { id: 'mthrow', label: 'VOLTMAUL' }, kind: 'mthrow', fx: false, melee: false, remote: false };
@@ -127,26 +120,29 @@ export class MaulKit {
 
   /** the guard is up (host: frontal bullets blocked) */
   get guarding() {
-    return this.spinning;
+    return false;
   }
 
   get charged() {
     return this.ctx.time.elapsed < this.chargedUntil;
   }
 
-  /** what the touch buttons say (ui/touch.js) */
+  /** what the buttons say (ui/touch.js): AIM / R unused, the skills and their cooldowns */
   ui() {
-    const out = this._ui ??= { alt: 'SPIN', altEmpty: false, r: 'BOLT', rEmpty: false };
+    const out = this._ui ??= { alt: '—', altEmpty: true, r: '—', rEmpty: true, s1: 'RECALL', s1k: 0, s1Empty: true, s2: 'FLY', s2k: 0, s2Empty: false, ult: 'THUNDER' };
+    out.s1Empty = this.inHand || this.state === 'recall';
+    out.s1k = 0;
     if (this.inHand) {
-      out.alt = this.flyLeft > 0 ? `${Math.ceil(this.flyLeft)}` : 'SPIN';
-      out.altEmpty = this.flyLeft > 0 && !this.spinning;
-      out.r = this.boltLeft > 0 ? `${Math.ceil(this.boltLeft)}` : 'CHARGE';
+      out.s2 = 'FLY';
+      out.s2k = this.flyLeft / MAUL.flyCd;
+      out.s2Left = this.flyLeft;
+      out.s2Empty = this.flyLeft > 0;
     } else {
-      out.alt = this.state === 'stuck' ? 'RECALL' : 'RECALL';
-      out.altEmpty = this.state === 'recall';
-      out.r = this.boltLeft > 0 ? `${Math.ceil(this.boltLeft)}` : 'BOLT';
+      out.s2 = this.pulling ? 'STOP' : 'RIDE';
+      out.s2k = 0;
+      out.s2Left = 0;
+      out.s2Empty = this.state === 'recall';
     }
-    out.rEmpty = this.boltLeft > 0;
     return out;
   }
 
@@ -194,67 +190,57 @@ export class MaulKit {
     const mv = pl.movement;
     const fire = live && !!input.fire;
     const firePressed = live && !!input.firePressed;
-    const alt = live && !!input.ads;
-    // FIRE
-    // the press that threw it must be let go before the hand lightning starts
+    // FIRE: the press that threw it must be let go before the hand lightning starts
     if (!fire) this._fireHeld = false;
     if (this.inHand) {
-      if (firePressed && this.catchLeft <= 0 && !this.spinning && this.throw()) this._fireHeld = true;
+      if (firePressed && this.catchLeft <= 0 && this.throw()) this._fireHeld = true;
     } else if (fire && !this._fireHeld && this.state !== 'recall') this._zap(dt);
-    // AIM
-    if (alt && !this._altPrev) {
-      if (this.inHand) {
-        if (this.catchLeft <= 0) {
-          this.spinning = true;
-          this.spinT = 0;
-          this.ctx.events.emit('maul:spin', { on: true });
-        }
-      } else {
-        this._altOut = true;
-        this._altT = 0;
-      }
-    }
-    if (alt) {
-      if (this.spinning) this.spinT += dt;
-      if (this._altOut) {
-        this._altT += dt;
-        if (!this.pulling && this.state === 'stuck' && this._altT >= MAUL.holdT) this._startPull();
-      }
-    }
-    if (!alt && this._altPrev) {
-      if (this.spinning) {
-        const fly = this.spinT >= MAUL.spinMin && this.flyLeft <= 0;
-        this._stopSpin();
-        if (fly && live) this._fly(mv);
-      }
-      if (this._altOut) {
-        this._altOut = false;
-        if (this.pulling) this._stopPull();
-        if (this.state !== 'hand' && this.state !== 'recall') this.recall(false);
-      }
-    }
-    this._altPrev = alt;
     if (!live) {
-      if (this.spinning) this._stopSpin();
       if (this.pulling) this._stopPull();
-      this._altOut = false;
+      return;
     }
-    // R
-    if (live && input.actionPressed?.('reload')) this.rButton();
-    // CROUCH in the air: THUNDERFALL
-    if (live && this.inHand && input.actionPressed?.('crouch') && mv && !mv.grounded && this.slamLeft <= 0 && !this.diving) this._dive(mv);
+    const pressed = (a) => !!input.actionPressed?.(a);
+    // SKILL 1: recall
+    if (pressed('skill1') && !this.inHand) this.recall(false);
+    // SKILL 2: ride the lightning to it / a short flight
+    if (pressed('skill2')) {
+      if (this.inHand) {
+        if (this.flyLeft <= 0 && this.catchLeft <= 0) this._fly(mv);
+      } else if (this.pulling) this._stopPull();
+      else if (this.state !== 'recall') {
+        if (this.state !== 'stuck') {
+          // it stops in the air where it is
+          this.state = 'stuck';
+          this.vel.set(0, 0, 0);
+          this.normal.set(0, 1, 0);
+        }
+        this._startPull();
+      }
+    }
+    // ULT: THUNDERFALL
+    const wp = this.ctx.peek('weapons');
+    if (pressed('ult') && wp && wp.ult >= 1 && this.inHand && !this.diving && !this._rising && mv) {
+      wp.ult = 0;
+      this._ultimate(mv);
+    }
   }
 
-  /** the spin guard slows the walk */
   get moveScale() {
-    return this.spinning ? 0.6 : 1;
+    return 1;
   }
 
   _stopSpin() {
-    if (!this.spinning) return;
     this.spinning = false;
-    this.spinT = 0;
-    this.ctx.events.emit('maul:spin', { on: false });
+  }
+
+  /** up first (off the ground or a little higher in the air), then the dive */
+  _ultimate(mv) {
+    const v = mv.velocity;
+    mv.launch(v.x * 0.5, MAUL.ultUp, v.z * 0.5);
+    this._rising = true;
+    this._riseT = 0;
+    this._ultLanding = true;
+    this.ctx.events.emit('maul:ult', {});
   }
 
   /* ------------------------------------------------------------ actions */
@@ -294,32 +280,6 @@ export class MaulKit {
     return true;
   }
 
-  rButton() {
-    if (this.boltLeft > 0) return false;
-    if (this.inHand) {
-      this.chargedUntil = this.ctx.time.elapsed + MAUL.chargeT;
-      this.boltLeft = MAUL.boltCd;
-      this.ctx.events.emit('maul:charge', { until: this.chargedUntil });
-      return true;
-    }
-    if (this.state === 'recall') return false;
-    // SKYBOLT where the hammer lies (falls onto the ground under it if it is in flight)
-    const at = _a.copy(this.pos);
-    // stuck in a wall: off its face first, then down to the floor
-    if (this.state === 'stuck') at.addScaledVector(this.normal, 0.35);
-    const physics = this.physics;
-    if (physics) {
-      const h = physics.raycast(_b.copy(at).addScaledVector(UP, 0.2), _c.set(0, -1, 0), 30, physics.MASK?.WORLD);
-      if (h?.hit) at.copy(h.point);
-    }
-    this.bolt = { t: MAUL.boltDelay, pos: at.clone() };
-    this.boltLeft = MAUL.boltCd;
-    this.stats.bolts++;
-    this._emitFire('bolt', 'SKYBOLT');
-    this.ctx.events.emit('maul:bolt-mark', { pos: this.bolt.pos, delay: MAUL.boltDelay, radius: MAUL.boltRadius });
-    return true;
-  }
-
   _fly(mv) {
     if (!mv?.launch) return;
     this._look(_d);
@@ -342,7 +302,7 @@ export class MaulKit {
 
   /** this landing is the hammer's doing (a dive, a flight): the player takes no fall damage */
   safeLanding() {
-    return this.diving || this.flying || this._landSafe;
+    return this.diving || this.flying || this._rising || this._landSafe;
   }
 
   _land(e) {
@@ -353,6 +313,8 @@ export class MaulKit {
     this.diving = false;
     const p = e?.position ?? this.ctx.peek('player')?.movement?.position;
     if (p) this._quake(p);
+    if (p && this._ultLanding) this._skyBolts(p);
+    this._ultLanding = false;
   }
 
   /** THUNDERFALL's landing: everyone within reach, more the closer, and a throw up and out */
@@ -474,7 +436,7 @@ export class MaulKit {
   update(dt) {
     const pl = this.ctx.peek('player');
     if (pl?.dead) {
-      if (this.state !== 'hand' || this.spinning || this.bolt) this.reset();
+      if (this.state !== 'hand' || this.bolts.length || this._rising) this.reset();
     }
     if (this.catchLeft > 0) this.catchLeft -= dt;
     if (this.flyLeft > 0) this.flyLeft = Math.max(0, this.flyLeft - dt);
@@ -482,25 +444,69 @@ export class MaulKit {
     if (this.boltLeft > 0) this.boltLeft = Math.max(0, this.boltLeft - dt);
     if (this.diving && pl?.movement?.grounded) this.diving = false;
     this._landSafe = false;
-    if (this.bolt) {
-      this.bolt.t -= dt;
-      if (this.bolt.t <= 0) {
-        const at = this.bolt.pos;
-        this.bolt = null;
-        this._strike(at);
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.t -= dt;
+      // the ring follows its target (in place: the fx holds the same vector)
+      if (b.actor) {
+        for (const f of foes(this.ctx, this._foes)) {
+          if (f.actor !== b.actor) continue;
+          const k = Math.min(1, dt * 10);
+          b.pos.x += (f.pos.x - b.pos.x) * k;
+          b.pos.z += (f.pos.z - b.pos.z) * k;
+          if (f.pos.y < b.pos.y + 0.5) b.pos.y = f.pos.y;
+          break;
+        }
       }
+      if (b.t > 0) continue;
+      this.bolts.splice(i, 1);
+      this._strike(b.pos);
+    }
+    // THUNDERFALL: the rise turns into the dive at the top
+    if (this._rising) {
+      this._riseT += dt;
+      const mv = pl?.movement;
+      if (!mv || pl.dead) this._rising = false;
+      else if (this._riseT > 0.12 && (mv.velocity.y <= 1 || this._riseT > 0.6)) {
+        this._rising = false;
+        this._dive(mv);
+      }
+    }
+  }
+
+  /** THUNDERFALL's sky bolts: a ring under each enemy in reach, one after another */
+  _skyBolts(p) {
+    const physics = this.physics;
+    _c.set(p.x, p.y + 1.2, p.z);
+    const list = [];
+    for (const f of foes(this.ctx, this._foes)) {
+      const q = f.pos;
+      const d = Math.hypot(q.x - p.x, q.z - p.z, q.y - p.y);
+      if (d > MAUL.boltRange) continue;
+      _b.set(q.x, q.y + 1.0, q.z);
+      if (physics && !physics.lineOfSight(_c, _b)) continue;
+      list.push({ d, x: q.x, y: q.y, z: q.z, actor: f.actor });
+    }
+    list.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < Math.min(MAUL.boltCount, list.length); i++) {
+      const q = list[i];
+      const pos = new THREE.Vector3(q.x, q.y, q.z);
+      this.bolts.push({ t: MAUL.boltDelay + i * MAUL.boltGap, pos, actor: q.actor });
+      this.stats.bolts++;
+      this.ctx.events.emit('maul:bolt-mark', { pos, delay: MAUL.boltDelay + i * MAUL.boltGap, radius: MAUL.boltRadius });
     }
   }
 
   /** the strike itself: everyone within the ring */
   _strike(at) {
+    this._emitFire('bolt', 'THUNDERFALL');
     this.ctx.events.emit('maul:bolt', { pos: at, radius: MAUL.boltRadius });
     const physics = this.physics;
     _c.set(at.x, at.y + 0.5, at.z);
     for (const f of foes(this.ctx, this._foes)) {
       const q = f.pos;
       const dist = Math.hypot(q.x - at.x, q.z - at.z);
-      if (dist > MAUL.boltRadius || q.y - at.y > 3 || q.y - at.y < -2) continue;
+      if (dist > MAUL.boltRadius || q.y - at.y > 4 || q.y - at.y < -2) continue;
       _b.set(q.x, q.y + 1.0, q.z);
       if (physics && !physics.lineOfSight(_c, _b)) continue;
       this.stats.boltHits++;
@@ -699,8 +705,10 @@ export class MaulKit {
     this.state = 'hand';
     this.outT = 0;
     this.catchLeft = 0;
-    this.bolt = null;
+    this.bolts.length = 0;
     this.diving = false;
+    this._rising = false;
+    this._ultLanding = false;
     this._altOut = false;
     this.chargedUntil = 0;
     this.ctx.events.emit('maul:reset', {});

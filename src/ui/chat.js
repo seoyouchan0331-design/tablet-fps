@@ -91,13 +91,17 @@ export class ChatSystem {
         e.stopPropagation(); // typing must never move or shoot
         if (t === 'keydown' && e.key === 'Enter') this.submit();
         if (t === 'keydown' && e.key === 'Escape') this.close();
+        // Tab while typing: all <-> team (team modes only)
+        if (t === 'keydown' && e.key === 'Tab') {
+          e.preventDefault();
+          if (this.room?.team) this._mode(!this.team);
+        }
       });
     }
     this._onKey = (e) => {
       if (!this.room || !this.bar.hidden || e.repeat) return;
       if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-      if (e.code === 'Enter') { e.preventDefault(); this.open(false); }
-      else if (e.code === 'KeyT' && this.room.team) { e.preventDefault(); this.open(true); }
+      if (e.code === 'Enter') { e.preventDefault(); this.open(this.team && this.room.team); }
     };
     addEventListener('keydown', this._onKey);
   }

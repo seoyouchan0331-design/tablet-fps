@@ -478,7 +478,6 @@ export class GrenadeSystem {
   update(dt, ctx) {
     const step = ctx.time.dt || dt;
     this._cool = Math.max(0, this._cool - step);
-    if (ctx.input?.actionPressed?.('grenade')) this.throw();
     this._mineRegen(step);
     this._updatePuffs(step);
     for (let i = this.live.length - 1; i >= 0; i--) {

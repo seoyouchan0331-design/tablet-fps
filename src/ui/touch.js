@@ -28,6 +28,10 @@ const CSS = `
 .ow-touch .fire.held { background: rgba(255,110,80,.35); }
 .ow-touch .ads { width: 64px; height: 64px; right: calc(7% + 112px); bottom: calc(26% + 40px); }
 .ow-touch .sm { width: 52px; height: 52px; font-size: 10px; }
+.ow-touch .skill { font-size: 9px; letter-spacing: .04em; border-color: rgba(120,210,255,.6); display: none; }
+.ow-touch.kit .skill, .ow-touch.editing .skill { display: flex; }
+.ow-touch .skill.ready { border-color: rgba(255,214,90,.95); box-shadow: 0 0 12px rgba(255,200,60,.55); color: #ffe7a0; }
+.ow-touch .skill.empty { color: rgba(255,255,255,.45); }
 .ow-touch .ring { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
   border: 2px solid rgba(255,255,255,.3); background: rgba(22,28,40,.18); pointer-events: none; display: none; }
 .ow-touch .knob { position: absolute; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
@@ -53,7 +57,10 @@ const BUTTONS = [
   ['crouch', 'CROUCH', 'TouchCrouch', 'calc(7% + 22px)', 'calc(26% - 66px)'],
   ['swap', 'SWAP', 'TouchSwap', 'calc(7% + 190px)', 'calc(26% + 10px)'],
   ['dash', 'DASH', 'TouchDash', 'calc(7% + 108px)', 'calc(26% + 118px)'],
-  ['nade', 'NADE', 'TouchNade', 'calc(7% + 190px)', 'calc(26% + 84px)'],
+  // weapon skills (shown only for a weapon that has them): Z / T / G
+  ['ult', 'ULT', 'TouchUlt', 'calc(7% + 190px)', 'calc(26% + 84px)'],
+  ['skill1', 'S1', 'TouchSkill1', 'calc(7% + 262px)', 'calc(26% + 46px)'],
+  ['skill2', 'S2', 'TouchSkill2', 'calc(7% + 262px)', 'calc(26% - 28px)'],
   ['knife', 'KNIFE', 'TouchKnife', 'calc(7% + 190px)', 'calc(26% - 64px)'],
   // lean (Q/E): a pair above the arc, reachable by the aiming thumb
   ['leanL', '◀', 'TouchLeanL', 'calc(7% + 150px)', 'calc(26% + 192px)'],
@@ -89,7 +96,10 @@ export class TouchControls {
       b.dataset.code = code;
       b.dataset.id = id;
       if (code === 'TouchDash') this.dashBtn = b;
-      if (code === 'TouchNade') this.nadeBtn = b;
+      if (code === 'TouchSkill1' || code === 'TouchSkill2' || code === 'TouchUlt') {
+        b.classList.add('skill');
+        (this.skillBtns ??= {})[id] = b;
+      }
       if (LEAN_SIDE[code]) (this.leanBtns ??= []).push(b);
       setStyle(b, 'right', right);
       setStyle(b, 'bottom', bottom);
@@ -392,11 +402,15 @@ export class TouchControls {
       const rlab = kui ? kui.r : (rl.dataset.label ??= rl.textContent);
       if (rl.textContent !== rlab) rl.textContent = rlab;
     }
-    const nades = this.ctx.peek('grenades');
-    if (nades && this.nadeBtn) {
-      const label = `NADE ${nades.count}`;
-      if (this.nadeBtn.textContent !== label) this.nadeBtn.textContent = label;
-      this.nadeBtn.classList.toggle('empty', nades.count <= 0);
+    // skill buttons: label + a cooldown ring; the ULT ring is the gauge
+    const sk = this.skillBtns;
+    const hasKit = !!kui?.s1;
+    if (this._kitOn !== hasKit) this.root.classList.toggle('kit', (this._kitOn = hasKit));
+    if (sk && hasKit) {
+      this._skill(sk.skill1, kui.s1, kui.s1k, kui.s1Empty, false);
+      this._skill(sk.skill2, kui.s2, kui.s2k, kui.s2Empty, false);
+      const u = wp.ult ?? 0;
+      this._skill(sk.ult, kui.ult ?? 'ULT', 1 - u, !kui.ult || u < 1, kui.ult && u >= 1);
     }
 
     this._frames++;
@@ -417,6 +431,19 @@ export class TouchControls {
       this._frames = 0;
       this._acc = 0;
     }
+  }
+
+  /** one skill button: `k` 0..1 of its cooldown left */
+  _skill(b, label, k, empty, ready) {
+    if (!b) return;
+    if (b.textContent !== label) b.textContent = label;
+    const deg = Math.round(Math.max(0, Math.min(1, 1 - k)) * 360);
+    if (b._deg !== deg) {
+      b._deg = deg;
+      setStyle(b, 'background', deg >= 360 ? '' : `conic-gradient(rgba(120,210,255,.5) ${deg}deg, rgba(10,14,18,.3) ${deg}deg)`);
+    }
+    b.classList.toggle('empty', !!empty);
+    b.classList.toggle('ready', !!ready);
   }
 
   dispose() {

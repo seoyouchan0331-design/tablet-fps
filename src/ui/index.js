@@ -578,6 +578,17 @@ export class UiSystem {
       if (ws.lethalCount !== undefined) s.lethalCount = ws.lethalCount;
       if (ws.tacticalCount !== undefined) s.tacticalCount = ws.tacticalCount;
     }
+    // the weapon skills, for the HUD row (touch draws its own buttons)
+    if (!s.simulate) {
+      const wp = this.ctx.peek('weapons');
+      const kui = wp?.kit?.ui?.();
+      if (kui?.s1) {
+        const k = (s.skills ??= {});
+        k.s1 = kui.s1; k.s1Empty = kui.s1Empty; k.s1Left = kui.s1Left ?? 0;
+        k.s2 = kui.s2; k.s2Empty = kui.s2Empty; k.s2Left = kui.s2Left ?? 0;
+        k.ult = kui.ult; k.ultK = wp.ult ?? 0;
+      } else s.skills = null;
+    }
 
     const ps = s.simulate ? null : this._playerState();
     const player = ctx.peek('player');
