@@ -54,6 +54,8 @@ const CARDS = [
   ['fist', 'IMPACT', 'Knuckle blast · hold aim: rocket punch · dash: slam'],
   ['bow', 'STORMBOW', 'Hold to draw · full draw headshot kills · aim: volley'],
   ['rocket', 'SCRAPPER', 'Bouncing bombs, burst on touch · aim: throw mine, again to set it off (mine jump)'],
+  ['maul', 'VOLTMAUL', 'Throw the hammer, it comes back · aim: spin guard, release to fly · crouch midair: slam · R: charge / sky bolt'],
+  ['blade', 'KAGEBLADE', 'Two-hit slash · aim: parry, hold to lunge · a parry makes the next slash a kill'],
 ];
 
 export class LoadoutPicker {

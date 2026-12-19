@@ -14,7 +14,7 @@ import { CATEGORIES, RARITY, getSkin, skinsFor } from '../weapons/skins.js';
 import { gunThumb } from './gunthumbs.js';
 import { el } from './util.js';
 
-const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', beam: 'BEAM', star: 'TRI-STAR', twin: 'FLICKER', fist: 'IMPACT', punch: 'ROCKET PUNCH', slam: 'SEISMIC SLAM', bow: 'STORMBOW', rocket: 'SCRAPPER', hook: 'GRAPPLE', knife: 'KNIFE' };
+const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', beam: 'BEAM', star: 'TRI-STAR', twin: 'FLICKER', fist: 'IMPACT', punch: 'ROCKET PUNCH', slam: 'SEISMIC SLAM', bow: 'STORMBOW', rocket: 'SCRAPPER', maul: 'VOLTMAUL', mthrow: 'VOLTMAUL', recall: 'VOLTMAUL', quake: 'THUNDERFALL', bolt: 'SKYBOLT', chain: 'VOLTMAUL', zap: 'VOLTMAUL', blade: 'KAGEBLADE', slash: 'KAGEBLADE', lunge: 'KAGEBLADE', hook: 'GRAPPLE', knife: 'KNIFE' };
 
 const CSS = `
 .inv { flex: 1; min-height: 0; width: 100%; display: flex; gap: 14px; align-items: stretch; text-align: left; }

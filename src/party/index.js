@@ -32,7 +32,9 @@ import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
-import { packState, unpackState, grappleState, grappleIn } from './wire.js';
+import { guardFaces } from '../weapons/blade.js';
+import { KIT_MOVES } from '../weapons/abilities.js';
+import { packState, unpackState, grappleState, grappleIn, maulState, maulIn } from './wire.js';
 import { blastDamage, blastDist, blastWeapon, BLAST_KINDS } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
 import { PowerHost } from '../weapons/orbital-host.js';
@@ -835,7 +837,7 @@ export class PartySystem {
     this._hitCount.set(key, n + 1);
     if (this._hitCount.size > 512) this._hitCount.delete(this._hitCount.keys().next().value);
     this._hostDamage(c.shooter, c.target, Math.min(Number(c.amount) || 0, def?.damage ?? 40), c.part, c.from, c.weapon);
-    if (c.weapon === 'punch' && this.alive[c.target] !== false) this._hostKnock(c.target, cleanKnock(c.kb), c.shooter);
+    if ((c.weapon === 'punch' || c.weapon === 'quake') && this.alive[c.target] !== false) this._hostKnock(c.target, cleanKnock(c.kb), c.shooter);
   }
 
   /** Host: a ROCKET PUNCH throws `target` back: a bot here, me here, a guest on their side. */
@@ -869,8 +871,47 @@ export class PartySystem {
     this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(m.p).clone() });
   }
 
+  /** Host: `target` has a guard up (KAGEBLADE parry, VOLTMAUL spin) facing `from`: the hit is blocked. */
+  _hostParry(shooter, target, from) {
+    let up = false, pos = null, yaw = 0;
+    if (target === this.me) {
+      up = !!this.ctx.peek('weapons')?.guardActive?.();
+      const pl = this.ctx.peek('player');
+      pos = pl?.position;
+      yaw = pl?.yaw ?? 0;
+    } else if (!this._bots?.has(target)) {
+      const t = this._guardAt?.get(target);
+      up = t != null && performance.now() / 1000 - t < 0.15;
+      const st = this._latest.get(target) ?? this._seen.get(target);
+      if (st) {
+        pos = { x: st.x, y: st.y, z: st.z };
+        yaw = st.yaw ?? 0;
+      }
+    }
+    if (!up || !pos) return false;
+    let f = from;
+    if (!Array.isArray(f) || !f.every(Number.isFinite)) {
+      const b = this._bots?.get(shooter);
+      const st = b ?? this._latest.get(shooter);
+      f = st ? [st.x, st.y, st.z] : null;
+    }
+    if (!guardFaces(pos, yaw, f)) return false;
+    const m = { type: 'p.parry', id: target, from: f, at: [pos.x, pos.y + 1.3, pos.z] };
+    this.link.broadcast(m);
+    this._applyParry(m);
+    return true;
+  }
+
+  _applyParry(m) {
+    if (!Number.isInteger(m?.id)) return;
+    const at = Array.isArray(m.at) && m.at.length === 3 && m.at.every(Number.isFinite) ? new THREE.Vector3().fromArray(m.at) : null;
+    if (m.id === this.me) this.ctx.peek('weapons')?.onParried?.(m.from);
+    if (at) this.ctx.events.emit('guard:spark', { at, me: m.id === this.me });
+  }
+
   /** Accepted damage (a player's claim or a bot's shot) -> HP, broadcast, maybe a kill. */
   _hostDamage(shooter, target, base, part, from, weapon) {
+    if (shooter !== target && this._hostParry(shooter, target, from)) return;
     const def = typeof weapon === 'string' && weapon !== 'knife' ? this.ctx.peek('weapons')?.states?.get(weapon)?.def : null;
     const r = applyDamage(this.hp[target] ?? MAX_HP, base, part, def);
     this.hp[target] = r.hp;
@@ -1156,6 +1197,9 @@ export class PartySystem {
         break;
       case 'p.kbwall':
         this._applyWallSlam(m);
+        break;
+      case 'p.parry':
+        this._applyParry(m);
         break;
       case 'p.nade':
         if (this.phase === 'match' && typeof m.gid === 'string') this.ctx.peek('grenades')?.spawn({ gid: m.gid, owner: m.id, origin: m.o, vel: m.v, kind: BLAST_KINDS.includes(m.k) ? m.k : 'grenade' });
@@ -1506,6 +1550,7 @@ export class PartySystem {
     if (!Number.isInteger(s?.id) || s.id === this.me) return;
     this._seen.set(s.id, s);
     const now = this.ctx.time.raw;
+    if (s.pa) (this._guardAt ??= new Map()).set(s.id, performance.now() / 1000);
     let c = this._clocks.get(s.id);
     if (!c) this._clocks.set(s.id, (c = new ClockSync()));
     const t = Number.isFinite(s.t) ? c.map(s.t, now) : now;
@@ -1516,6 +1561,7 @@ export class PartySystem {
       rl: !!s.rl,
       ln: Number.isFinite(s.ln) ? s.ln : 0,
       ...grappleIn(s),
+      ...maulIn(s),
     });
   }
 
@@ -1530,6 +1576,7 @@ export class PartySystem {
     if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: av });
     if (e.weapon === 'blink' || e.weapon === 'rewind') return void this.ctx.events.emit('flicker:remote', { avatar: av, kind: e.weapon });
     if (e.weapon === 'punch' || e.weapon === 'slam') return void this.ctx.events.emit('impact:remote', { avatar: av, kind: e.weapon });
+    if (KIT_MOVES.has(e.weapon)) return void this.ctx.events.emit('ability:remote', { avatar: av, remote: r, id: e.weapon });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     av.setWeapon?.(e.weapon);
@@ -1863,6 +1910,7 @@ export class PartySystem {
       rl: !!this.ctx.peek('weapons')?.reloading,
       alive: this.alive[this.me] !== false && !p.dead,
       ...grappleState(this.ctx),
+      ...maulState(this.ctx),
     };
   }
 

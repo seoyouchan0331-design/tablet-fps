@@ -17,7 +17,9 @@
  * otherwise PeerJS WebRTC.
  */
 import { HpLog } from '../weapons/twin.js';
-import { grappleState, grappleIn } from '../party/wire.js';
+import { guardFaces } from '../weapons/blade.js';
+import { KIT_MOVES } from '../weapons/abilities.js';
+import { grappleState, grappleIn, maulState, maulIn } from '../party/wire.js';
 import * as THREE from 'three';
 import { MSG } from '../net/protocol.js';
 import { makeRoomCode, isRoomCode, isPartyCode, normaliseRoomCode } from '../net/roomcode.js';
@@ -656,6 +658,7 @@ export class MatchSystem {
     if (e.weapon === 'gale') return void this.ctx.events.emit('gale:remote', { avatar: opp.avatar });
     if (e.weapon === 'blink' || e.weapon === 'rewind') return void this.ctx.events.emit('flicker:remote', { avatar: opp.avatar, kind: e.weapon });
     if (e.weapon === 'punch' || e.weapon === 'slam') return void this.ctx.events.emit('impact:remote', { avatar: opp.avatar, kind: e.weapon });
+    if (KIT_MOVES.has(e.weapon)) return void this.ctx.events.emit('ability:remote', { avatar: opp.avatar, remote: opp.duel ?? opp, id: e.weapon });
     e.kind = m.k ? 'heavy' : 'light';
     e.fx = e.weapon !== 'knife'; // a knife: no muzzle flash (audio swishes)
     opp.avatar.setWeapon?.(e.weapon);
@@ -770,6 +773,7 @@ export class MatchSystem {
     });
     if (!res.ok) return;
     if (!this._hits.take(c.shooter, c.seq, maxHits)) return; // shot already used up
+    if (this._hostParry(c.target, c.from)) return;
     const base = Math.min(Number(c.amount) || 0, def?.damage ?? 40);
     const r = applyDamage(this.hp[c.target], base, c.part, def);
     this.hp[c.target] = r.hp;
@@ -779,13 +783,40 @@ export class MatchSystem {
     if (r.killed) {
       this.alive[c.target] = false;
       this._broadcastRound(this.mode.kill(c.target));
-    } else if (c.weapon === 'punch') {
+    } else if (c.weapon === 'punch' || c.weapon === 'quake') {
       // a ROCKET PUNCH throws them back
       const v = cleanKnock(c.kb);
       if (v) this._kbWall = { victim: c.target, by: c.shooter, dmg: wallDamage(v), until: performance.now() / 1000 + 1.5 };
       if (v && c.target === this.role) knockMe(this.ctx, v);
       else if (v) this._send(MSG.KNOCK, { v });
     }
+  }
+
+  /** Host: the target's guard (KAGEBLADE parry, VOLTMAUL spin) faces the shot: blocked. */
+  _hostParry(target, from) {
+    let up = false, pos = null, yaw = 0;
+    if (target === this.role) {
+      up = !!this.ctx.peek('weapons')?.guardActive?.();
+      const pl = this.ctx.peek('player');
+      pos = pl?.position;
+      yaw = pl?.yaw ?? 0;
+    } else if (this._otherAt) {
+      up = performance.now() / 1000 - this._otherAt.guard < 0.15;
+      pos = this._otherAt;
+      yaw = this._otherAt.yaw;
+    }
+    if (!up || !pos || !guardFaces(pos, yaw, from)) return false;
+    const m = { who: target, from, at: [pos.x, pos.y + 1.3, pos.z] };
+    this._send(MSG.PARRY, m);
+    this._applyParry(m);
+    return true;
+  }
+
+  _applyParry(m) {
+    const at = Array.isArray(m?.at) && m.at.length === 3 && m.at.every(Number.isFinite) ? new THREE.Vector3().fromArray(m.at) : null;
+    const mine = m?.who === this.role;
+    if (mine) this.ctx.peek('weapons')?.onParried?.(m.from);
+    if (at) this.ctx.events.emit('guard:spark', { at, me: mine });
   }
 
   /** Host: the thrown player hit a wall: the punch's wall damage, and both see the crash. */
@@ -1080,6 +1111,7 @@ export class MatchSystem {
         break;
       case MSG.STATE: {
         const now = this.ctx.time.raw;
+        if (Number.isFinite(m.x) && Number.isFinite(m.z)) this._otherAt = { x: m.x, y: m.y, z: m.z, yaw: Number.isFinite(m.yaw) ? m.yaw : 0, guard: m.pa ? performance.now() / 1000 : this._otherAt?.guard ?? -1 };
         // Sender timestamps keep 30 Hz snapshots evenly spaced even when Wi-Fi
         // delivers them in bursts (receive time would collapse a burst to one).
         const t = this.clock && Number.isFinite(m.t) ? this.clock.map(m.t, now) : now;
@@ -1090,6 +1122,7 @@ export class MatchSystem {
           rl: !!m.rl,
           ln: Number.isFinite(m.ln) ? Math.max(-1, Math.min(1, m.ln)) : 0,
           ...grappleIn(m),
+          ...maulIn(m),
         });
         break;
       }
@@ -1112,6 +1145,9 @@ export class MatchSystem {
         break;
       case MSG.KNOCK:
         if (this.role === 'guest') knockMe(this.ctx, cleanKnock(m.v));
+        break;
+      case MSG.PARRY:
+        if (this.role === 'guest') this._applyParry(m);
         break;
       case MSG.KNOCKWALL:
         if (this.role === 'host') this._hostWallSlam('guest', m.p);
@@ -1218,6 +1254,7 @@ export class MatchSystem {
           rl: !!this.ctx.peek('weapons')?.reloading,
           alive: this.alive[this.role] && !p.dead,
           ...grappleState(this.ctx),
+          ...maulState(this.ctx),
         });
       }
     }

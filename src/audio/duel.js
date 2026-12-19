@@ -19,6 +19,7 @@
  * The public surface keeps the old method names (play, playUi, playShell, ui,
  * bark, setMasterVolume...) as harmless no-ops so callers never break.
  */
+import { KIT_MOVES } from '../weapons/abilities.js';
 import { SHOT_PROFILES, profileFor, synthShot, synthStep } from './synth.js';
 import { synthTwang, synthCreak, synthZap } from './bow-synth.js';
 import { synthMech, MECH_LEVEL, synthKnife } from './mech.js';
@@ -127,6 +128,15 @@ export class DuelAudioSystem {
       ctx.events.on('impact:punch-hit', (e) => this.running && this._impact(e?.charge > 0.6 ? 'hitBig' : 'hit', e?.point)),
       ctx.events.on('impact:wallslam', (e) => this.running && this._impact('wall', e?.point)),
       ctx.events.on('player:leap', () => this.running && this._impact('leap')),
+      ctx.events.on('ability:remote', (e) => this.running && e?.avatar?.position && e.id !== 'zap' && this._kit(e.id, e.avatar.position)),
+      ctx.events.on('maul:catch', () => this.running && this._kit('catch', null)),
+      ctx.events.on('maul:spin', (e) => this.running && e?.on && this._kit('spin', null)),
+      ctx.events.on('maul:charge', () => this.running && this._kit('charge', null)),
+      ctx.events.on('maul:fly', () => this.running && this._kit('mfly', null)),
+      ctx.events.on('maul:hit', (e) => this.running && this._kit('mhit', e?.pos ?? null)),
+      ctx.events.on('maul:chain', (e) => this.running && this._kit('chain', e?.to ?? null)),
+      ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
+      ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
       ctx.events.on('flicker:remote', (e) => this.running && e?.avatar?.position && this._melee('light', e.avatar.position)),
       // the balisong's inspect: the owner's recording (its last ring lands on the
       // final flick open); faded out if the inspect is cut short
@@ -346,6 +356,72 @@ export class DuelAudioSystem {
    *  leap    the jump: a short booster burst
    *  slam    the landing: a deep boom, the crunch, the energy crack
    */
+  /** VOLTMAUL / KAGEBLADE: the hammer's whoosh and thunder, the blade's cuts */
+  _kit(kind, at) {
+    const fx = this._files.fx;
+    this._n++;
+    const j = 0.96 + ((this._n * 0.37) % 1) * 0.08;
+    const play = (name, level, rate, reach = 30) => fx[name] && this._voice(fx[name], at, level, rate * j, reach);
+    switch (kind) {
+      case 'mthrow':
+        play('knife_heavy', 0.9, 0.7);
+        play('laser_fire', 0.35, 1.4);
+        break;
+      case 'recall':
+        play('laser_hum', 0.35, 1.6);
+        play('knife_light', 0.5, 0.6);
+        break;
+      case 'catch':
+        play('boom_crunch', 0.5, 1.6);
+        break;
+      case 'mhit':
+        play('boom_crunch', 1.0, 1.1);
+        play('laser_impact', 0.7, 1.5);
+        break;
+      case 'chain':
+        play('laser_impact', 0.6, 1.7, 40);
+        break;
+      case 'strike':
+        play('boom_low', 1.6, 0.7, 70);
+        play('boom_crunch2', 1.2, 0.75, 70);
+        play('laser_impact', 1.0, 0.9, 70);
+        break;
+      case 'bolt':
+        play('laser_hum', 0.4, 2.0, 50);
+        break;
+      case 'quake':
+        play('boom_low', 1.5, 0.75, 50);
+        play(this._n % 2 ? 'boom_crunch' : 'boom_crunch2', 1.2, 0.8, 50);
+        play('laser_impact', 1.1, 1.0, 50);
+        break;
+      case 'zap':
+        play('laser_impact', 0.14, 2.2, 20);
+        break;
+      case 'charge':
+        play('laser_hum', 0.5, 0.8, 30);
+        play('laser_impact', 0.5, 1.2, 30);
+        break;
+      case 'spin':
+      case 'mfly':
+        play('knife_light', 0.4, 0.7);
+        break;
+      case 'slash':
+        this._melee('light', at);
+        break;
+      case 'lunge':
+        this._melee('heavy', at);
+        play('laser_fire', 0.35, 0.8);
+        break;
+      case 'parry':
+        play('knife_light', 0.4, 1.5);
+        break;
+      case 'block':
+        play('boom_crunch2', 0.6, 2.0, 35);
+        play('laser_impact', 0.5, 2.4, 35);
+        break;
+    }
+  }
+
   _impact(kind, at) {
     const fx = this._files.fx;
     this._n++;
@@ -448,6 +524,11 @@ export class DuelAudioSystem {
 
   _onFire(e) {
     if (!this.running || !e || e.empty) return;
+    const kid = typeof e.weapon === 'string' ? e.weapon : e.weapon?.id;
+    if (KIT_MOVES.has(kid)) {
+      if (!e.remote) this._kit(kid, null);
+      return;
+    }
     if (e.kind === 'punch' || e.kind === 'slam') {
       // the gauntlet's own sounds (_impact); the punch's booster as it goes, the slam on landing
       this._impact(e.kind === 'punch' ? 'go' : 'slam', e.remote ? e.origin : null);

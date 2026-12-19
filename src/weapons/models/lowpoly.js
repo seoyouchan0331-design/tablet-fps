@@ -23,11 +23,12 @@ import { buildRifle } from './rifle.js';
 import { buildSmg } from './smg.js';
 import { buildPistol } from './pistol.js';
 import { bowBody, bowParts, NOCK_X, NOCK_Y, TIP, ARROW_LEN } from '../bow.js';
+import { maulPart, bladeBody, speck as handSpeck } from './maul-model.js';
 import { hasSculpted, sculptedPart, sculptedParts, sculptedNodes, withShadeUv } from './sculpted.js';
 
 // Shotgun and sniper have no detailed model: they ride the rifle's rig (grip,
 // mag seat, hand targets, bolt travel) with their own muzzle position.
-const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol, bow: buildPistol, rocket: buildRifle };
+const DETAILED = { rifle: buildRifle, smg: buildSmg, pistol: buildPistol, shotgun: buildRifle, sniper: buildRifle, lmg: buildRifle, kick: buildRifle, rail: buildRifle, beam: buildRifle, star: buildPistol, hook: buildPistol, twin: buildPistol, fist: buildPistol, bow: buildPistol, rocket: buildRifle, maul: buildPistol, blade: buildPistol };
 /** Muzzle crown z for the guns that override the rifle's. */
 export const MUZZLE_Z = { shotgun: -0.56, sniper: -0.74, lmg: -0.62, kick: -0.43, rail: -0.66, beam: -0.53, hook: -0.172, rocket: -0.45 };
 
@@ -672,8 +673,8 @@ function sculpt(id, model, key = id) {
   return { ...model, nodes, body: sculptedPart(key, 'body', extra('body')), moving, sculpted: true, modelKey: key };
 }
 
-const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody, bow: bowBody, rocket: rocketBody };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a };
+const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody, bow: bowBody, rocket: rocketBody, maul: () => handSpeck('lp-maul-body'), blade: () => bladeBody() };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a, maul: 0xff7a1f, blade: 0xd8283a };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -748,11 +749,20 @@ export function lowpoly(id, key = id) {
       hammer: true,
     };
   }
+  if (id === 'maul' || id === 'blade') {
+    // held in the hand like a pistol grip: no magazine, slide or trigger.
+    // The hammer is a moving part so it can vanish when thrown.
+    moving.magazine = handSpeck(`lp-${id}-mag`);
+    moving.slide = handSpeck(`lp-${id}-slide`);
+    moving.trigger = handSpeck(`lp-${id}-trigger`);
+    if (id === 'maul') moving.maul = maulPart();
+    nodes = { ...nodes, muzzle: [0, 0.1, -0.3], slideTravel: [0, 0, 0] };
+  }
   if (id === 'sniper') {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' || id === 'rocket' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' || id === 'rocket' || id === 'maul' || id === 'blade' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

@@ -12,7 +12,7 @@ import { slotOf, modelOf } from '../weapons/skins.js';
 import { LIMB_ROOT, TIP } from '../weapons/bow.js';
 import { shadeMaterial, withShadeUv } from '../weapons/models/sculpted.js';
 
-export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'pistol', 'hook'];
+export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
 
 /** Where the hands go on each gun (weapon-local metres). */
 export const HOLD = {
@@ -29,6 +29,8 @@ export const HOLD = {
   bow: { right: [0.0, -0.02, 0.07], left: [-0.01, 0.035, 0.24], mag: [0.0, -0.06, 0.06] },
   pistol: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },
   hook: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },
+  maul: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },
+  blade: { right: [0.0, -0.04, 0.03], left: [0.0, -0.045, 0.045], mag: [0.0, -0.08, 0.03] },
 };
 
 const _mats = new Map();

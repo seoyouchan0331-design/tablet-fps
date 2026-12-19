@@ -1,5 +1,6 @@
 import { buildRevolverClips } from './revolver-clips.js';
 import { buildStarClips } from './star-clips.js';
+import { buildMaulClips, buildBladeClips } from './maul-clips.js';
 import { buildTwinClips } from './twin-clips.js';
 import { buildFistClips } from './fist-clips.js';
 import { smootherstep, easeOutBack, easeOutCubic, clamp01, lerp } from './mathx.js';
@@ -366,6 +367,8 @@ export function buildClips(nodes, def) {
 
   const clips = { reloadTac, reloadEmpty, inspect, draw, holster };
   if (def.revolver && nodes.breakPivot) return buildRevolverClips(nodes, def);
+  if (def.maul) return buildMaulClips(nodes, def);
+  if (def.blade) return buildBladeClips(nodes, def);
   if (def.thrown) return buildStarClips(nodes, def);
   if (def.dual) return buildTwinClips(nodes, def);
   if (def.gauntlet) return buildFistClips(nodes, def);

@@ -333,6 +333,7 @@ export class PlayerSystem {
     const wp = this.ctx.peek('weapons');
     this.movement.weightScale = wp?.moveScale ?? 1;
     wp?.grapple?.pull(h, wp._grappleCfg, this.movement, !!this.movement.cmd?.jump);
+    wp?.maul?.pull(h, this.movement);
     this.movement.step(h);
   }
 
@@ -396,7 +397,9 @@ export class PlayerSystem {
       this.ctx.events.emit('player:land', this._landPayload);
       // Fall damage — CoD only hurts you past a real drop.
       const L = CAMERA.land;
-      if (speed > L.damageSpeed) {
+      // a THUNDERFALL dive or a hammer flight comes down on purpose: no fall damage
+      const safe = this.ctx.peek('weapons')?.maul?.safeLanding?.();
+      if (speed > L.damageSpeed && !safe) {
         // in a party or duel the host owns everyone's HP: it takes the fall
         // (else this bar alone would empty and the player would be dead here
         // and alive everywhere else, a ghost that can't shoot or hook)

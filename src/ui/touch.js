@@ -370,6 +370,9 @@ export class TouchControls {
       const deg = Math.round(wp.impact.chargeK * 360);
       setStyle(this.adsBtn, 'background', wp.impact.charging ? `conic-gradient(rgba(255,138,42,.6) ${deg}deg, rgba(10,14,18,.28) ${deg}deg)` : '');
     }
+    // VOLTMAUL / KAGEBLADE: the kit says what its buttons do right now
+    const kui = wp?.kit?.ui?.();
+    if (kui) adsLabel = kui.alt;
     if (this.adsBtn.textContent !== adsLabel) this.adsBtn.textContent = adsLabel;
     // DASH says GALE while the stars are out (it is a blade rush then)
     let dashLabel = (!wp?.holstered && wp?.state?.def?.dashLabel) || 'DASH';
@@ -381,10 +384,14 @@ export class TouchControls {
       setStyle(this.dashBtn, 'background', `conic-gradient(rgba(61,242,255,.45) ${deg}deg, rgba(10,14,18,.28) ${deg}deg)`);
     }
     if (this.dashBtn && this.dashBtn.textContent !== dashLabel) this.dashBtn.textContent = dashLabel;
-    this.adsBtn.classList.toggle('empty', (hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy) || (!!twin && wp.twin.rewindLeft > 0) || (!!fist && wp.impact.punchLeft > 0));
+    this.adsBtn.classList.toggle('empty', (hook && (wp.grapple?.cooldown ?? 0) > 0 && !wp.grapple?.busy) || (!!twin && wp.twin.rewindLeft > 0) || (!!fist && wp.impact.punchLeft > 0) || !!kui?.altEmpty);
     // nothing to reload on a gun whose rounds come back by themselves
     const rl = this.buttons.get('reload');
-    if (rl) rl.classList.toggle('empty', !!(!wp?.holstered && wp?.state?.def?.regen));
+    if (rl) {
+      rl.classList.toggle('empty', kui ? !!kui.rEmpty : !!(!wp?.holstered && wp?.state?.def?.regen));
+      const rlab = kui ? kui.r : (rl.dataset.label ??= rl.textContent);
+      if (rl.textContent !== rlab) rl.textContent = rlab;
+    }
     const nades = this.ctx.peek('grenades');
     if (nades && this.nadeBtn) {
       const label = `NADE ${nades.count}`;

@@ -2,6 +2,8 @@ import { Grapple } from './grapple.js';
 import { GaleCut } from './gale.js';
 import { TwinKit } from './twin.js';
 import { ImpactKit } from './impact.js';
+import { MaulKit } from './maul.js';
+import { BladeKit } from './blade.js';
 import * as THREE from 'three';
 import { Rng } from '../core/rng.js';
 import { WeaponMaterials, ENV_OCCLUSION } from './materials.js';
@@ -20,7 +22,7 @@ import { getSkin, modelOf } from './skins.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -225,6 +227,13 @@ export class WeaponSystem {
     this.gale = new GaleCut(ctx);
     this.twin = new TwinKit(ctx);
     this.impact = new ImpactKit(ctx);
+    this.maul = new MaulKit(ctx);
+    this.blade = new BladeKit(ctx);
+    // the hammer's hand moves: throw, catch, spin (clips in maul-clips.js)
+    this._off.push(
+      ctx.events.on('maul:throw', () => this.activeId === 'maul' && this.viewmodel.play('throw')),
+      ctx.events.on('maul:catch', () => this.activeId === 'maul' && !this.switching && this.viewmodel.play('catch')),
+    );
     this._grappleCfg = WEAPON_DEFS.hook.grapple;
     this._hand = new THREE.Vector3();
 
@@ -251,7 +260,28 @@ export class WeaponSystem {
   get moveScale() {
     const def = this.current;
     if (!def || this.holstered) return 1;
-    return (def.moveScale ?? 1) * (1 - 0.25 * this._charge);
+    return (def.moveScale ?? 1) * (1 - 0.25 * this._charge) * (def.maul ? this.maul.moveScale : 1);
+  }
+
+  /** The kit that has the buttons for the weapon in hand (VOLTMAUL, KAGEBLADE), if any. */
+  get kit() {
+    const def = this.current;
+    if (!def?.kit || this.holstered) return null;
+    return def.maul ? this.maul : def.blade ? this.blade : null;
+  }
+
+  /** My guard is up (a parry, a spinning hammer): the host blocks what comes from ahead. */
+  guardActive() {
+    if (this.holstered) return false;
+    if (this.activeId === 'maul') return this.maul.guarding;
+    if (this.activeId === 'blade') return this.blade.guarding;
+    return false;
+  }
+
+  /** The host blocked a hit on my guard. */
+  onParried(from) {
+    if (this.activeId === 'blade') this.blade.onParried(from);
+    this.ctx.events.emit('guard:block', { from, weapon: this.activeId });
   }
 
   /** 0..1 railgun charge (0 for every other gun). */
@@ -346,7 +376,7 @@ export class WeaponSystem {
     // magazine capacity rather than overflowing the pip strip.
     h.ammo = Math.min(a.mag, a.magSize);
     h.reserve = a.reserve;
-    h.ammoRegen = !!s.def.regen && !this.holstered; // no reserve, no reload: rounds come back by themselves
+    h.ammoRegen = (!!s.def.regen || !!s.def.kit) && !this.holstered; // no reserve, no reload: rounds come back by themselves
     h.noReserve = !!s.def.endless && !this.holstered; // endless spare rounds: no reserve count
     h.magSize = a.magSize;
     h.reloading = this.reloading;
@@ -419,6 +449,8 @@ export class WeaponSystem {
   /** Full magazines and reserves for every weapon (start of a duel round). */
   refillAll() {
     this.grapple?.reset();
+    this.maul?.refill();
+    this.blade?.refill();
     for (const st of this.states.values()) {
       st.mag = st.def.magSize - (st.def.noChamber ? 1 : 0);
       st.chambered = true;
@@ -912,6 +944,7 @@ export class WeaponSystem {
 
   fixedUpdate(h) {
     this.sim.fixedUpdate(h);
+    this.maul?.fixedStep(h);
   }
 
   update(dt, ctx) {
@@ -933,6 +966,20 @@ export class WeaponSystem {
     this.twin.update(dt);
     this.impact.update(dt);
     if (!def.fist && this.impact.charging) this.impact.cancel();
+    this.maul.update(dt);
+    this.blade.update(dt);
+    if (!def.maul && this.maul.spinning) this.maul._stopSpin();
+    if (!def.maul && this.maul.pulling) this.maul._stopPull();
+    // the hammer in hand is the one "round": thrown, the hand is empty
+    if (def.maul) {
+      s.chambered = this.maul.inHand;
+      const part = this.viewmodel.active?.parts?.maul;
+      if (part) part.visible = this.maul.inHand;
+      const zapping = !this.maul.inHand && input.fire && !this.holstered && !this.maul._fireHeld && this.maul.state !== 'recall';
+      if (zapping && !this.switching && this.viewmodel.clipName !== 'zap') this.viewmodel.play('zap');
+      else if (this.maul.spinning && !this.switching && this.viewmodel.clipName !== 'spin') this.viewmodel.play('spin');
+      else if (!this.maul.spinning && this.viewmodel.clipName === 'spin') this.viewmodel.stopClip();
+    }
     // knuckle rounds come back on their own, one at a time, while not firing
     if (def.regen && !this.reloading && !this.switching) {
       const held = s.mag + (s.chambered ? 1 : 0);
@@ -970,6 +1017,12 @@ export class WeaponSystem {
     // (nor while the knife is out: melee.js has the buttons then)
     const live = !this.holstered && !input.frozen && input.enabled !== false && this.debugMode === null && !this.ctx.peek('orbital')?.aiming;
     st.ads = live ? input.ads || player?.adsRequested === true : this.debugMode === 'ads';
+    // VOLTMAUL / KAGEBLADE: their kits have FIRE, AIM and R
+    if (def.kit) {
+      const kit = def.maul ? this.maul : this.blade;
+      kit.control(dt, input, live && !this.switching);
+      st.ads = false;
+    }
     // the grapple revolver: the aim button throws the hook (press again to let go)
     if (def.grapple) {
       const adsNow = live && !!input.ads;
@@ -1035,7 +1088,7 @@ export class WeaponSystem {
 
     // ---- input -----------------------------------------------------------
     if (live) {
-      if (input.actionPressed('reload')) this.reload();
+      if (input.actionPressed('reload') && !def.kit) this.reload();
       if (input.pressed('KeyB')) this.cycleFireMode();
       if (input.pressed('KeyI')) this.inspect();
       // Fixed slots: 1 the secondary, 2 the primary (3 the knife, see knife.js).
@@ -1046,10 +1099,12 @@ export class WeaponSystem {
       if (this._swapWant > 0) {
         this._swapWant = this.setWeapon(this.loadout.other(this.activeId)) ? 0 : this._swapWant - dt;
       }
-      this._runTrigger(dt, input.fire, input.firePressed, def, s);
-      st.trigger = input.fire && this.canFire();
-      // Auto-reload on a dry trigger pull, like every modern shooter.
-      if (input.firePressed && st.empty) this.reload();
+      if (!def.kit) {
+        this._runTrigger(dt, input.fire, input.firePressed, def, s);
+        st.trigger = input.fire && this.canFire();
+        // Auto-reload on a dry trigger pull, like every modern shooter.
+        if (input.firePressed && st.empty) this.reload();
+      } else st.trigger = false;
     } else if (this._charge > 0) {
       this._charge = 0;
       this.ctx.events.emit('weapon:charge', { on: false, weapon: def.id });

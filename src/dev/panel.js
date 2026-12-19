@@ -126,7 +126,7 @@ export class DevPanel {
 
     const wr = this._row('WEAPON');
     const wp = c.peek('weapons');
-    for (const id of ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'pistol', 'hook']) {
+    for (const id of ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook']) {
       this._b(wr, id.toUpperCase(), () => wp.setWeaponImmediate(id), wp?.activeId === id, `weapon-${id}`);
     }
 
@@ -155,7 +155,7 @@ export class DevPanel {
       this.dummy?.setAlive(true);
     });
     const dw = this._row('DUMMY GUN');
-    for (const id of ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'pistol', 'hook']) {
+    for (const id of ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook']) {
       this._b(dw, id.toUpperCase(), () => this.dummy?.setWeapon(id), this.dummy?.weapon === id);
     }
 
