@@ -1007,7 +1007,7 @@ WEAPON_DEFS.blade = {
   spreadPerShot: 0,
   spreadMax: 0,
   spreadDecay: 6,
-  altLabel: 'FLASH',
+  altLabel: 'DEFLECT',
   dashLabel: 'DASH',
   moveScale: 1.04, // light: a little quicker on the feet
   recoil: { ...WEAPON_DEFS.pistol.recoil, pitch: 0.0, yaw: 0.0, kickBack: 0.0, kickUp: 0.0, roll: 0.0, punch: 0.3, weight: 1,

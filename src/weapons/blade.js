@@ -1,46 +1,53 @@
 /**
- * KAGEBLADE: a katana held in two hands (the gameplay; the model is
- * maul-model.js bladeBody, the cuts' light fx/blade.js).
+ * KAGEBLADE: a katana in two hands (the gameplay; the model is
+ * maul-model.js bladeBody, the light fx/blade.js).
  *
- *   FIRE        a three-cut chain, each 40 (0.28 s apart, the chain resets
- *               after 0.7 s): up from the lower right, a wide flat cut from
- *               behind the left shoulder, then down from the raised right; the
- *               third also throws a red crescent 10 m ahead (40)
- *   AIM         VERTICAL FLASH: overhead, both hands, straight down: a tall
- *               wave 15 m ahead (85), every 4 s
- *   SKILL 1 (Z) PARRY: 0.3 s, everything from ahead (120 deg) is blocked by the
- *               host. A block: 0.3 s of slow motion on my screen, then a dash
- *               to whoever it was (anywhere in sight) ending in a downward cut
- *               (100). A parry that blocks nothing: none for 2.5 s
- *   SKILL 2 (T) LUNGE: a 10 m dash through them; 0.3 s later the red line it
- *               leaves bursts (80 to everyone on it), cooldown 6 s
- *   ULT (G)     MUEIKEN: the sword goes up, my shadows cut every enemy within
- *               20 m in sight, it comes down, is sheathed: every cut bursts (150)
+ *   FIRE        a three-cut chain, each 40: up from the lower right, flat from
+ *               the left shoulder, down from the raised right. Each cut is a
+ *               held wind-up and a snap; the third also throws a crescent (40)
+ *   AIM (hold)  DEFLECT: the blade turns everything from ahead (the host blocks
+ *               it). A 2 s gauge drains while held. Blocked in the first 0.22 s:
+ *               the shot goes back to whoever fired it (35)
+ *   SKILL 1 (Z) GALE STEP: 3 charges, a 9 m dash that cuts all on its line (55).
+ *               It leaves an afterimage that bots shoot for 0.7 s. A kill within
+ *               0.8 s of a dash gives the charge back
+ *   SKILL 2 (T) KAGETSUKI: hold to draw it out (0.25..0.8 s), let go: a huge
+ *               black-red crescent flies 34 m, through everyone (70..130)
+ *   ULT (G)     MUEIKEN: focus. For up to 5 s every enemy in view gets a mark
+ *               that grows (25 + 110 / s, up to 260). FIRE (or G, or time)
+ *               draws: one flash, the blade is sheathed, every mark bursts
+ *   PASSIVE     the host gives back 20 % of blade damage dealt, +30 on a kill
  *
- * The cuts are ability claims (abilities.js BLADE_ABILITIES); the parry is
- * the host's call (party/match `_guarded`), told back to the parrier.
+ * The cuts are ability claims (abilities.js); the deflect is the host's call
+ * (party/match `_hostParry`), told back to the deflector.
  */
 import * as THREE from 'three';
 import { foes } from './maul.js';
 
 export const BLADE = {
-  reach: 2.6, arc: 1.5, combo: 40, comboGap: 0.28, comboReset: 0.7, strikeDelay: 0.07,
-  wave: 40, waveRange: 10, waveSpeed: 34, waveHalf: 1.5,
-  chop: 85, chopRange: 15, chopSpeed: 40, chopHalf: 0.8, chopCd: 4, chopWind: 0.3,
-  parryT: 0.3, parryLock: 2.5, cone: 0.5, slowT: 0.3, slowScale: 0.25,
-  counter: 100, counterRange: 60, counterReach: 3.5,
-  lungeDist: 10, lungeTime: 0.18, lungeCarry: 5, lunge: 80, lungeCd: 6, lungeDelay: 0.3, lungeHalf: 1.3,
-  ult: 150, ultRange: 20, ultMax: 6, ultGap: 0.12, ultLead: 0.35,
+  reach: 2.7, arc: 1.6, combo: 40, wind: 0.1, comboGap: 0.34, comboReset: 0.8,
+  wave: 40, waveRange: 12, waveSpeed: 38, waveHalf: 1.6,
+  gauge: 2, gaugeRegen: 1, gaugeDelay: 0.5, perfect: 0.22, reflect: 35, cone: 0.35,
+  dashCharges: 3, dashRecharge: 3.5, dashDist: 9, dashTime: 0.16, dashCarry: 6, dash: 55, dashHalf: 1.5, dashRefund: 0.8, decoy: 0.7,
+  moonMin: 0.25, moonFull: 0.8, moonLo: 70, moonHi: 130, moonRange: 34, moonSpeed: 44, moonHalf: 3.2, moonCd: 7,
+  focusT: 5, markBase: 25, markRate: 110, markMax: 260, ultRange: 40, ultMax: 8, ultView: 0.62, releaseT: 0.5,
+  heal: 0.2, killHeal: 30,
 };
 
 export const BLADE_ABILITIES = {
   slash: { damage: BLADE.combo, maxClaim: BLADE.reach + 2.2, cycleTime: 0.01, pellets: 1 },
-  wave: { damage: BLADE.wave, maxClaim: BLADE.waveRange + 4, cycleTime: 0.01, pellets: 4, pierce: true },
-  chop: { damage: BLADE.chop, maxClaim: BLADE.chopRange + 4, cycleTime: 0.01, pellets: 4, pierce: true },
-  counter: { damage: BLADE.counter, maxClaim: BLADE.counterReach + 3, cycleTime: 0.01, pellets: 1, pierce: true },
-  lunge: { damage: BLADE.lunge, maxClaim: BLADE.lungeDist + 5, cycleTime: 0.01, pellets: 4, pierce: true },
-  mueiken: { damage: BLADE.ult, maxClaim: BLADE.ultRange + 12, cycleTime: 0.01, pellets: BLADE.ultMax, pierce: true },
+  wave: { damage: BLADE.wave, maxClaim: BLADE.waveRange + 4, cycleTime: 0.01, pellets: 6, pierce: true },
+  kdash: { damage: BLADE.dash, maxClaim: BLADE.dashDist + 5, cycleTime: 0.01, pellets: 6, pierce: true },
+  reflect: { damage: BLADE.reflect, maxClaim: 120, cycleTime: 0.01, pellets: 4, pierce: true },
+  kagetsuki: { damage: BLADE.moonHi, maxClaim: BLADE.moonRange + 6, cycleTime: 0.01, pellets: 8, pierce: true },
+  mueiken: { damage: BLADE.markMax, maxClaim: BLADE.ultRange + 12, cycleTime: 0.01, pellets: BLADE.ultMax, pierce: true },
 };
+
+/** Host: health a KAGEBLADE hit gives back to its owner (0 for any other weapon). */
+export function bladeHeal(weapon, amount, killed) {
+  if (!(weapon in BLADE_ABILITIES) || !(amount > 0)) return 0;
+  return Math.round(amount * BLADE.heal + (killed ? BLADE.killHeal : 0));
+}
 
 const _d = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -48,12 +55,11 @@ const _b = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
-const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-/** the three cuts: viewmodel clip, the light's angle on screen (rad) and sweep */
+/** the three cuts: viewmodel clip and the cut's angle on screen (for the light) */
 const CUTS = [
-  { clip: 'cut1', dir: 2.36, sweep: 1 },
-  { clip: 'cut2', dir: Math.PI, sweep: -1 },
-  { clip: 'cut3', dir: -2.36, sweep: 1 },
+  { clip: 'cut1', dir: 2.5 },
+  { clip: 'cut2', dir: Math.PI },
+  { clip: 'cut3', dir: -2.4 },
 ];
 
 export class BladeKit {
@@ -62,28 +68,29 @@ export class BladeKit {
     this.slashLeft = 0;
     this.step = 0; // the next cut of the chain (0..2)
     this.sinceCut = 9;
-    this.chopLeft = 0;
-    this.parryLeft = 0;
-    this.lockLeft = 0;
-    this.lungeLeft = 0;
-    this.lunging = false;
-    this._blocked = false;
-    this._pending = []; // cuts that land a moment after the press { t, fn }
-    this.waves = []; // { pos, dir, r, left, speed, half, tall, dmg, id, hit }
-    this.lines = []; // lunge cut lines waiting to burst { t, a, b }
-    this.ultS = null; // MUEIKEN in progress
-    this._slowUntil = 0;
-    this._lungeSpec = { kind: 'lunge', dist: BLADE.lungeDist, time: BLADE.lungeTime, carry: BLADE.lungeCarry };
-    this._counterSpec = { kind: 'counter', dist: 4, time: 0.2, carry: 2 };
+    this.gauge = BLADE.gauge;
+    this._gaugeWait = 0;
+    this.deflecting = false;
+    this.deflectT = 0;
+    this.charges = BLADE.dashCharges;
+    this._recharge = 0;
+    this.dashing = false;
+    this._sinceDash = 9;
+    this.moonLeft = 0;
+    this.moonHold = -1; // >= 0 while T is held (drawing KAGETSUKI)
+    this.focus = null; // MUEIKEN focus { t, marks: Map(actor -> {actor, pos, dmg}) }
+    this.release = null; // MUEIKEN draw in progress
+    this._pending = [];
+    this.waves = [];
+    this._dashSpec = { kind: 'kdash', dist: BLADE.dashDist, time: BLADE.dashTime, carry: BLADE.dashCarry };
     this._foes = [];
-    this._from = new THREE.Vector3();
     this._fireEv = { weapon: { id: 'slash', label: 'KAGEBLADE' }, kind: 'slash', fx: false, melee: true, remote: false };
-    this.stats = { slashes: 0, hits: 0, waves: 0, waveHits: 0, chops: 0, chopHits: 0, parries: 0, blocks: 0, misses: 0, counters: 0, counterHits: 0, lunges: 0, lungeHits: 0, ults: 0, ultHits: 0 };
+    this.stats = { slashes: 0, hits: 0, waves: 0, waveHits: 0, blocks: 0, perfect: 0, reflects: 0, dashes: 0, dashHits: 0, refunds: 0, moons: 0, moonHits: 0, ults: 0, ultHits: 0 };
     const ev = ctx.events;
     this._off = [
-      ev.on('player:lunge', (e) => this._startLunge(e)),
-      ev.on('player:lunge-end', () => this._endLunge()),
-      ev.on('player:counter-end', () => this._counterCut()),
+      ev.on('player:kdash', (e) => this._startDash(e)),
+      ev.on('player:kdash-end', () => this._endDash()),
+      ev.on('damage:dealt', (e) => e?.killed && this._onKill()), // a kill the host confirmed
     ];
   }
 
@@ -91,26 +98,29 @@ export class BladeKit {
     return this.ctx.peek('physics');
   }
 
-  /** the parry window is open (the host blocks what comes from ahead) */
+  /** the deflect is up (the host blocks what comes from ahead) */
   get guarding() {
-    return this.parryLeft > 0;
+    return this.deflecting;
   }
 
   /** busy with a move that keeps the hands (no other attacks) */
   get busy() {
-    return !!this.ultS || this.lunging || this._countering;
+    return !!this.focus || !!this.release || this.dashing;
   }
 
   ui() {
-    const out = this._ui ??= { alt: 'FLASH', altEmpty: false, r: '—', rEmpty: true, s1: 'PARRY', s1k: 0, s1Empty: false, s2: 'LUNGE', s2k: 0, s2Empty: false, ult: 'MUEIKEN' };
-    out.alt = this.chopLeft > 0 ? `${Math.ceil(this.chopLeft)}` : 'FLASH';
-    out.altEmpty = this.chopLeft > 0;
-    out.s1k = this.lockLeft / BLADE.parryLock;
-    out.s1Empty = this.lockLeft > 0;
-    out.s1Left = this.lockLeft;
-    out.s2k = this.lungeLeft / BLADE.lungeCd;
-    out.s2Empty = this.lungeLeft > 0;
-    out.s2Left = this.lungeLeft;
+    const out = this._ui ??= { alt: 'DEFLECT', altEmpty: false, r: '—', rEmpty: true, s1: 'STEP', s1k: 0, s1Empty: false, s2: 'KAGETSUKI', s2k: 0, s2Empty: false, ult: 'MUEIKEN' };
+    out.alt = this.deflecting ? 'DEFLECT' : this.gauge < BLADE.gauge ? `${Math.round((100 * this.gauge) / BLADE.gauge)}%` : 'DEFLECT';
+    out.altEmpty = this.gauge < 0.25;
+    out.s1 = `STEP ${this.charges}`;
+    out.s1k = this.charges < BLADE.dashCharges ? 1 - this._recharge / BLADE.dashRecharge : 0;
+    out.s1Empty = this.charges <= 0;
+    out.s1Left = this.charges <= 0 ? BLADE.dashRecharge - this._recharge : 0;
+    out.s2 = this.moonHold >= 0 ? 'DRAW' : 'KAGETSUKI';
+    out.s2k = this.moonLeft / BLADE.moonCd;
+    out.s2Empty = this.moonLeft > 0;
+    out.s2Left = this.moonLeft;
+    out.ult = this.focus ? 'DRAW!' : 'MUEIKEN';
     return out;
   }
 
@@ -130,7 +140,7 @@ export class BladeKit {
   }
 
   _hit(actor, amount, point, id) {
-    this.ctx.events.emit('blade:hit', { point, power: amount >= 80 });
+    this.ctx.events.emit('blade:hit', { point, power: amount >= 80, id });
     this.ctx.events.emit('damage:dealt', {
       target: actor, amount, headshot: false, killed: false,
       point, weapon: id, shot: this._shots?.[id], melee: true,
@@ -141,19 +151,42 @@ export class BladeKit {
     const pl = this.ctx.peek('player');
     if (!pl || pl.dead) return;
     const mv = pl.movement;
-    if (!live) return;
-    if (this.ultS) return; // the hands are on MUEIKEN
+    if (!live) {
+      this._setDeflect(false);
+      return;
+    }
     const pressed = (a) => !!input.actionPressed?.(a);
-    // FIRE: the chain (held: it keeps cutting)
-    if (input.fire && this.slashLeft <= 0 && !this.lunging && !this._countering && !this._chopping) this.cut();
-    // AIM: the vertical flash
-    const alt = !!input.ads;
-    if (alt && !this._altPrev && this.chopLeft <= 0 && !this.lunging && !this._chopping) this.chop();
-    this._altPrev = alt;
-    if (pressed('skill1') && this.lockLeft <= 0 && this.parryLeft <= 0) this.parry();
-    if (pressed('skill2') && this.lungeLeft <= 0 && mv && !mv.galing && !mv.rewinding) this.lunge(mv);
     const wp = this.ctx.peek('weapons');
-    if (pressed('ult') && wp && wp.ult >= 1 && !this.lunging && !this._countering && this.ultimate()) wp.ult = 0;
+    // MUEIKEN focus: FIRE or G draws
+    if (this.focus) {
+      if ((input.fire && !this._fireAtFocus) || pressed('ult')) this._draw();
+      if (!input.fire) this._fireAtFocus = false;
+      return;
+    }
+    if (this.release) return;
+    // AIM held: deflect
+    this._setDeflect(!!input.ads && this.gauge > 0.05 && !this.dashing && this.moonHold < 0);
+    // FIRE: the chain (held: it keeps cutting)
+    if (input.fire && !this.deflecting && this.slashLeft <= 0 && !this.dashing && this.moonHold < 0) this.cut();
+    if (pressed('skill1') && this.charges > 0 && mv && !mv.galing && !mv.rewinding) this.dash(mv);
+    // T: hold to draw KAGETSUKI, let go to throw it
+    const t = !!input.action?.('skill2');
+    if (t && this.moonHold < 0 && this.moonLeft <= 0 && !this.dashing) {
+      this.moonHold = 0;
+      this._setDeflect(false);
+      this._vm()?.play('moonDraw');
+      this.ctx.events.emit('blade:moon-charge', { on: true });
+    }
+    if (this.moonHold >= 0) {
+      this.moonHold += dt;
+      this.ctx.events.emit('blade:moon-k', { k: Math.min(1, this.moonHold / BLADE.moonFull) });
+      if (!t || this.moonHold >= BLADE.moonFull + 0.6) this._moon();
+    }
+    if (pressed('ult') && wp && wp.ult >= 1 && !this.dashing && this.moonHold < 0) {
+      wp.ult = 0;
+      this._startFocus();
+      this._fireAtFocus = !!input.fire;
+    }
   }
 
   /* ------------------------------------------------------------ the chain */
@@ -164,19 +197,20 @@ export class BladeKit {
     const c = CUTS[step];
     this.step = (step + 1) % 3;
     this.sinceCut = 0;
-    this.slashLeft = BLADE.comboGap;
+    this.slashLeft = BLADE.comboGap + (step === 2 ? 0.08 : 0);
     this.stats.slashes++;
     this._vm()?.play(c.clip);
     this._emit('slash');
-    this.ctx.events.emit('blade:slash', { side: c.sweep, dir: c.dir, step });
-    this._later(BLADE.strikeDelay, () => {
+    this.ctx.events.emit('blade:wind', { step });
+    this._later(BLADE.wind, () => {
+      this.ctx.events.emit('blade:cut', { step, dir: c.dir });
       this._fan(BLADE.combo, 'slash');
-      if (step === 2) this._wave(false);
+      if (step === 2) this._wave({ id: 'wave', dmg: BLADE.wave, range: BLADE.waveRange, speed: BLADE.waveSpeed, half: BLADE.waveHalf, tilt: c.dir, big: false });
     });
     return true;
   }
 
-  /** a fan of rays across the cut, at the eye and a little lower: the nearest body takes it */
+  /** a fan of rays across the cut, at the eye and lower: the nearest body takes it */
   _fan(amount, id) {
     const eye = this.ctx.peek('player')?.eyePosition;
     const physics = this.physics;
@@ -201,31 +235,28 @@ export class BladeKit {
     if (!best) return null;
     this.stats.hits++;
     this._hit(best.actor, amount, best.point, id);
-    // a beat of hit-stop: the hands hang on the cut
+    // hit-stop: the hands hang on the cut
     const vm = this._vm();
-    if (vm?.clip) vm.clipT = Math.max(0, vm.clipT - 0.05);
+    if (vm?.clip) vm.clipT = Math.max(0, vm.clipT - 0.06);
+    this.ctx.events.emit('blade:hitstop', { t: 0.06 });
     return best;
   }
 
-  /** a travelling cut of light: flat (the third cut) or tall (the vertical flash) */
-  _wave(tall) {
+  /** a travelling crescent: the third cut's (small) or KAGETSUKI (huge) */
+  _wave(o) {
     const eye = this.ctx.peek('player')?.eyePosition;
     if (!eye) return;
     this.ctx.camera.getWorldDirection(_f);
-    const id = tall ? 'chop' : 'wave';
-    this._emit(id);
+    this._emit(o.id);
     const w = {
-      pos: eye.clone().addScaledVector(UP, -0.25), dir: _f.clone(), left: tall ? BLADE.chopRange : BLADE.waveRange,
-      speed: tall ? BLADE.chopSpeed : BLADE.waveSpeed, half: tall ? BLADE.chopHalf : BLADE.waveHalf,
-      tall, dmg: tall ? BLADE.chop : BLADE.wave, id, hit: new Set(),
+      pos: eye.clone().addScaledVector(UP, o.big ? -0.35 : -0.2), dir: _f.clone(), left: o.range,
+      speed: o.speed, half: o.half, tall: o.big ? 1.8 : 1.3, dmg: o.dmg, id: o.id, hit: new Set(),
     };
     w.r = new THREE.Vector3().crossVectors(w.dir, UP);
     if (w.r.lengthSq() < 1e-4) w.r.set(1, 0, 0);
     w.r.normalize();
     this.waves.push(w);
-    if (tall) this.stats.chops++;
-    else this.stats.waves++;
-    this.ctx.events.emit('blade:wave', { pos: w.pos, dir: w.dir, tall, range: w.left, speed: w.speed });
+    this.ctx.events.emit('blade:wave', { pos: w.pos, dir: w.dir, big: !!o.big, range: w.left, speed: w.speed, half: w.half, tilt: o.tilt ?? Math.PI, k: o.k ?? 1 });
   }
 
   _stepWaves(dt) {
@@ -245,221 +276,228 @@ export class BladeKit {
         if (along < -0.6 || along > run + 0.6) continue;
         const side = Math.abs(_a.dot(w.r));
         const up = _a.y - along * w.dir.y;
-        if (side > w.half) continue;
-        if (w.tall ? Math.abs(up) > 2.4 : up < -1.4 || up > 1.4) continue;
+        if (side > w.half || up < -w.tall || up > w.tall) continue;
         w.hit.add(f.actor);
-        if (w.tall) this.stats.chopHits++;
+        if (w.id === 'kagetsuki') this.stats.moonHits++;
         else this.stats.waveHits++;
         this._hit(f.actor, w.dmg, new THREE.Vector3(q.x, q.y + 1.1, q.z), w.id);
       }
       w.pos.copy(_b);
       w.left -= run;
-      if (h?.hit || w.left <= 1e-3) this.waves.splice(i, 1);
+      if (h?.hit || w.left <= 1e-3) {
+        this.waves.splice(i, 1);
+        if (h?.hit) this.ctx.events.emit('blade:wave-wall', { point: h.point?.clone?.() ?? w.pos.clone(), big: w.id === 'kagetsuki' });
+      }
     }
   }
 
-  /* ------------------------------------------------------------ the vertical flash */
+  /* ------------------------------------------------------------ deflect */
 
-  chop() {
-    this.chopLeft = BLADE.chopCd;
-    this._chopping = true;
-    this._vm()?.play('chop');
-    this.ctx.events.emit('blade:chop-wind', {});
-    this._later(BLADE.chopWind, () => {
-      this._chopping = false;
-      this.ctx.events.emit('blade:slash', { side: 1, dir: -Math.PI / 2, step: 3, tall: true });
-      this._fan(BLADE.chop, 'chop') || null;
-      this._wave(true);
-    });
-    return true;
+  _setDeflect(on) {
+    if (on === this.deflecting) return;
+    this.deflecting = on;
+    this.deflectT = 0;
+    if (on) {
+      this._vm()?.play('guard');
+      this._emit('parry');
+    } else {
+      const vm = this._vm();
+      if (vm?.clipName?.startsWith('guard') && vm.clipName !== 'guardOut') vm.play('guardOut');
+    }
+    this.ctx.events.emit('blade:deflect', { on });
   }
 
-  /* ------------------------------------------------------------ parry and the counter */
-
-  parry() {
-    this.parryLeft = BLADE.parryT;
-    this._blocked = false;
-    this.stats.parries++;
-    this._vm()?.play('parry');
-    this.ctx.events.emit('blade:parry', { on: true });
-    this._emit('parry');
-  }
-
-  /** the host says the parry blocked something from `from` (their eye) */
+  /** the host says the deflect turned a hit from `from` (their eye) */
   onParried(from) {
-    const first = !this._blocked;
-    this._blocked = true;
     this.stats.blocks++;
-    this.lockLeft = 0;
-    this.parryLeft = Math.max(this.parryLeft, 0.12); // a burst keeps being blocked
-    this.ctx.events.emit('blade:block', { from });
-    if (!first || this._countering || this.ultS) return;
-    if (Array.isArray(from) && from.every(Number.isFinite)) this._from.fromArray(from);
-    else return;
-    // slow motion on my screen only, then the dash
-    const t = this.ctx.time;
-    if (t) {
-      t.slow = BLADE.slowScale;
-      this._slowUntil = now() + BLADE.slowT;
-    }
-    this._counterWait = true;
-  }
-
-  _endSlow() {
-    const t = this.ctx.time;
-    if (t) t.slow = 1;
-    this._slowUntil = 0;
-  }
-
-  /** after the slow motion: dash to whoever it was, if they are in sight */
-  _counterGo() {
-    this._counterWait = false;
-    const pl = this.ctx.peek('player');
-    const mv = pl?.movement;
-    const eye = pl?.eyePosition;
-    const physics = this.physics;
-    if (!mv || !eye || pl.dead) return;
-    _d.copy(this._from).sub(eye);
-    const dist = _d.length();
-    if (dist > BLADE.counterRange || dist < 1e-3) return;
-    if (physics && !physics.lineOfSight(eye, this._from)) return;
-    // face them
-    mv.yaw = Math.atan2(-_d.x, -_d.z);
-    mv.pitch = Math.max(-0.6, Math.min(0.6, Math.atan2(_d.y, Math.hypot(_d.x, _d.z))));
-    this.stats.counters++;
-    this._countering = true;
-    this._emit('counter');
-    this._vm()?.play('chop');
-    this.ctx.events.emit('blade:counter', { from: pl.position.clone(), to: this._from.clone() });
-    const go = dist - 1.6;
-    if (go < 0.6 || !mv._startGale) return this._counterCut();
-    this._counterSpec.dist = go;
-    this._counterSpec.time = Math.min(0.3, Math.max(0.1, go / 70));
-    mv._startGale(this._counterSpec, this.ctx.time.elapsed);
-  }
-
-  /** arrived: the downward cut on the nearest one ahead */
-  _counterCut() {
-    if (!this._countering) return;
-    this._countering = false;
-    const eye = this.ctx.peek('player')?.eyePosition;
-    if (!eye) return;
+    const perfect = this.deflectT <= BLADE.perfect;
+    this.gauge = Math.max(0, this.gauge - 0.12); // each turned shot costs a little
+    this.ctx.events.emit('blade:block', { from, perfect });
+    const vm = this._vm();
+    if (vm && this.deflecting) vm.play(this.stats.blocks % 2 ? 'guardHitA' : 'guardHitB');
+    if (!perfect || !Array.isArray(from) || !from.every(Number.isFinite)) return;
+    this.stats.perfect++;
+    // the shot goes back: whoever stands nearest the point it came from
     let best = null;
     for (const f of foes(this.ctx, this._foes)) {
-      const d = Math.hypot(f.pos.x - eye.x, f.pos.y + 1 - eye.y, f.pos.z - eye.z);
-      if (d <= BLADE.counterReach && (!best || d < best.d)) best = { d, f };
+      const d = Math.hypot(f.pos.x - from[0], f.pos.y + 1.4 - from[1], f.pos.z - from[2]);
+      if (d < 2.5 && (!best || d < best.d)) best = { d, f };
     }
-    this.ctx.events.emit('blade:slash', { side: 1, dir: -Math.PI / 2, step: 3, tall: true, power: true });
     if (!best) return;
-    this.stats.counterHits++;
+    this.stats.reflects++;
     const q = best.f.pos;
-    this._hit(best.f.actor, BLADE.counter, new THREE.Vector3(q.x, q.y + 1.2, q.z), 'counter');
+    this._emit('reflect');
+    const eye = this.ctx.peek('player')?.eyePosition;
+    this.ctx.events.emit('blade:reflect', { from: eye?.clone(), to: new THREE.Vector3(q.x, q.y + 1.3, q.z) });
+    this._hit(best.f.actor, BLADE.reflect, new THREE.Vector3(q.x, q.y + 1.3, q.z), 'reflect');
   }
 
-  /* ------------------------------------------------------------ lunge */
+  /* ------------------------------------------------------------ gale step */
 
-  lunge(mv) {
-    if (this.lungeLeft > 0 || !mv?._startGale) return false;
-    // a parry still open from this press does not count as a miss
-    if (this.parryLeft > 0 && !this._blocked) {
-      this.parryLeft = 0;
-      this._noMiss = true;
-    }
-    this.lungeLeft = BLADE.lungeCd;
-    mv._startGale(this._lungeSpec, this.ctx.time.elapsed);
+  dash(mv) {
+    if (this.charges <= 0 || !mv?._startGale) return false;
+    this._setDeflect(false);
+    this.charges--;
+    // (flat: along the look on the ground, a little up and down in the air)
+    mv._startGale(this._dashSpec, this.ctx.time.elapsed);
     return true;
   }
 
-  _startLunge(e) {
-    this.lunging = true;
-    this.stats.lunges++;
-    this._lungeFrom = new THREE.Vector3(e.from.x, e.from.y, e.from.z);
+  _startDash(e) {
+    this.dashing = true;
+    this.stats.dashes++;
+    this._dashFrom = new THREE.Vector3(e.from.x, e.from.y, e.from.z);
+    this._dashHit = new Set();
     this._ghostT = 0;
-    this._vm()?.play('lunge');
-    this._emit('lunge');
-    this.ctx.events.emit('blade:lunge', { from: e.from });
+    this._sinceDash = 0;
+    this._vm()?.play('dash');
+    this._emit('kdash');
+    const pl = this.ctx.peek('player');
+    this.ctx.events.emit('blade:kdash', { from: this._dashFrom.clone(), yaw: pl?.movement?.yaw ?? 0 });
+    this.ctx.events.emit('blade:decoy', { pos: this._dashFrom.clone(), yaw: pl?.movement?.yaw ?? 0, t: BLADE.decoy });
   }
 
-  _endLunge() {
-    if (!this.lunging) return;
-    this.lunging = false;
-    const to = this.ctx.peek('player')?.position;
-    if (!to || !this._lungeFrom) return;
-    const line = { t: BLADE.lungeDelay, a: this._lungeFrom, b: to.clone() };
-    this.lines.push(line);
-    this.ctx.events.emit('blade:cutline', { a: line.a, b: line.b, delay: BLADE.lungeDelay });
-  }
-
-  /** the red line bursts: everyone near it */
-  _burstLine(line) {
-    this.ctx.events.emit('blade:cutburst', { a: line.a, b: line.b });
-    _d.subVectors(line.b, line.a);
+  /** everyone along the line just run, cut on the way (each once) */
+  _dashCuts(a, b) {
+    _d.subVectors(b, a);
     const len2 = Math.max(1e-6, _d.lengthSq());
     for (const f of foes(this.ctx, this._foes)) {
+      if (this._dashHit.has(f.actor)) continue;
       const q = f.pos;
-      _a.set(q.x, q.y, q.z).sub(line.a);
+      _a.set(q.x, q.y, q.z).sub(a);
       const k = Math.max(0, Math.min(1, _a.dot(_d) / len2));
-      _b.copy(line.a).addScaledVector(_d, k);
+      _b.copy(a).addScaledVector(_d, k);
       const dx = q.x - _b.x, dz = q.z - _b.z, dy = q.y - _b.y;
-      if (Math.hypot(dx, dz) > BLADE.lungeHalf || dy < -1.6 || dy > 1.6) continue;
-      this.stats.lungeHits++;
-      this._hit(f.actor, BLADE.lunge, new THREE.Vector3(q.x, q.y + 1.1, q.z), 'lunge');
+      if (Math.hypot(dx, dz) > BLADE.dashHalf || dy < -1.8 || dy > 1.8) continue;
+      this._dashHit.add(f.actor);
+      this.stats.dashHits++;
+      this._hit(f.actor, BLADE.dash, new THREE.Vector3(q.x, q.y + 1.1, q.z), 'kdash');
     }
+  }
+
+  _endDash() {
+    if (!this.dashing) return;
+    this.dashing = false;
+    const to = this.ctx.peek('player')?.position;
+    if (to && this._dashFrom) {
+      this._dashCuts(this._dashFrom, to);
+      this.ctx.events.emit('blade:kdash-end', { a: this._dashFrom.clone(), b: to.clone() });
+    }
+  }
+
+  _onKill() {
+    // a kill right after a step gives the charge back
+    if (this._sinceDash <= BLADE.dashRefund && this.charges < BLADE.dashCharges) {
+      this.charges++;
+      this.stats.refunds++;
+      this.ctx.events.emit('blade:refund', {});
+    }
+  }
+
+  /* ------------------------------------------------------------ KAGETSUKI */
+
+  _moon() {
+    const held = this.moonHold;
+    this.moonHold = -1;
+    this.ctx.events.emit('blade:moon-charge', { on: false });
+    if (held < BLADE.moonMin) {
+      // let go too soon: nothing thrown, no cooldown
+      const vm = this._vm();
+      if (vm?.clipName === 'moonDraw') vm.play('guardOut');
+      return;
+    }
+    const k = Math.min(1, (held - BLADE.moonMin) / (BLADE.moonFull - BLADE.moonMin));
+    this.moonLeft = BLADE.moonCd;
+    this.stats.moons++;
+    this._vm()?.play('moonCut');
+    this._later(0.06, () => {
+      this.ctx.events.emit('blade:cut', { step: 4, dir: 2.75, big: true });
+      this._wave({
+        id: 'kagetsuki', dmg: Math.round(BLADE.moonLo + (BLADE.moonHi - BLADE.moonLo) * k), range: BLADE.moonRange,
+        speed: BLADE.moonSpeed, half: BLADE.moonHalf * (0.75 + 0.25 * k), tilt: 2.75, big: true, k,
+      });
+    });
   }
 
   /* ------------------------------------------------------------ MUEIKEN */
 
-  ultimate() {
-    const pl = this.ctx.peek('player');
-    const eye = pl?.eyePosition;
-    const physics = this.physics;
-    if (!eye) return false;
-    const list = [];
-    for (const f of foes(this.ctx, this._foes)) {
-      const q = f.pos;
-      const d = Math.hypot(q.x - eye.x, q.y + 1 - eye.y, q.z - eye.z);
-      if (d > BLADE.ultRange) continue;
-      _b.set(q.x, q.y + 1.1, q.z);
-      if (physics && !physics.lineOfSight(eye, _b)) continue;
-      list.push({ d, actor: f.actor, pos: q });
-    }
-    if (!list.length) {
-      this.ctx.events.emit('blade:ult-none', {});
-      return false;
-    }
-    list.sort((a, b) => a.d - b.d);
-    list.length = Math.min(list.length, BLADE.ultMax);
+  _startFocus() {
+    this._setDeflect(false);
     this.stats.ults++;
-    const n = list.length;
-    this.ultS = { t: 0, targets: list, next: 0, catchAt: BLADE.ultLead + n * BLADE.ultGap + 0.25, burstAt: 0, caught: false };
-    this.ultS.burstAt = this.ultS.catchAt + 0.45;
-    this._vm()?.play('ultThrow');
-    this.ctx.events.emit('blade:ult', { n });
-    return true;
+    this.focus = { t: 0, marks: new Map() };
+    this._vm()?.play('focus');
+    const mv = this.ctx.peek('player')?.movement;
+    if (mv) mv.skillScale = 0.55;
+    this.ctx.events.emit('blade:focus', { on: true });
   }
 
-  _stepUlt(dt) {
-    const u = this.ultS;
-    u.t += dt;
-    while (u.next < u.targets.length && u.t >= BLADE.ultLead + u.next * BLADE.ultGap) {
-      const tg = u.targets[u.next++];
-      this.ctx.events.emit('blade:ult-cut', { pos: tg.pos.clone(), i: u.next - 1 });
+  /** marks: every enemy in view and sight grows its mark while the focus lasts */
+  _stepFocus(dt) {
+    const F = this.focus;
+    F.t += dt;
+    const eye = this.ctx.peek('player')?.eyePosition;
+    const physics = this.physics;
+    if (eye) {
+      this.ctx.camera.getWorldDirection(_f);
+      const seen = new Set();
+      for (const f of foes(this.ctx, this._foes)) {
+        const q = f.pos;
+        _a.set(q.x, q.y + 1.1, q.z);
+        _d.subVectors(_a, eye);
+        const d = _d.length();
+        if (d > BLADE.ultRange || d < 1e-3) continue;
+        if (_d.dot(_f) / d < BLADE.ultView) continue;
+        if (physics && !physics.lineOfSight(eye, _a)) continue;
+        seen.add(f.actor);
+        let m = F.marks.get(f.actor);
+        if (!m) {
+          if (F.marks.size >= BLADE.ultMax) continue;
+          F.marks.set(f.actor, (m = { actor: f.actor, pos: new THREE.Vector3(), dmg: BLADE.markBase, seen: true }));
+          this.ctx.events.emit('blade:mark', { actor: f.actor });
+        }
+        m.pos.copy(_a);
+        m.seen = true;
+        m.dmg = Math.min(BLADE.markMax, m.dmg + BLADE.markRate * dt);
+      }
+      for (const m of F.marks.values()) if (!seen.has(m.actor)) m.seen = false;
     }
-    if (!u.caught && u.t >= u.catchAt) {
-      u.caught = true;
-      this._vm()?.play('ultCatch');
-    }
-    if (u.t >= u.burstAt) {
-      this.ultS = null;
+    if (F.t >= BLADE.focusT) this._draw();
+  }
+
+  /** draw: one flash across every mark in sight, the blade sheathed, they burst */
+  _draw() {
+    const F = this.focus;
+    if (!F) return;
+    this.focus = null;
+    const mv = this.ctx.peek('player')?.movement;
+    if (mv) mv.skillScale = 1;
+    const targets = [...F.marks.values()].filter((m) => m.seen);
+    this.ctx.events.emit('blade:focus', { on: false });
+    this._vm()?.play('iai');
+    this.release = { t: 0, targets, burst: false };
+    this.ctx.events.emit('blade:iai', { targets: targets.map((m) => m.pos.clone()) });
+  }
+
+  _stepRelease(dt) {
+    const R = this.release;
+    R.t += dt;
+    if (!R.burst && R.t >= BLADE.releaseT) {
+      R.burst = true;
       this._emit('mueiken');
       this.ctx.events.emit('blade:sheathe', {});
-      for (const tg of u.targets) {
+      for (const m of R.targets) {
         this.stats.ultHits++;
-        const q = tg.pos;
-        this.ctx.events.emit('blade:ult-burst', { pos: new THREE.Vector3(q.x, q.y + 1.1, q.z) });
-        this._hit(tg.actor, BLADE.ult, new THREE.Vector3(q.x, q.y + 1.1, q.z), 'mueiken');
+        this.ctx.events.emit('blade:ult-burst', { pos: m.pos.clone(), dmg: m.dmg });
+        this._hit(m.actor, Math.round(m.dmg), m.pos.clone(), 'mueiken');
       }
     }
+    if (R.t >= BLADE.releaseT + 0.35) this.release = null;
+  }
+
+  /** the marks for the HUD: [{ pos, k }] (k 0..1 of a kill on 100 HP) */
+  marks() {
+    if (!this.focus) return null;
+    return this.focus.marks;
   }
 
   /* ------------------------------------------------------------ time */
@@ -474,27 +512,26 @@ export class BladeKit {
       this.reset();
       return;
     }
-    if (this._slowUntil && now() >= this._slowUntil) {
-      this._endSlow();
-      if (this._counterWait) this._counterGo();
-    }
     this.sinceCut += dt;
+    this._sinceDash += dt;
     if (this.slashLeft > 0) this.slashLeft -= dt;
-    if (this.chopLeft > 0) this.chopLeft = Math.max(0, this.chopLeft - dt);
-    if (this.lungeLeft > 0) this.lungeLeft = Math.max(0, this.lungeLeft - dt);
-    if (this.lockLeft > 0) this.lockLeft = Math.max(0, this.lockLeft - dt);
-    if (this.parryLeft > 0) {
-      this.parryLeft -= dt;
-      if (this.parryLeft <= 0) {
-        this.parryLeft = 0;
-        this.ctx.events.emit('blade:parry', { on: false });
-        if (!this._blocked && !this._noMiss) {
-          this.lockLeft = BLADE.parryLock;
-          this.stats.misses++;
-        }
-        this._noMiss = false;
+    if (this.moonLeft > 0) this.moonLeft = Math.max(0, this.moonLeft - dt);
+    // the deflect gauge
+    if (this.deflecting) {
+      this.deflectT += dt;
+      this.gauge = Math.max(0, this.gauge - dt);
+      this._gaugeWait = BLADE.gaugeDelay;
+      if (this.gauge <= 0.05) this._setDeflect(false);
+    } else if (this._gaugeWait > 0) this._gaugeWait -= dt;
+    else this.gauge = Math.min(BLADE.gauge, this.gauge + BLADE.gaugeRegen * dt);
+    // the step charges
+    if (this.charges < BLADE.dashCharges) {
+      this._recharge += dt;
+      if (this._recharge >= BLADE.dashRecharge) {
+        this._recharge = 0;
+        this.charges++;
       }
-    }
+    } else this._recharge = 0;
     for (let i = this._pending.length - 1; i >= 0; i--) {
       const p = this._pending[i];
       p.t -= dt;
@@ -503,58 +540,54 @@ export class BladeKit {
       p.fn();
     }
     if (this.waves.length) this._stepWaves(dt);
-    for (let i = this.lines.length - 1; i >= 0; i--) {
-      const l = this.lines[i];
-      l.t -= dt;
-      if (l.t > 0) continue;
-      this.lines.splice(i, 1);
-      this._burstLine(l);
-    }
-    if (this.lunging) {
-      // dark afterimages along the dash
+    if (this.dashing) {
+      // cut on the way (not only at the end), and dark afterimages
+      const to = pl?.position;
+      if (to && this._dashFrom) this._dashCuts(this._dashFrom, to);
       this._ghostT -= dt;
-      if (this._ghostT <= 0 && pl?.position) {
-        this._ghostT = 0.04;
-        this.ctx.events.emit('blade:ghost', { pos: pl.position.clone(), yaw: pl.movement?.yaw ?? 0 });
+      if (this._ghostT <= 0 && to) {
+        this._ghostT = 0.035;
+        this.ctx.events.emit('blade:ghost', { pos: to.clone(), yaw: pl.movement?.yaw ?? 0 });
       }
-      if (pl?.movement && !pl.movement.galing) this._endLunge();
+      if (pl?.movement && !pl.movement.galing) this._endDash();
     }
-    if (this._countering && pl?.movement && !pl.movement.galing && this._counterStarted) this._counterCut();
-    this._counterStarted = this._countering;
-    if (this.ultS) this._stepUlt(dt);
+    if (this.focus) this._stepFocus(dt);
+    if (this.release) this._stepRelease(dt);
   }
 
   reset() {
-    this.parryLeft = 0;
-    this.lunging = false;
-    this._countering = false;
-    this._counterWait = false;
-    this._chopping = false;
-    this._altPrev = false;
+    this._setDeflect(false);
+    this.dashing = false;
+    this.moonHold = -1;
     this._pending.length = 0;
     this.waves.length = 0;
-    this.lines.length = 0;
-    this.ultS = null;
-    if (this._slowUntil) this._endSlow();
+    if (this.focus) {
+      this.focus = null;
+      this.ctx.events.emit('blade:focus', { on: false });
+    }
+    this.release = null;
+    const mv = this.ctx.peek('player')?.movement;
+    if (mv) mv.skillScale = 1;
   }
 
   refill() {
     this.reset();
-    this.lockLeft = 0;
-    this.lungeLeft = 0;
+    this.gauge = BLADE.gauge;
+    this.charges = BLADE.dashCharges;
+    this._recharge = 0;
+    this.moonLeft = 0;
     this.slashLeft = 0;
-    this.chopLeft = 0;
     this.step = 0;
   }
 
   dispose() {
-    if (this._slowUntil) this._endSlow();
+    this.reset();
     for (const off of this._off) off?.();
   }
 }
 
 /**
- * Host: does `target`'s guard (a parry, a spinning hammer) stop a hit from
+ * Host: does `target`'s guard (the deflect, a spinning hammer) stop a hit from
  * `from`? `yaw` the way they face, `pos` their feet.
  */
 export function guardFaces(pos, yaw, from) {

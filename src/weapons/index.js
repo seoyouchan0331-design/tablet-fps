@@ -459,6 +459,33 @@ export class WeaponSystem {
     return true;
   }
 
+  /** KAGEBLADE's blade body mesh in the viewmodel (its space: blade along +y from the guard). */
+  _bladeBody() {
+    const w = this.viewmodel?.active;
+    if (!w || this.activeId !== 'blade') return null;
+    if (this._bodyOf === w) return this._body;
+    let body = null;
+    w.group?.traverse((o) => {
+      if (body || !o.isMesh || !o.geometry) return;
+      o.geometry.computeBoundingBox?.();
+      const bb = o.geometry.boundingBox;
+      if (bb && bb.max.y - bb.min.y > 0.5) body = o;
+    });
+    this._bodyOf = w;
+    this._body = body;
+    return body;
+  }
+
+  /** KAGEBLADE: the blade's base (at the guard) and tip in view-scene space; false when not in hand. */
+  bladeEdge(base, tip) {
+    const body = this._bladeBody();
+    if (!body || this.holstered) return false;
+    body.updateWorldMatrix(true, false);
+    base.set(0, GUARD_Y + 0.02, 0).applyMatrix4(body.matrixWorld);
+    tip.set(0, GUARD_Y + BLADE_LEN + 0.05, 0.045).applyMatrix4(body.matrixWorld);
+    return true;
+  }
+
   /** KAGEBLADE's scabbard: only out for the inspect and the MUEIKEN catch (maul-clips.js scabbardAt). */
   _scabbard() {
     const vm = this.viewmodel;
@@ -469,14 +496,7 @@ export class WeaponSystem {
     }
     const w = vm.active;
     if (!this._sheath || this._sheathOn !== w) {
-      // the blade body: the long mesh in the weapon (its space is the model's: blade along +y)
-      let body = null;
-      w?.group?.traverse((o) => {
-        if (body || !o.isMesh || !o.geometry) return;
-        o.geometry.computeBoundingBox?.();
-        const bb = o.geometry.boundingBox;
-        if (bb && bb.max.y - bb.min.y > 0.5) body = o;
-      });
+      const body = this._bladeBody();
       if (!body) return;
       if (!this._sheath) {
         const L = BLADE_LEN + 0.06;

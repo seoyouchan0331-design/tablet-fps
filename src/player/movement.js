@@ -873,6 +873,7 @@ export class Movement {
       base *= lerp(1, MOVE.adsScale, clamp01(this.adsAmount));
     }
     base *= this.weightScale ?? 1; // a heavy gun in hand (WEAPON_DEFS moveScale)
+    base *= this.skillScale ?? 1; // a skill that slows or hastes you (KAGEBLADE focus)
     base *= lerp(1, 0.6, clamp01(Math.abs(this.leanAmount)));
     return base;
   }

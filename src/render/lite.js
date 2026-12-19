@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DynRes, pixelRatioFor } from '../core/dynres.js';
+import { Glow } from './glow.js';
 
 const BACKGROUND = 0xbfe3ff; // clear bright sky blue
 const SUN_DIR = new THREE.Vector3(0.45, 0.85, 0.3).normalize();
@@ -53,6 +54,7 @@ export class LiteRenderSystem {
     renderer.info.autoReset = false;
     renderer.setClearColor(BACKGROUND, 1);
     this.renderer = renderer;
+    this.glow = q.glow === false ? null : new Glow(renderer);
 
     // ---- world lighting -------------------------------------------------
     const scene = ctx.scene;
@@ -216,6 +218,7 @@ export class LiteRenderSystem {
     this.renderer.setSize(w, h, false);
     this.screenSize.width = this.displaySize.width = Math.max(1, Math.floor(w * pr));
     this.screenSize.height = this.displaySize.height = Math.max(1, Math.floor(h * pr));
+    this.glow?.setSize(this.screenSize.width, this.screenSize.height);
   }
 
   render(ctx) {
@@ -243,6 +246,7 @@ export class LiteRenderSystem {
     }
     r.clearDepth();
     r.render(ctx.viewScene, ctx.viewCamera);
+    if (this.glow && this.glow.render(ctx.scene, ctx.camera, ctx.viewScene, ctx.viewCamera)) r.setClearColor(BACKGROUND, 1);
   }
 
   /** For the shadow bake: everything that casts and isn't under a staticShadow root stops casting. */
@@ -261,6 +265,7 @@ export class LiteRenderSystem {
 
   dispose() {
     this.envMap?.dispose();
+    this.glow?.dispose();
     this.renderer.dispose();
   }
 }

@@ -137,8 +137,12 @@ export class DuelAudioSystem {
       ctx.events.on('maul:chain', (e) => this.running && this._kit('chain', e?.to ?? null)),
       ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
       ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
-      ctx.events.on('blade:cutline', () => this.running && setTimeout(() => this.running && this._kit('cutburst', null), 300)),
-      ctx.events.on('blade:ult-cut', () => this.running && this._kit('ultcut', null)),
+      ctx.events.on('blade:kdash-end', () => this.running && setTimeout(() => this.running && this._kit('cutburst', null), 120)),
+      ctx.events.on('blade:iai', () => this.running && this._kit('iai', null)),
+      ctx.events.on('blade:mark-kill', () => this.running && this._kit('ultcut', null)),
+      ctx.events.on('blade:moon-charge', (e) => this.running && e?.on && this._kit('moondraw', null)),
+      ctx.events.on('blade:focus', (e) => this.running && e?.on && this._kit('focus', null)),
+      ctx.events.on('blade:block', (e) => this.running && e?.perfect && this._kit('perfect', null)),
       ctx.events.on('blade:sheathe', () => this.running && this._kit('sheathe', null)),
       ctx.events.on('flicker:remote', (e) => this.running && e?.avatar?.position && this._melee('light', e.avatar.position)),
       // the balisong's inspect: the owner's recording (its last ring lands on the
@@ -428,6 +432,32 @@ export class DuelAudioSystem {
       case 'counter':
         this._melee('heavy', at);
         play('laser_fire', 0.5, 1.1);
+        break;
+      case 'kdash':
+        this._melee('heavy', at);
+        play('laser_fire', 0.45, 1.25);
+        break;
+      case 'reflect':
+      case 'perfect':
+        play('laser_impact', 0.8, 2.6, 40);
+        play('boom_crunch2', 0.5, 2.2, 40);
+        break;
+      case 'kagetsuki':
+        this._melee('heavy', at);
+        play('boom_low', 1.1, 1.3, 60);
+        play('laser_fire', 0.9, 0.6, 60);
+        play('laser_impact', 0.7, 0.8, 60);
+        break;
+      case 'moondraw':
+        play('laser_hum', 0.55, 0.7, 30);
+        break;
+      case 'focus':
+        play('laser_hum', 0.5, 0.5, 30);
+        play('knife_light', 0.4, 0.8);
+        break;
+      case 'iai':
+        play('knife_heavy', 0.9, 1.3);
+        play('laser_fire', 0.6, 1.6);
         break;
       case 'cutburst':
         play('boom_crunch2', 0.8, 1.6, 40);

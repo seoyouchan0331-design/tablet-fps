@@ -69,7 +69,7 @@ export class StormFx {
       ev.on('maul:charge', () => this._chargeBurst()),
       ev.on('blade:slash', (e) => this._slash(e)),
       ev.on('blade:hit', (e) => this._sparks(e.point, e.power ? GOLD : RED, e.power ? 12 : 7, 0.45)),
-      ev.on('guard:spark', (e) => this._block(e.at)),
+      ev.on('guard:spark', (e) => !e.me && this._block(e.at)), // my own block: the blade's sparks in view (fx/blade.js)
       ev.on('ability:remote', (e) => this._remote(e)),
       ev.on('maul:reset', () => (this._trailN = 0)),
     ];

@@ -33,6 +33,9 @@ export class Engine {
      *  near plane so hands/weapon never clip into world geometry. */
     this.viewScene = new THREE.Scene();
     this.viewCamera = new THREE.PerspectiveCamera(60, 1, 0.005, 12);
+    // layer 3: effects that glow (render/glow.js); both cameras draw them
+    this.camera.layers.enable(3);
+    this.viewCamera.layers.enable(3);
 
     this.time = {
       /** Seconds since start, scaled. */ elapsed: 0,

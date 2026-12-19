@@ -32,7 +32,7 @@ import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
-import { guardFaces } from '../weapons/blade.js';
+import { guardFaces, bladeHeal, BLADE } from '../weapons/blade.js';
 import { KIT_MOVES } from '../weapons/abilities.js';
 import { packState, unpackState, grappleState, grappleIn, maulState, maulIn } from './wire.js';
 import { blastDamage, blastDist, blastWeapon, BLAST_KINDS } from '../weapons/grenades.js';
@@ -761,6 +761,7 @@ export class PartySystem {
       case 'p.fire':
         if (this.phase === 'match' && Number.isFinite(m.seq) && Number.isFinite(m.t)) {
           this._recordShot(id, m.seq, m.t);
+          if (m.weapon === 'kdash') this._decoy(id);
           const out = { type: 'p.fire', id, seq: m.seq, weapon: m.weapon };
           if (m.k) out.k = 1; // a knife's heavy stab
           this.link.broadcast(out, p?.peer);
@@ -918,6 +919,14 @@ export class PartySystem {
     const m = { type: 'p.hp', victim: target, attacker: shooter, amount: r.amount, hp: r.hp, headshot: part === 'head', killed: r.killed, from, weapon };
     this.link.broadcast(m);
     this._applyHp(m);
+    // KAGEBLADE: its hits give the owner some health back
+    const heal = shooter !== target && this.alive[shooter] !== false ? bladeHeal(weapon, r.amount, r.killed) : 0;
+    if (heal > 0 && (this.hp[shooter] ?? MAX_HP) < MAX_HP) {
+      const hm = { type: 'p.heal', id: shooter, hp: Math.min(MAX_HP, (this.hp[shooter] ?? MAX_HP) + heal), pack: -1 };
+      this.hp[shooter] = hm.hp;
+      this.link.broadcast(hm);
+      this._applyHeal(hm);
+    }
     // assists: who else hurt this player in the last 15 s
     const now = performance.now() / 1000;
     this._hurtBy ??= new Map();
@@ -1038,7 +1047,10 @@ export class PartySystem {
         for (const p of this.players.values()) {
           if (p.id === id || this.alive[p.id] === false || (tdm && p.team === me?.team)) continue;
           const q = where(p.id);
-          if (q) enemies.push({ id: p.id, ...q });
+          // KAGEBLADE step: bots look at the afterimage left behind
+          const dc = this._decoys?.get(p.id);
+          if (dc && dc.until > performance.now() / 1000) enemies.push({ id: p.id, x: dc.x, y: dc.y, z: dc.z, decoy: true });
+          else if (q) enemies.push({ id: p.id, ...q });
         }
       }
       // small steps: a slow frame must not carry a bot through a wall
@@ -1068,6 +1080,8 @@ export class PartySystem {
         const out = { type: 'p.fire', id, seq, weapon: bot.weapon.id };
         this.link.broadcast(out);
         this._applyFire(out);
+        const dc = this._decoys?.get(r.fire.target);
+        if (dc && dc.until > performance.now() / 1000) r.fire.hit = false; // it shot the afterimage
         if (r.fire.hit && this.rules.canHit(id, r.fire.target)) {
           const base = botShotDamage(bot.weapon, r.fire.from, where(r.fire.target));
           if (base > 0) {
@@ -1624,6 +1638,7 @@ export class PartySystem {
     const weapon = e?.weapon?.id ?? this._weaponId();
     const k = e?.melee && e.kind === 'heavy' ? 1 : 0;
     if (this.host) {
+      if (weapon === 'kdash') this._decoy(this.me);
       this._recordShot(this.me, seq, t);
       const out = { type: 'p.fire', id: this.me, seq, weapon };
       if (k) out.k = 1;
@@ -1750,6 +1765,13 @@ export class PartySystem {
     const m = { type: 'p.heal', id, hp: to, pack: -1 };
     this.link?.broadcast(m);
     this._applyHeal(m);
+  }
+
+  /** Host: a KAGEBLADE step leaves an afterimage where `id` stood; bots shoot it for a moment. */
+  _decoy(id) {
+    const q = this._where(id);
+    if (!q) return;
+    (this._decoys ??= new Map()).set(id, { x: q.x, y: q.y, z: q.z, until: performance.now() / 1000 + BLADE.decoy });
   }
 
   /** Host: where a player stands (me, a bot, or a guest's newest state). */

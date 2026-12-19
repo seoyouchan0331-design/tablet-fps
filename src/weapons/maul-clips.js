@@ -143,27 +143,117 @@ export function buildBladeClips(nodes, def) {
     { t: D, p: LH, pose, weight: 0 },
   ];
   const grip = [{ t: 0, mag: 0, magVisible: 1, rpose: G }];
-  // the three cuts of the chain (from the reference: 0.28 s each, the blade
-  // lands about 0.07 s in)
-  const C = 0.28;
+  // the three cuts of the chain (from the reference, frame by frame): the
+  // wind-up is reached fast and HELD, the cut itself is a one-frame snap that
+  // ends off to the side, the hands hang there, then drift back
+  const C = 0.36;
   const cut = (name, wind, strike, follow) => new Clip(name, C, {
     weapon: [
       { t: 0, ...rest },
       { t: 0.05, ...wind, ease: 'out' },
-      { t: 0.1, ...strike, ease: 'in' },
-      { t: 0.17, ...follow, ease: 'out' },
+      { t: 0.095, ...wind },
+      { t: 0.12, ...strike, ease: 'in' },
+      { t: 0.2, ...follow, ease: 'out' },
       { t: C, ...rest, ease: 'smooth' },
     ],
     lhand: two(C),
     parts: grip,
     events: [],
   });
-  // 1: up from the lower right to the upper left
-  const cut1 = cut('cut1', { p: v3(0.08, -0.1, 0.02), r: v3(-0.2, 0, -1.3) }, { p: v3(-0.18, 0.1, -0.1), r: v3(0.3, 0, 1.0) }, { p: v3(-0.2, 0.11, -0.08), r: v3(0.35, 0, 1.1) });
-  // 2: wound behind the left shoulder, a wide flat cut to the right
-  const cut2 = cut('cut2', { p: v3(-0.3, 0.12, 0.12), r: v3(0.95, 0.4, 1.55) }, { p: v3(-0.1, 0.04, -0.12), r: v3(0.6, -0.6, -1.4) }, { p: v3(0.0, 0.04, -0.1), r: v3(0.95, -0.3, -1.3) });
-  // 3: raised on the right, down to the lower left
-  const cut3 = cut('cut3', { p: v3(0.08, 0.24, 0.1), r: v3(0.9, 0, -0.35) }, { p: v3(-0.12, 0.0, -0.12), r: v3(-0.3, 0, 0.8) }, { p: v3(-0.16, -0.04, -0.1), r: v3(-0.45, 0, 1.0) });
+  // 1: ready low on the right, blade flat: up to the upper left
+  const cut1 = cut('cut1', { p: v3(0.1, -0.12, 0.04), r: v3(-0.25, 0.2, -1.4) }, { p: v3(-0.26, 0.16, -0.1), r: v3(0.35, -0.2, 1.15) }, { p: v3(-0.3, 0.18, -0.06), r: v3(0.4, -0.2, 1.25) });
+  // 2: both hands at the left shoulder, blade upright: flat to the right
+  const cut2 = cut('cut2', { p: v3(-0.3, 0.12, 0.12), r: v3(0.95, 0.4, 1.55) }, { p: v3(0.06, 0.04, -0.12), r: v3(0.6, -0.75, -1.45) }, { p: v3(0.12, 0.04, -0.08), r: v3(0.95, -0.5, -1.35) });
+  // 3: raised on the right: down to the lower left
+  const cut3 = cut('cut3', { p: v3(0.1, 0.26, 0.1), r: v3(0.95, 0, -0.4) }, { p: v3(-0.18, -0.04, -0.12), r: v3(-0.35, 0, 0.9) }, { p: v3(-0.22, -0.1, -0.08), r: v3(-0.5, 0, 1.05) });
+  // DEFLECT: the blade across the face, flat side out; held while AIM is
+  const GP = { p: v3(-0.1, 0.13, -0.02), r: v3(0.95, 0, 1.5) };
+  const HOLD = 60;
+  const guard = new Clip('guard', HOLD, {
+    weapon: [{ t: 0, ...rest }, { t: 0.06, ...GP, ease: 'out' }, { t: HOLD, ...GP }],
+    lhand: [{ t: 0, p: LH, pose: 'open', weight: 0 }, { t: 0.05, p: LH, pose: 'open', weight: 1 }, { t: HOLD, p: LH, pose: 'open', weight: 1 }],
+    parts: grip,
+    events: [],
+  });
+  const guardOut = new Clip('guardOut', 0.16, {
+    weapon: [{ t: 0, ...GP }, { t: 0.16, ...rest, ease: 'smooth' }],
+    lhand: [{ t: 0, p: LH, pose: 'open', weight: 1 }, { t: 0.16, p: LH, pose: 'open', weight: 0 }],
+    parts: grip,
+    events: [],
+  });
+  // a shot turned: knocked back and brought round again (two ways)
+  const guardHit = (name, kick) => new Clip(name, HOLD, {
+    weapon: [{ t: 0, ...GP }, { t: 0.03, ...kick, ease: 'out' }, { t: 0.14, ...GP, ease: 'smooth' }, { t: HOLD, ...GP }],
+    lhand: [{ t: 0, p: LH, pose: 'open', weight: 1 }, { t: HOLD, p: LH, pose: 'open', weight: 1 }],
+    parts: grip,
+    events: [],
+  });
+  const guardHitA = guardHit('guardHitA', { p: v3(-0.06, 0.17, 0.06), r: v3(1.1, 0.25, 1.35) });
+  const guardHitB = guardHit('guardHitB', { p: v3(-0.14, 0.1, 0.06), r: v3(0.8, -0.25, 1.62) });
+  // KAGETSUKI: drawn up behind the right shoulder (held, shaking a little),
+  // then one huge diagonal down to the lower left
+  const MD = { p: v3(0.12, 0.14, 0.05), r: v3(0.7, 0.1, -0.5) };
+  const MH = { p: v3(0.13, 0.16, 0.07), r: v3(0.78, 0.12, -0.55) };
+  const moonDraw = new Clip('moonDraw', 3, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.14, ...MD, ease: 'out' },
+      { t: 0.8, ...MH, ease: 'smooth' },
+      { t: 3, ...MH },
+    ],
+    lhand: two(3),
+    parts: grip,
+    events: [],
+  });
+  const moonCut = new Clip('moonCut', 0.62, {
+    weapon: [
+      { t: 0, ...MH },
+      { t: 0.04, p: v3(-0.24, -0.12, -0.14), r: v3(-0.55, 0, 1.0), ease: 'in' },
+      { t: 0.3, p: v3(-0.27, -0.15, -0.1), r: v3(-0.62, 0, 1.08), ease: 'out' },
+      { t: 0.62, ...rest, ease: 'smooth' },
+    ],
+    lhand: two(0.62),
+    parts: grip,
+    events: [],
+  });
+  // GALE STEP: low and back on the right through the dash, cut out flat at its end
+  const DS = 0.44;
+  const dash = new Clip('dash', DS, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.04, p: v3(0.14, -0.1, 0.1), r: v3(-0.3, 0.3, -1.5), ease: 'out' },
+      { t: 0.15, p: v3(0.15, -0.11, 0.11), r: v3(-0.32, 0.3, -1.52) },
+      { t: 0.175, p: v3(-0.24, 0.04, -0.1), r: v3(0.25, -0.3, 1.25), ease: 'in' },
+      { t: 0.26, p: v3(-0.27, 0.05, -0.07), r: v3(0.3, -0.3, 1.3), ease: 'out' },
+      { t: DS, ...rest, ease: 'smooth' },
+    ],
+    lhand: two(DS),
+    parts: grip,
+    events: [],
+  });
+  // MUEIKEN: the focus: blade low across the hips, edge out, ready to draw
+  const FP = { p: v3(0.02, -0.08, 0.02), r: v3(-0.1, 0.2, 1.45) };
+  const focus = new Clip('focus', 8, {
+    weapon: [{ t: 0, ...rest }, { t: 0.2, ...FP, ease: 'smooth' }, { t: 8, ...FP }],
+    lhand: two(8),
+    parts: grip,
+    events: [],
+  });
+  // the draw: one flash across, held out, then the slow sheathe (the burst lands at 0.5 s)
+  const IA = 0.95;
+  const iai = new Clip('iai', IA, {
+    weapon: [
+      { t: 0, ...FP },
+      { t: 0.03, p: v3(-0.28, 0.08, -0.14), r: v3(0.2, -0.3, 1.35), ease: 'in' },
+      { t: 0.32, p: v3(-0.3, 0.09, -0.12), r: v3(0.22, -0.3, 1.38) },
+      { t: 0.5, p: v3(0.02, 0.1, 0.04), r: v3(0.95, 0, 1.45), ease: 'smooth' },
+      { t: 0.62, p: v3(-0.06, 0.1, 0.04), r: v3(0.95, 0, 1.45), ease: 'in' },
+      { t: IA, ...rest, ease: 'smooth' },
+    ],
+    lhand: two(IA),
+    parts: grip,
+    events: [],
+  });
   // the vertical flash: overhead in both hands, straight down
   const H = 0.62;
   const chop = new Clip('chop', H, {
@@ -284,7 +374,7 @@ export function buildBladeClips(nodes, def) {
     events: [{ t: 0.995 * I, name: 'end' }],
   });
   const base = common(def, () => []);
-  return { ...base, inspect, cut1, cut2, cut3, chop, parry, lunge, ultThrow, ultCatch };
+  return { ...base, inspect, cut1, cut2, cut3, chop, parry, lunge, ultThrow, ultCatch, guard, guardOut, guardHitA, guardHitB, moonDraw, moonCut, dash, focus, iai };
 }
 
 /**

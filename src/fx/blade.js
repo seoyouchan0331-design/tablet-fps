@@ -1,52 +1,196 @@
 /**
- * KAGEBLADE's light in the world (weapons/blade.js is the gameplay; the cut
- * overlay in front of the eye stays in storm.js):
+ * KAGEBLADE's light (weapons/blade.js is the gameplay). Everything glows
+ * (render/glow.js), pools only, nothing is made per frame.
  *
- *   wave      a red crescent flying ahead: flat (the third cut) or tall (the
- *             vertical flash); someone else's too, along their aim
- *   cutline   the line a lunge leaves, bursting 0.3 s later
- *   ghost     a dark afterimage (the lunge, the counter, MUEIKEN)
- *   ult       a shadow and a red cross on each enemy MUEIKEN marks, all burst
- *             at the sheathe
+ * In front of the eye (view scene):
+ *   trail     a ribbon swept by the blade itself: sampled from the blade's base
+ *             and tip each frame while it moves fast, subdivided along the arc
+ *             (a cut is a one-frame snap), white-hot at the edge, red outside,
+ *             fraying and fading tail-first in 0.14 s; sparks fly off the tip
+ *   aura      red flame licking up from the guard along the lower blade,
+ *             stronger while a skill is held (deflect, KAGETSUKI's draw, focus)
  *
- * Pools only, nothing is made per frame.
+ * In the world:
+ *   waves     a crescent with a black core and a burning red rim: a bowed band
+ *             (a moon from behind, a curve from the side), tilted to the cut;
+ *             KAGETSUKI's is huge, gouges sparks off the ground, breaks on walls
+ *   ghosts    dark afterimages (GALE STEP, the decoy)
+ *   cutline   the line a step leaves, bursting a moment later
+ *   MUEIKEN   a dark red vignette and a mark on each enemy that fills while the
+ *             focus lasts (斬 once it kills); the draw is one white flash across
+ *             the screen, the sheathe bursts every mark
  */
 import * as THREE from 'three';
+import { markGlow } from '../render/glow.js';
 
-const RED = 0xff2a3a;
+const RED = 0xff2236;
+const HOT = 0xfff2f4;
+const GOLD = 0xffc36a;
+const N = 72; // trail samples
+const SPARKS = 72;
 const WAVES = 6;
 const LINES = 3;
-const GHOSTS = 18;
-const CROSSES = 12;
+const GHOSTS = 20;
+const CROSSES = 10;
+const TRAIL_LIFE = 0.14;
+const FAST = 5; // tip speed (view m/s) that counts as a cut
+const CUTTING = new Set(['cut1', 'cut2', 'cut3', 'moonCut', 'dash', 'iai', 'guardHitA', 'guardHitB']);
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
 const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();
 const _z = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _q0 = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _up = new THREE.Vector3(0, 1, 0);
 
-function crescentGeo() {
-  const g = new THREE.RingGeometry(0.8, 1, 28, 1, -Math.PI * 0.42, Math.PI * 0.84);
-  const pos = g.attributes.position;
-  const f = new Float32Array(pos.count);
-  for (let i = 0; i < pos.count; i++) {
-    const ang = Math.atan2(pos.getY(i), pos.getX(i));
-    f[i] = Math.max(0, 1 - Math.abs(ang) / (Math.PI * 0.42));
+const NOISE = /* glsl */ `
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.1 + 3.7) * 0.3 + vnoise(p * 4.3 + 9.1) * 0.15; }
+`;
+
+/* ------------------------------------------------------------ materials */
+
+function trailMat() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uLife: { value: TRAIL_LIFE }, uColor: { value: new THREE.Color(RED) }, uHot: { value: new THREE.Color(HOT) } },
+    vertexShader: /* glsl */ `
+      attribute float aAge; attribute float aSide; attribute float aSeed; attribute float aValid; attribute float aPow;
+      varying float vAge; varying float vSide; varying float vSeed; varying float vValid; varying float vPow;
+      void main() { vAge = aAge; vSide = aSide; vSeed = aSeed; vValid = aValid; vPow = aPow;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform float uLife; uniform vec3 uColor; uniform vec3 uHot;
+      varying float vAge; varying float vSide; varying float vSeed; varying float vValid; varying float vPow;
+      ${NOISE}
+      void main() {
+        if (vValid < 0.5) discard;
+        float k = clamp(vAge / uLife, 0.0, 1.0);
+        float s = vSide;
+        // a thin crescent band: soft inside, the hot line near the outer edge
+        float band = smoothstep(0.0, 0.7, s) * (1.0 - smoothstep(0.9, 1.0, s));
+        float core = exp(-pow((s - 0.8) * 12.0, 2.0));
+        // frays as it ages: streaks along the sweep, eaten from the old end
+        float n = fbm(vec2(vSeed * 90.0, s * 6.0));
+        float alive = smoothstep(k * 1.1 - 0.05, k * 1.1 + 0.12, n * 0.8 + 0.2 * s);
+        float fade = 1.0 - k;
+        vec3 col = mix(uColor, uHot, core * (0.35 + 0.65 * fade));
+        float a = band * fade * fade * alive * (1.0 + vPow * 0.6);
+        gl_FragColor = vec4(col * a * (0.45 + core * 1.5), 1.0);
+      }`,
+  });
+}
+
+function sparkMat() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uScale: { value: 300 } },
+    vertexShader: /* glsl */ `
+      attribute float aSize; attribute vec3 aCol; varying vec3 vCol;
+      uniform float uScale;
+      void main() { vCol = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * uScale / max(0.05, -mv.z); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vCol;
+      void main() { vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard;
+        float a = (1.0 - r); gl_FragColor = vec4(vCol * a * a * 1.6, 1.0); }`,
+  });
+}
+
+function auraMat() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    uniforms: { uT: { value: 0 }, uK: { value: 0.4 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform float uT; uniform float uK; varying vec2 vUv;
+      ${NOISE}
+      void main() {
+        float d = abs(vUv.x - 0.5) * 2.0;
+        float y = vUv.y;
+        float n = fbm(vec2(vUv.x * 3.0, y * 3.5 - uT * 2.6));
+        float n2 = fbm(vec2(vUv.x * 6.0 + 4.0, y * 7.0 - uT * 4.1));
+        // tongues: thick at the guard, licking up, thinning out
+        float body = (1.0 - d * d) * (1.15 - y * (1.1 - 0.35 * uK));
+        float f = smoothstep(0.32, 0.75, body + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.35);
+        float hot = smoothstep(0.75, 1.0, body + n * 0.3);
+        vec3 col = mix(vec3(0.6, 0.02, 0.06), vec3(1.0, 0.16, 0.2), f);
+        col = mix(col, vec3(1.0, 0.75, 0.7), hot * 0.6);
+        float a = f * (0.35 + 0.75 * uK);
+        gl_FragColor = vec4(col * a * 1.4, 1.0);
+      }`,
+  });
+}
+
+/** the crescent: a bowed band, uv.x along (-1..1), uv.y across (0 inner .. 1 outer edge); unit size */
+function crescentGeo(seg = 36, rows = 6) {
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= seg; i++) {
+      const u = (i / seg) * 2 - 1;
+      const v = j / rows;
+      // the arc bows forward (+z) at the middle; the outer edge rides high,
+      // the inner edge low, both meeting at the horns
+      const ang = u * 1.15;
+      const x = Math.sin(ang);
+      const bow = Math.cos(ang) - Math.cos(1.15);
+      const thick = Math.pow(1 - u * u, 0.7);
+      const yOut = 0.55 * thick, yIn = 0.06 * thick;
+      pos.push(x, yIn + (yOut - yIn) * v - 0.25, bow * 0.7 - 0.25 * (1 - v) * thick);
+      uv.push(u, v);
+    }
   }
-  g.setAttribute('fade', new THREE.BufferAttribute(f, 1));
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < seg; i++) {
+      const a = j * (seg + 1) + i, b = a + 1, c = a + seg + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
   return g;
 }
 
-function glowMat(color) {
+function crescentMat(additive) {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { color: { value: new THREE.Color(color) }, op: { value: 1 } },
-    vertexShader: 'attribute float fade; varying float vF; void main(){ vF = fade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 color; uniform float op; varying float vF; void main(){ gl_FragColor = vec4(color * (0.35 + vF) * op * 1.5, 1.0); }',
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { uT: { value: 0 }, uOp: { value: 1 }, uSeed: { value: 0 }, uBig: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: /* glsl */ `
+      uniform float uT; uniform float uOp; uniform float uSeed; uniform float uBig; varying vec2 vUv;
+      ${NOISE}
+      void main() {
+        float u = vUv.x, v = vUv.y;
+        float horn = 1.0 - smoothstep(0.55, 1.0, abs(u));
+        float n = fbm(vec2(u * 5.0 + uSeed, v * 2.0 - uT * 7.0));
+        float n2 = fbm(vec2(u * 13.0 - uT * 3.0 + uSeed, v * 5.0));
+        float rim = smoothstep(0.7, 0.93, v + (n - 0.5) * 0.3) * (1.0 - smoothstep(0.97, 1.0, v));
+        float edge = exp(-pow((v - 0.9) * 16.0, 2.0));
+        float inner = smoothstep(0.0, 0.25, v + (n2 - 0.5) * 0.3);
+        ${additive ? `
+        vec3 col = mix(vec3(0.85, 0.03, 0.08), vec3(1.0, 0.25, 0.28), n2) * rim * 1.3 + vec3(1.0, 0.85, 0.85) * edge * 1.5;
+        gl_FragColor = vec4(col * horn * uOp, 1.0);` : `
+        float a = inner * (1.0 - smoothstep(0.9, 0.99, v)) * horn * (0.7 + 0.25 * uBig) * uOp;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(vec3(0.03, 0.0, 0.01) + vec3(0.12, 0.0, 0.02) * n2 * n2, a);`}
+      }`,
   });
 }
+
+/* ------------------------------------------------------------ the fx */
 
 export class BladeFx {
   constructor(ctx, fx) {
@@ -57,44 +201,112 @@ export class BladeFx {
     this.lines = [];
     this.ghosts = [];
     this.crosses = [];
-    this.stats = { waves: 0, lines: 0, ghosts: 0, crosses: 0, bursts: 0 };
+    this.stats = { strokes: 0, samples: 0, sparks: 0, waves: 0, lines: 0, ghosts: 0, crosses: 0, bursts: 0, blocks: 0, marks: 0 };
+    this._s = Array.from({ length: N }, () => ({ b: new THREE.Vector3(), t: new THREE.Vector3(), born: -9, stroke: -1, pow: 0 }));
+    this._n = 0;
+    this._stroke = 0;
+    this._inStroke = false;
+    this._lastB = new THREE.Vector3();
+    this._lastT = new THREE.Vector3();
+    this._haveLast = false;
+    this._pow = 0;
+    this._boost = 0;
+    this._deflect = false;
+    this._moonK = -1;
+    this._focus = false;
+    this._t = 0;
+    this._sp = [];
+    this._spi = 0;
+    this._slashT = 9;
+    this._whiteT = 9;
     const ev = ctx.events;
     this._off = [
-      ev.on('blade:wave', (e) => this._wave(e.pos, e.dir, e.tall, e.range, e.speed)),
-      ev.on('blade:cutline', (e) => this._line(e.a, e.b, e.delay)),
-      ev.on('blade:ghost', (e) => this._ghost(e.pos, e.yaw, 0.32)),
-      ev.on('blade:counter', (e) => {
-        this._ghost(e.from, 0, 0.5);
-        this.fx?.storm?.bolt?.(_a.set(e.from.x, e.from.y + 1.1, e.from.z).clone(), e.to.clone(), { color: RED, life: 0.3, width: 0.05, jag: 0.02, flick: false });
-      }),
-      ev.on('blade:ult-cut', (e) => this._cross(e.pos)),
-      ev.on('blade:ult-burst', (e) => this._burst(e.pos)),
+      ev.on('blade:cut', (e) => (this._pow = e.big ? 1 : e.step === 2 ? 0.5 : 0.2)),
+      ev.on('blade:hit', (e) => this._hitFx(e)),
+      ev.on('blade:wave', (e) => this._wave(e.pos, e.dir, e)),
+      ev.on('blade:wave-wall', (e) => this._wall(e.point, e.big)),
+      ev.on('blade:deflect', (e) => (this._deflect = !!e.on)),
+      ev.on('blade:block', (e) => this._block(e)),
+      ev.on('blade:reflect', (e) => this._reflect(e)),
+      ev.on('blade:moon-charge', (e) => (this._moonK = e.on ? 0 : -1)),
+      ev.on('blade:moon-k', (e) => (this._moonK = e.k)),
+      ev.on('blade:kdash', (e) => this._ghost(e.from, e.yaw, 0.3, 1)),
+      ev.on('blade:decoy', (e) => this._ghost(e.pos, e.yaw, e.t ?? 0.7, 2)),
+      ev.on('blade:ghost', (e) => this._ghost(e.pos, e.yaw, 0.26, 0)),
+      ev.on('blade:kdash-end', (e) => this._line(e.a, e.b, 0.12)),
+      ev.on('blade:refund', () => this.ctx.peek('player')?.addTrauma?.(0.08)),
+      ev.on('blade:focus', (e) => this._setFocus(!!e.on)),
+      ev.on('blade:iai', (e) => this._iai(e.targets)),
+      ev.on('blade:ult-burst', (e) => this._burst(e.pos, e.dmg)),
       ev.on('blade:sheathe', () => this._sheathe()),
       ev.on('ability:remote', (e) => this._remote(e)),
     ];
   }
 
+  _rand() {
+    this._seed = ((this._seed ?? 7) * 16807) % 2147483647;
+    return this._seed / 2147483647;
+  }
+
   _ensure() {
     if (this._built) return;
     this._built = true;
+    const view = this.ctx.viewScene;
     const scene = this.ctx.scene;
+    // the trail: one quad per pair of samples (non-indexed, so a gap is just a dead quad)
+    const Q = (N - 1) * 6;
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Q * 3), 3));
+    for (const name of ['aAge', 'aSide', 'aSeed', 'aValid', 'aPow']) tg.setAttribute(name, new THREE.BufferAttribute(new Float32Array(Q), 1));
+    const side = tg.attributes.aSide.array;
+    for (let q = 0; q < N - 1; q++) side.set([0, 1, 0, 0, 1, 1], q * 6);
+    this.trail = new THREE.Mesh(tg, trailMat());
+    this.trail.frustumCulled = false;
+    this.trail.renderOrder = 8;
+    this.trail.visible = false;
+    view?.add(markGlow(this.trail));
+    // sparks off the tip
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    sg.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(SPARKS), 1));
+    sg.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3));
+    this.sparks = new THREE.Points(sg, sparkMat());
+    this.sparks.frustumCulled = false;
+    this.sparks.renderOrder = 9;
+    this.sparks.visible = false;
+    view?.add(markGlow(this.sparks));
+    for (let i = 0; i < SPARKS; i++) this._sp.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, life: 0, size: 0, hot: 0, col: RED });
+    // the aura: an axial billboard along the lower blade
+    const ag = new THREE.PlaneGeometry(1, 1);
+    ag.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    ag.attributes.uv.array.set([0, 1, 1, 1, 0, 0, 1, 0]);
+    this.aura = new THREE.Mesh(ag, auraMat());
+    this.aura.frustumCulled = false;
+    this.aura.renderOrder = 7;
+    this.aura.visible = false;
+    view?.add(markGlow(this.aura));
+    // waves: the black core and the fire on the same shape
     const cg = crescentGeo();
     for (let i = 0; i < WAVES; i++) {
-      const m = new THREE.Mesh(cg, glowMat(RED));
-      m.visible = false;
-      m.frustumCulled = false;
-      m.renderOrder = 6;
-      m.matrixAutoUpdate = false;
-      scene.add(m);
-      this.waves.push({ mesh: m, on: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), side: new THREE.Vector3(), left: 0, speed: 0, t: 0, r: 1 });
+      const g = new THREE.Group();
+      const core = new THREE.Mesh(cg, crescentMat(false));
+      const fire = new THREE.Mesh(cg, crescentMat(true));
+      core.renderOrder = 5;
+      fire.renderOrder = 6;
+      core.frustumCulled = fire.frustumCulled = false;
+      g.add(core, markGlow(fire));
+      g.matrixAutoUpdate = false;
+      g.visible = false;
+      scene.add(g);
+      this.waves.push({ g, core, fire, on: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), left: 0, speed: 0, t: 0, endT: -1, w: 1, h: 1, tilt: 0, big: false, gouge: 0 });
     }
     const lg = new THREE.BoxGeometry(1, 1, 1);
     for (let i = 0; i < LINES; i++) {
       const m = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: RED, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
       m.visible = false;
       m.renderOrder = 6;
-      scene.add(m);
-      this.lines.push({ mesh: m, on: false, t: 0, delay: 0, a: new THREE.Vector3(), b: new THREE.Vector3() });
+      scene.add(markGlow(m));
+      this.lines.push({ mesh: m, on: false, t: 0, delay: 0, burst: false, a: new THREE.Vector3(), b: new THREE.Vector3() });
     }
     // a shadow: a dark body and head, a red rim
     const body = new THREE.CapsuleGeometry(0.3, 0.85, 3, 8);
@@ -104,7 +316,7 @@ export class BladeFx {
     for (let i = 0; i < GHOSTS; i++) {
       const g = new THREE.Group();
       const dark = new THREE.MeshBasicMaterial({ color: 0x0b0307, transparent: true, opacity: 0.55, depthWrite: false });
-      const rim = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide });
+      const rim = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide, toneMapped: false });
       g.add(new THREE.Mesh(body, dark), new THREE.Mesh(head, dark));
       const r1 = new THREE.Mesh(body, rim);
       r1.scale.setScalar(1.08);
@@ -114,49 +326,393 @@ export class BladeFx {
       g.visible = false;
       g.renderOrder = 5;
       scene.add(g);
-      this.ghosts.push({ g, dark, rim, on: false, t: 0, life: 0.3 });
+      this.ghosts.push({ g, dark, rim, on: false, t: 0, life: 0.3, kind: 0 });
     }
-    // MUEIKEN's crosses: two thin red bars
+    // MUEIKEN: a red slash cross on each mark, held till the sheathe
     for (let i = 0; i < CROSSES; i++) {
       const g = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      const mat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false });
       const a = new THREE.Mesh(lg, mat);
-      a.scale.set(0.05, 2.2, 0.05);
-      a.rotation.z = 0.75;
+      a.scale.set(0.05, 2.4, 0.05);
+      a.rotation.z = 0.7;
       const b = new THREE.Mesh(lg, mat);
-      b.scale.set(0.05, 2.2, 0.05);
-      b.rotation.z = -0.75;
+      b.scale.set(0.035, 2.0, 0.035);
+      b.rotation.z = -0.85;
       g.add(a, b);
       g.visible = false;
-      g.renderOrder = 6;
-      scene.add(g);
+      g.renderOrder = 9;
+      scene.add(markGlow(g));
       this.crosses.push({ g, mat, on: false, t: 0 });
+    }
+    this._dom();
+  }
+
+  /* ------------------------------------------------------------ DOM: focus + flashes */
+
+  _dom() {
+    if (typeof document === 'undefined') return;
+    const root = document.createElement('div');
+    root.className = 'kb-fx';
+    Object.assign(root.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: 24, overflow: 'hidden' });
+    const css = document.createElement('style');
+    css.textContent = `
+      .kb-fx .vig { position:absolute; inset:0; opacity:0; transition:opacity .18s;
+        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(40,0,6,.55) 72%, rgba(10,0,2,.92) 100%); }
+      .kb-fx .vig::after { content:''; position:absolute; inset:0;
+        background: repeating-linear-gradient(0deg, rgba(255,30,50,.035) 0 2px, transparent 2px 5px); }
+      .kb-fx .tint { position:absolute; inset:0; opacity:0; background: rgba(120,0,20,.14); mix-blend-mode: multiply; transition:opacity .18s; }
+      .kb-fx .mk { position:absolute; left:0; top:0; width:64px; height:64px; margin:-32px 0 0 -32px; display:none; }
+      .kb-fx .mk .ring { position:absolute; inset:6px; border-radius:50%;
+        background: conic-gradient(#ff2236 calc(var(--k) * 1turn), rgba(255,34,54,.15) 0);
+        -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); }
+      .kb-fx .mk .dia { position:absolute; left:50%; top:50%; width:22px; height:22px; margin:-11px 0 0 -11px; transform:rotate(45deg);
+        border:2px solid rgba(255,60,80,.9); box-shadow:0 0 10px rgba(255,30,50,.8); }
+      .kb-fx .mk .zan { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font: 900 30px/1 serif;
+        color:#fff; text-shadow: 0 0 8px #ff2236, 0 0 18px #ff2236; opacity:0; transform:scale(1.6); transition: opacity .1s, transform .12s; }
+      .kb-fx .mk.kill .zan { opacity:1; transform:scale(1); }
+      .kb-fx .mk.kill .dia { opacity:0; }
+      .kb-fx .mk.kill .ring { filter: drop-shadow(0 0 6px #ff2236); }
+      .kb-fx .mk .n { position:absolute; left:50%; top:62px; transform:translateX(-50%); font:800 13px/1 system-ui, sans-serif; color:#ffd5da;
+        text-shadow:0 0 6px #ff2236; letter-spacing:.04em; }
+      .kb-fx .slash { position:absolute; left:-10%; width:120%; height:6px; top:50%; margin-top:-3px; opacity:0; transform: rotate(-4deg) scaleX(0);
+        background: linear-gradient(90deg, transparent, #fff 20%, #fff 80%, transparent); box-shadow: 0 0 18px #ff2236, 0 0 40px #ff2236; }
+      .kb-fx .white { position:absolute; inset:0; background:#fff; opacity:0; }
+      .kb-fx .ttl { position:absolute; left:50%; top:22%; transform:translateX(-50%); font: 900 34px/1 serif; letter-spacing:.3em; color:#fff;
+        text-shadow: 0 0 10px #ff2236, 0 0 26px #ff2236; opacity:0; transition: opacity .2s; }
+    `;
+    root.append(css);
+    const el = (cls) => {
+      const d = document.createElement('div');
+      d.className = cls;
+      root.append(d);
+      return d;
+    };
+    this.dom = { root, vig: el('vig'), tint: el('tint'), slash: el('slash'), white: el('white'), ttl: el('ttl'), marks: [] };
+    this.dom.ttl.textContent = '無影斬';
+    for (let i = 0; i < 8; i++) {
+      const d = el('mk');
+      d.innerHTML = '<div class="ring"></div><div class="dia"></div><div class="zan">斬</div><div class="n"></div>';
+      this.dom.marks.push({ d, n: d.querySelector('.n'), shown: false, kill: false, txt: '' });
+    }
+    document.body.appendChild(root);
+  }
+
+  _setFocus(on) {
+    this._ensure();
+    this._focus = on;
+    const d = this.dom;
+    if (!d) return;
+    d.vig.style.opacity = on ? '1' : '0';
+    d.tint.style.opacity = on ? '1' : '0';
+    d.ttl.style.opacity = on ? '0.9' : '0';
+    if (!on) {
+      for (const m of d.marks) {
+        m.shown = false;
+        m.kill = false;
+        m.d.classList.remove('kill');
+        m.d.style.display = 'none';
+      }
     }
   }
 
-  /* -------------------------------------------------------------- spawns -- */
+  _stepMarks() {
+    const d = this.dom;
+    const kit = this.ctx.peek('weapons')?.blade;
+    const marks = this._focus ? kit?.marks?.() : null;
+    if (!d || !marks) return;
+    const cam = this.ctx.camera;
+    const W = window.innerWidth, H = window.innerHeight;
+    let i = 0;
+    for (const m of marks.values()) {
+      if (i >= d.marks.length) break;
+      const s = d.marks[i++];
+      _a.copy(m.pos).project(cam);
+      const vis = m.seen && _a.z < 1 && Math.abs(_a.x) < 1.1 && Math.abs(_a.y) < 1.1;
+      if (vis !== s.shown) {
+        s.shown = vis;
+        s.d.style.display = vis ? 'block' : 'none';
+      }
+      if (!vis) continue;
+      const k = Math.min(1, m.dmg / 100);
+      s.d.style.transform = `translate(${(((_a.x + 1) / 2) * W).toFixed(1)}px, ${(((1 - _a.y) / 2) * H).toFixed(1)}px)`;
+      s.d.style.setProperty('--k', k.toFixed(3));
+      const kill = k >= 1;
+      if (kill !== s.kill) {
+        s.kill = kill;
+        s.d.classList.toggle('kill', kill);
+        if (kill) {
+          this.stats.marks++;
+          this.ctx.events.emit('blade:mark-kill', {});
+        }
+      }
+      const txt = String(Math.round(m.dmg));
+      if (txt !== s.txt) s.n.textContent = s.txt = txt;
+    }
+    for (; i < d.marks.length; i++) {
+      const s = d.marks[i];
+      if (s.shown) {
+        s.shown = false;
+        s.d.style.display = 'none';
+      }
+    }
+  }
 
-  _wave(pos, dir, tall, range, speed) {
+  /* ------------------------------------------------------------ trail */
+
+  _push(b, t, born, pow) {
+    if (this._n === N) {
+      this._s.push(this._s.shift());
+      this._n--;
+    }
+    const s = this._s[this._n++];
+    s.b.copy(b);
+    s.t.copy(t);
+    s.born = born;
+    s.stroke = this._stroke;
+    s.pow = pow;
+    this.stats.samples++;
+  }
+
+  /** sample the blade; subdivide a big swing along the arc (the blade turning about its base) */
+  _sample(dt) {
+    const wp = this.ctx.peek('weapons');
+    if (!wp?.bladeEdge?.(_a, _b)) {
+      this._haveLast = false;
+      this._inStroke = false;
+      return false;
+    }
+    const now = this._t;
+    const speed = this._haveLast ? _c.subVectors(_b, this._lastT).length() / Math.max(1e-3, dt) : 0;
+    const fast = speed > FAST && CUTTING.has(wp.viewmodel?.clipName);
+    if (fast && !this._inStroke) {
+      this._inStroke = true;
+      this._stroke++;
+      this.stats.strokes++;
+      this._push(this._lastB, this._lastT, now - dt, this._pow);
+    } else if (this._inStroke && !fast) this._inStroke = false;
+    if (this._inStroke && this._haveLast) {
+      _x.subVectors(this._lastT, this._lastB);
+      const l0 = _x.length() || 1;
+      _y.subVectors(_b, _a);
+      const l1 = _y.length() || 1;
+      _x.divideScalar(l0);
+      _y.divideScalar(l1);
+      const ang = Math.acos(Math.max(-1, Math.min(1, _x.dot(_y))));
+      const steps = Math.max(1, Math.min(14, Math.ceil(ang / 0.07)));
+      _q.setFromUnitVectors(_x, _y);
+      for (let i = 1; i <= steps; i++) {
+        const k = i / steps;
+        _q0.identity().slerp(_q, k);
+        _c.lerpVectors(this._lastB, _a, k);
+        _z.copy(_x).applyQuaternion(_q0).multiplyScalar(l0 + (l1 - l0) * k).add(_c);
+        this._push(_c, _z, now - dt + dt * k, this._pow);
+        if (this._rand() < 0.45) this._spark(_z, _y, speed);
+      }
+    }
+    this._lastB.copy(_a);
+    this._lastT.copy(_b);
+    this._haveLast = true;
+    return true;
+  }
+
+  _writeTrail() {
+    const g = this.trail.geometry;
+    const P = g.attributes.position.array;
+    const age = g.attributes.aAge.array;
+    const seed = g.attributes.aSeed.array;
+    const valid = g.attributes.aValid.array;
+    const pw = g.attributes.aPow.array;
+    const now = this._t;
+    let any = false;
+    for (let q = 0; q < N - 1; q++) {
+      const s0 = this._s[q], s1 = this._s[q + 1];
+      const ok = q + 1 < this._n && s0.stroke === s1.stroke && now - s0.born < TRAIL_LIFE;
+      const o = q * 6;
+      if (!ok) {
+        for (let k = 0; k < 6; k++) valid[o + k] = 0;
+        continue;
+      }
+      any = true;
+      // a thin band: from three quarters of the blade to a little past the tip
+      for (let k = 0; k < 6; k++) {
+        const s = k === 0 || k === 1 || k === 4 ? s0 : s1;
+        const f = k === 1 || k === 4 || k === 5 ? 1.06 : 0.74;
+        _c.lerpVectors(s.b, s.t, f);
+        P[(o + k) * 3] = _c.x;
+        P[(o + k) * 3 + 1] = _c.y;
+        P[(o + k) * 3 + 2] = _c.z;
+        age[o + k] = now - s.born;
+        seed[o + k] = s.born;
+        valid[o + k] = 1;
+        pw[o + k] = s.pow;
+      }
+    }
+    if (any || this.trail.visible) for (const n of ['position', 'aAge', 'aSeed', 'aValid', 'aPow']) g.attributes[n].needsUpdate = true;
+    this.trail.visible = any;
+  }
+
+  _spark(at, dir, speed, color = RED, size = 1) {
+    const s = this._sp[this._spi];
+    this._spi = (this._spi + 1) % SPARKS;
+    s.p.copy(at);
+    s.v.set(this._rand() - 0.5, this._rand() - 0.3, this._rand() - 0.5).multiplyScalar(1.4);
+    if (dir) s.v.addScaledVector(dir, Math.min(6, speed * 0.05));
+    s.t = 0;
+    s.life = 0.18 + this._rand() * 0.2;
+    s.size = (0.006 + this._rand() * 0.008) * size;
+    s.hot = this._rand() < 0.35 ? 1 : 0;
+    s.col = color;
+    this.stats.sparks++;
+  }
+
+  _stepSparks(dt) {
+    const g = this.sparks.geometry;
+    const P = g.attributes.position.array;
+    const S = g.attributes.aSize.array;
+    const C = g.attributes.aCol.array;
+    let any = false;
+    for (let i = 0; i < SPARKS; i++) {
+      const s = this._sp[i];
+      if (s.t >= s.life) {
+        S[i] = 0;
+        continue;
+      }
+      any = true;
+      s.t += dt;
+      s.v.y -= 2.5 * dt;
+      s.v.multiplyScalar(1 - 3 * dt);
+      s.p.addScaledVector(s.v, dt);
+      const k = 1 - s.t / s.life;
+      P[i * 3] = s.p.x;
+      P[i * 3 + 1] = s.p.y;
+      P[i * 3 + 2] = s.p.z;
+      S[i] = s.size * k;
+      const col = s.col;
+      C[i * 3] = s.hot ? 1 : ((col >> 16) & 255) / 255;
+      C[i * 3 + 1] = s.hot ? 0.9 : ((col >> 8) & 255) / 255;
+      C[i * 3 + 2] = s.hot ? 0.9 : (col & 255) / 255;
+    }
+    if (any || this.sparks.visible) {
+      g.attributes.position.needsUpdate = true;
+      g.attributes.aSize.needsUpdate = true;
+      g.attributes.aCol.needsUpdate = true;
+    }
+    this.sparks.visible = any;
+  }
+
+  /* ------------------------------------------------------------ aura */
+
+  _stepAura(dt, inHand) {
+    const want = this._focus ? 1 : this._moonK >= 0 ? 0.55 + 0.45 * this._moonK : this._deflect ? 0.7 : this._inStroke ? 0.5 : 0.15;
+    this._boost += (want - this._boost) * Math.min(1, dt * 10);
+    if (!inHand) {
+      this.aura.visible = false;
+      return;
+    }
+    const base = this._lastB, tip = this._lastT;
+    _x.subVectors(tip, base);
+    const L = _x.length() || 1;
+    _x.divideScalar(L);
+    // across: perpendicular to the blade and to the eye's line to it
+    _c.lerpVectors(base, tip, 0.3);
+    const vc = this.ctx.viewCamera;
+    if (vc) _z.copy(vc.position).sub(_c);
+    else _z.copy(_c).negate();
+    _z.normalize();
+    _y.crossVectors(_x, _z).normalize();
+    const k = this._boost;
+    const len = L * (0.32 + 0.6 * k);
+    const half = 0.035 + 0.05 * k;
+    const p = this.aura.geometry.attributes.position.array;
+    _a.copy(base).addScaledVector(_x, -0.03);
+    _b.copy(base).addScaledVector(_x, len);
+    // PlaneGeometry's order: top-left, top-right, bottom-left, bottom-right (uv set to match)
+    for (let i = 0; i < 4; i++) {
+      const q = i < 2 ? _b : _a;
+      const sgn = i % 2 ? 1 : -1;
+      p[i * 3] = q.x + _y.x * half * sgn;
+      p[i * 3 + 1] = q.y + _y.y * half * sgn;
+      p[i * 3 + 2] = q.z + _y.z * half * sgn;
+    }
+    this.aura.geometry.attributes.position.needsUpdate = true;
+    this.aura.material.uniforms.uT.value = this._t;
+    this.aura.material.uniforms.uK.value = k;
+    this.aura.visible = true;
+    // embers drifting up off the guard while a skill is held
+    if (k > 0.45 && this._rand() < dt * 30 * k) {
+      _c.copy(base).addScaledVector(_x, this._rand() * len * 0.8);
+      this._spark(_c, _up, 0, RED, 0.8);
+    }
+  }
+
+  /* ------------------------------------------------------------ world */
+
+  _hitFx(e) {
+    if (!e?.point) return;
+    this.fx?.storm?._sparks?.(e.point, e.power ? HOT : RED, e.power ? 14 : 8, e.power ? 0.7 : 0.5);
+    this.ctx.peek('player')?.addTrauma?.(e.power ? 0.22 : 0.1);
+  }
+
+  _wave(pos, dir, e) {
     if (!pos || !dir) return;
     this._ensure();
     const w = this.waves.find((x) => !x.on) ?? this.waves[0];
     w.on = true;
     w.t = 0;
+    w.endT = -1;
     w.pos.copy(pos);
     w.dir.copy(dir).normalize();
-    w.left = range;
-    w.speed = speed;
-    w.tall = !!tall;
-    w.r = tall ? 2.3 : 1.6;
-    // stops at the first wall
+    w.left = e.range ?? 12;
+    w.speed = e.speed ?? 38;
+    w.big = !!e.big;
+    const k = e.k ?? 1;
+    w.w = (e.half ?? 1.6) * (w.big ? 1.5 : 1.15);
+    w.h = w.big ? 6 * (0.7 + 0.3 * k) : 2.2;
+    w.tilt = (e.tilt ?? Math.PI) - Math.PI; // 0 = flat
+    w.gouge = 0;
     const physics = this.ctx.peek('physics');
-    const h = physics?.raycast?.(w.pos, w.dir, range, physics.MASK?.WORLD);
+    const h = physics?.raycast?.(w.pos, w.dir, w.left, physics.MASK?.WORLD);
     if (h?.hit) w.left = h.distance;
-    w.side.crossVectors(w.dir, _up);
-    if (w.side.lengthSq() < 1e-4) w.side.set(1, 0, 0);
-    w.side.normalize();
-    w.mesh.visible = true;
+    for (const mesh of [w.core, w.fire]) {
+      mesh.material.uniforms.uBig.value = w.big ? 1 : 0;
+      mesh.material.uniforms.uSeed.value = this._rand() * 50;
+    }
+    w.g.visible = true;
     this.stats.waves++;
+    if (w.big) {
+      this.ctx.peek('player')?.addTrauma?.(0.35);
+      this.fx?.storm?._ring?.(_a.set(pos.x, pos.y - 1.3, pos.z), 0.3, 3.2, 0.35, RED);
+    }
+  }
+
+  _wall(point, big) {
+    if (!point) return;
+    const st = this.fx?.storm;
+    const p = new THREE.Vector3(point.x, point.y, point.z);
+    st?._sparks?.(p, big ? HOT : RED, big ? 18 : 8, big ? 1.2 : 0.6);
+    if (big) {
+      st?._sparks?.(p.clone(), RED, 14, 1.6);
+      this.ctx.peek('player')?.addTrauma?.(0.2);
+    }
+  }
+
+  _block(e) {
+    this._ensure();
+    this.stats.blocks++;
+    const wp = this.ctx.peek('weapons');
+    if (wp?.bladeEdge?.(_a, _b)) {
+      _c.lerpVectors(_a, _b, 0.55);
+      const n = e.perfect ? 22 : 10;
+      for (let i = 0; i < n; i++) this._spark(_c, null, 0, i % 3 ? GOLD : HOT, e.perfect ? 1.6 : 1.1);
+    }
+    this.ctx.peek('player')?.addTrauma?.(e.perfect ? 0.25 : 0.12);
+    if (e.perfect) this._whiteT = 0;
+  }
+
+  _reflect(e) {
+    if (!e?.from || !e?.to) return;
+    this.fx?.storm?.bolt?.(e.from.clone(), e.to.clone(), { color: GOLD, life: 0.3, width: 0.05, jag: 0.02, flick: false });
+    this.fx?.storm?._sparks?.(e.to.clone(), GOLD, 10, 0.6);
   }
 
   _line(a, b, delay) {
@@ -165,7 +721,8 @@ export class BladeFx {
     const l = this.lines.find((x) => !x.on) ?? this.lines[0];
     l.on = true;
     l.t = 0;
-    l.delay = delay ?? 0.3;
+    l.burst = false;
+    l.delay = delay ?? 0.15;
     l.a.set(a.x, a.y + 1.05, a.z);
     l.b.set(b.x, b.y + 1.05, b.z);
     const m = l.mesh;
@@ -173,47 +730,53 @@ export class BladeFx {
     const len = Math.max(0.05, _a.length());
     m.position.addVectors(l.a, l.b).multiplyScalar(0.5);
     m.quaternion.setFromUnitVectors(_up, _a.divideScalar(len));
-    m.scale.set(0.035, len, 0.035);
+    m.scale.set(0.03, len, 0.03);
     m.visible = true;
     this.stats.lines++;
   }
 
-  _ghost(pos, yaw, life) {
+  _ghost(pos, yaw, life, kind) {
     if (!pos) return;
     this._ensure();
     const g = this.ghosts.find((x) => !x.on) ?? this.ghosts[0];
     g.on = true;
     g.t = 0;
     g.life = life;
+    g.kind = kind;
     g.g.position.set(pos.x, pos.y, pos.z);
     g.g.rotation.y = yaw ?? 0;
     g.g.visible = true;
     this.stats.ghosts++;
   }
 
-  _cross(pos) {
-    if (!pos) return;
+  _iai(targets) {
     this._ensure();
-    const c = this.crosses.find((x) => !x.on) ?? this.crosses[0];
-    c.on = true;
-    c.t = 0;
-    c.g.position.set(pos.x, pos.y + 1.05, pos.z);
+    this._slashT = 0;
+    this._whiteT = 0;
+    const eye = this.ctx.peek('player')?.eyePosition;
     const cam = this.ctx.camera;
-    if (cam) c.g.quaternion.copy(cam.quaternion);
-    c.g.scale.setScalar(0.2);
-    c.g.visible = true;
-    this._ghost(_a.set(pos.x + 0.7, pos.y, pos.z + 0.4), this.ctx.peek('player')?.movement?.yaw ?? 0, 0.6);
-    this.fx?.storm?._sparks?.(_b.set(pos.x, pos.y + 1.1, pos.z).clone(), RED, 4, 0.5);
-    this.stats.crosses++;
+    for (const p of targets ?? []) {
+      const c = this.crosses.find((x) => !x.on) ?? this.crosses[0];
+      c.on = true;
+      c.t = 0;
+      c.g.position.copy(p);
+      if (cam) c.g.quaternion.copy(cam.quaternion);
+      c.g.scale.setScalar(0.2);
+      c.g.visible = true;
+      this.stats.crosses++;
+      if (eye) this.fx?.storm?.bolt?.(eye.clone().addScaledVector(_up, -0.3), p.clone(), { color: HOT, life: 0.16, width: 0.035, jag: 0.01, flick: false });
+    }
+    this.ctx.peek('player')?.addTrauma?.(0.3);
   }
 
-  _burst(pos) {
+  _burst(pos, dmg) {
     if (!pos) return;
     this.stats.bursts++;
     const st = this.fx?.storm;
-    st?._sparks?.(pos.clone(), RED, 12, 1.1);
-    st?._ring?.(_a.set(pos.x, pos.y - 1.05, pos.z), 0.2, 2.2, 0.35, RED);
-    this.ctx.peek('player')?.addTrauma?.(0.25);
+    const big = (dmg ?? 100) >= 100;
+    st?._sparks?.(pos.clone(), big ? HOT : RED, big ? 18 : 10, big ? 1.4 : 0.9);
+    st?._sparks?.(pos.clone(), RED, 10, 1.1);
+    st?._ring?.(_a.set(pos.x, pos.y - 1.05, pos.z), 0.2, big ? 3 : 2, 0.4, RED);
   }
 
   _sheathe() {
@@ -221,50 +784,93 @@ export class BladeFx {
       c.on = false;
       c.g.visible = false;
     }
+    this.ctx.peek('player')?.addTrauma?.(0.4);
   }
 
-  /** someone else's flat or tall wave: along their aim */
+  /** someone else's wave, KAGETSUKI or step: along their aim */
   _remote(e) {
-    if (e.id !== 'wave' && e.id !== 'chop') return;
     const av = e.avatar;
     const s = e.remote?._s;
     if (!av?.position) return;
+    const p = av.position;
+    if (e.id === 'kdash') return this._ghost(p, s?.yaw ?? 0, 0.5, 1);
+    if (e.id !== 'wave' && e.id !== 'kagetsuki') return;
     const yaw = s?.yaw ?? 0, pitch = s?.pitch ?? 0;
     _b.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    const p = av.position;
-    const tall = e.id === 'chop';
-    this._wave(_a.set(p.x, p.y + 1.3, p.z), _b, tall, tall ? 15 : 10, tall ? 40 : 34);
+    const big = e.id === 'kagetsuki';
+    this._wave(_c.set(p.x, p.y + 1.3, p.z), _b, { big, range: big ? 34 : 12, speed: big ? 44 : 38, half: big ? 3.2 : 1.6, tilt: big ? 2.75 : -2.4, k: 1 });
   }
 
-  /* -------------------------------------------------------------- update -- */
+  /* ------------------------------------------------------------ update */
 
   update(dt) {
-    if (!this._built) return;
+    const wp = this.ctx.peek('weapons');
+    const hasBlade = wp?.activeId === 'blade';
+    if (!this._built && !hasBlade) return;
+    this._ensure();
+    this._t += dt;
+    const inHand = hasBlade && this._sample(dt);
+    this._writeTrail();
+    this._stepAura(dt, inHand);
+    this._stepSparks(dt);
+    this._stepMarks();
+    const d = this.dom;
+    if (d) {
+      if (this._slashT < 0.4) {
+        this._slashT += dt;
+        const k = this._slashT;
+        d.slash.style.opacity = String(k < 0.05 ? 1 : Math.max(0, 1 - (k - 0.05) / 0.3));
+        d.slash.style.transform = `rotate(-4deg) scaleX(${Math.min(1, k / 0.04).toFixed(3)}) scaleY(${(1 + k * 6).toFixed(2)})`;
+      } else if (d.slash.style.opacity !== '0') d.slash.style.opacity = '0';
+      if (this._whiteT < 0.25) {
+        this._whiteT += dt;
+        d.white.style.opacity = String(Math.max(0, 0.55 * (1 - this._whiteT / 0.12)));
+      } else if (d.white.style.opacity !== '0') d.white.style.opacity = '0';
+    }
+    const physics = this.ctx.peek('physics');
     for (const w of this.waves) {
       if (!w.on) continue;
       w.t += dt;
       const step = Math.min(w.left, w.speed * dt);
       w.pos.addScaledVector(w.dir, step);
       w.left -= step;
-      const fade = w.left <= 0 ? Math.max(0, 1 - (w.t - (w.endT ??= w.t)) / 0.12) : Math.min(1, w.t / 0.04);
-      if (w.left > 0) w.endT = undefined;
+      if (w.left <= 0 && w.endT < 0) w.endT = w.t;
+      const fade = w.endT >= 0 ? Math.max(0, 1 - (w.t - w.endT) / 0.14) : Math.min(1, w.t / 0.05);
       if (fade <= 0) {
         w.on = false;
-        w.endT = undefined;
-        w.mesh.visible = false;
+        w.g.visible = false;
         continue;
       }
-      // the arc's middle points ahead: x = forward, y = across (side or up)
-      _x.copy(w.dir);
-      _y.copy(w.tall ? _up : w.side);
-      if (w.tall) _y.addScaledVector(_x, -_x.dot(_y)).normalize();
-      _z.crossVectors(_x, _y);
-      const r = w.r * (1 + Math.min(0.3, w.t * 0.6));
-      _m.makeBasis(_x.multiplyScalar(r * 0.55), _y.multiplyScalar(r), _z);
-      _m.setPosition(_a.copy(w.pos).addScaledVector(w.dir, -r * 0.5));
-      w.mesh.matrix.copy(_m);
-      w.mesh.matrixWorldNeedsUpdate = true;
-      w.mesh.material.uniforms.op.value = fade;
+      // KAGETSUKI gouges the ground under it
+      if (w.big && w.endT < 0) {
+        w.gouge -= dt;
+        if (w.gouge <= 0 && physics?.raycast) {
+          w.gouge = 0.05;
+          const h = physics.raycast(w.pos, _c.set(0, -1, 0), 3.5, physics.MASK?.WORLD);
+          if (h?.hit) this.fx?.storm?._sparks?.(h.point.clone(), RED, 3, 0.55);
+        }
+      }
+      // basis: z = travel, x = across (turned about the travel by the cut's tilt)
+      _z.copy(w.dir);
+      _x.crossVectors(_up, _z);
+      if (_x.lengthSq() < 1e-4) _x.set(1, 0, 0);
+      _x.normalize();
+      _y.crossVectors(_z, _x);
+      const ct = Math.cos(w.tilt), st = Math.sin(w.tilt);
+      _a.copy(_x).multiplyScalar(ct).addScaledVector(_y, st);
+      _b.copy(_y).multiplyScalar(ct).addScaledVector(_x, -st);
+      const grow = 1 + Math.min(0.35, w.t * 0.5);
+      _a.multiplyScalar(w.w * grow);
+      _b.multiplyScalar(w.h * grow);
+      _c.copy(_z).multiplyScalar(w.w * 0.9 * grow);
+      _m.makeBasis(_a, _b, _c);
+      _m.setPosition(w.pos);
+      w.g.matrix.copy(_m);
+      w.g.matrixWorldNeedsUpdate = true;
+      for (const mesh of [w.core, w.fire]) {
+        mesh.material.uniforms.uOp.value = fade;
+        mesh.material.uniforms.uT.value = w.t;
+      }
     }
     for (const l of this.lines) {
       if (!l.on) continue;
@@ -272,22 +878,21 @@ export class BladeFx {
       const m = l.mesh;
       if (l.t < l.delay) {
         m.material.color.setHex(RED);
-        m.material.opacity = 0.5 + 0.5 * Math.sin(l.t * 60);
+        m.material.opacity = 0.6 + 0.4 * Math.sin(l.t * 70);
         continue;
       }
       if (!l.burst) {
         l.burst = true;
         const st = this.fx?.storm;
         for (let i = 0; i <= 4; i++) st?._sparks?.(_a.lerpVectors(l.a, l.b, i / 4).clone(), RED, 3, 0.6);
-        this.ctx.peek('player')?.addTrauma?.(0.2);
+        this.ctx.peek('player')?.addTrauma?.(0.15);
       }
-      const k = (l.t - l.delay) / 0.2;
-      m.material.color.setHex(0xffe0e0);
+      const k = (l.t - l.delay) / 0.22;
+      m.material.color.setHex(HOT);
       m.material.opacity = Math.max(0, 1 - k);
-      m.scale.x = m.scale.z = 0.035 + k * 0.25;
+      m.scale.x = m.scale.z = 0.03 + k * 0.3;
       if (k >= 1) {
         l.on = false;
-        l.burst = false;
         m.visible = false;
       }
     }
@@ -300,15 +905,17 @@ export class BladeFx {
         g.g.visible = false;
         continue;
       }
-      g.dark.opacity = 0.55 * (1 - k);
-      g.rim.opacity = 0.35 * (1 - k);
+      // the decoy holds solid, then fades fast; trail ghosts fade straight away
+      const a = g.kind === 2 ? (k < 0.75 ? 1 : (1 - k) / 0.25) : 1 - k;
+      g.dark.opacity = (g.kind === 2 ? 0.7 : 0.5) * a;
+      g.rim.opacity = (g.kind === 2 ? 0.6 + 0.3 * Math.sin(g.t * 30) : 0.4) * a;
     }
     for (const c of this.crosses) {
       if (!c.on) continue;
       c.t += dt;
-      c.g.scale.setScalar(Math.min(1, 0.2 + c.t * 8));
-      c.mat.opacity = 0.7 + 0.3 * Math.sin(c.t * 30);
-      if (c.t > 3) {
+      c.g.scale.setScalar(Math.min(1, 0.2 + c.t * 10));
+      c.mat.opacity = 0.75 + 0.25 * Math.sin(c.t * 40);
+      if (c.t > 2) {
         c.on = false;
         c.g.visible = false;
       }
@@ -317,5 +924,6 @@ export class BladeFx {
 
   dispose() {
     for (const off of this._off) off?.();
+    this.dom?.root?.remove();
   }
 }
