@@ -26,13 +26,17 @@ import { foes } from './maul.js';
 
 export const BLADE = {
   reach: 2.7, arc: 1.6, combo: 45, wind: 0.19, comboGap: 0.46, comboReset: 1.0,
-  wave: 40, waveRange: 12, waveSpeed: 38, waveHalf: 1.6,
+  wave: 40, waveRange: 22, waveSpeed: 50, waveHalf: 1.7,
   gauge: 2, gaugeRegen: 1, gaugeDelay: 0.5, perfect: 0.22, reflect: 35, cone: 0.35,
   dashCharges: 3, dashRecharge: 3.5, dashDist: 9, dashTime: 0.16, dashCarry: 6, dash: 55, dashHalf: 1.5, dashRefund: 0.8, decoy: 0.7,
-  moonMin: 0.25, moonFull: 0.8, moonLo: 70, moonHi: 130, moonRange: 34, moonSpeed: 44, moonHalf: 3.2, moonCd: 7,
+  moonMin: 0.25, moonFull: 0.8, moonLo: 70, moonHi: 130, moonRange: 50, moonSpeed: 56, moonHalf: 3.2, moonCd: 7,
   focusT: 5, markBase: 25, markRate: 110, markMax: 260, ultRange: 40, ultMax: 8, ultView: 0.62, releaseT: 0.5,
   heal: 0.2, killHeal: 30,
 };
+
+/** the waves' turn about their flight (π = level): both lean like the "/" cut that throws them */
+export const WAVE_TILT = Math.PI - 0.4;
+export const MOON_TILT = Math.PI - 0.6;
 
 export const BLADE_ABILITIES = {
   slash: { damage: BLADE.combo, maxClaim: BLADE.reach + 2.2, cycleTime: 0.01, pellets: 1 },
@@ -208,7 +212,7 @@ export class BladeKit {
       const K = [[-0.012, 0.01, 0.035], [-0.006, -0.022, -0.01], [0.016, 0.012, -0.04]][step];
       this.ctx.peek('player')?.addKick?.(K[0], K[1], K[2]);
       this._fan(BLADE.combo, 'slash');
-      if (step === 2) this._wave({ id: 'wave', dmg: BLADE.wave, range: BLADE.waveRange, speed: BLADE.waveSpeed, half: BLADE.waveHalf, tilt: c.dir, big: false });
+      if (step === 2) this._wave({ id: 'wave', dmg: BLADE.wave, range: BLADE.waveRange, speed: BLADE.waveSpeed, half: BLADE.waveHalf, tilt: WAVE_TILT, big: false });
     });
     return true;
   }
@@ -417,7 +421,7 @@ export class BladeKit {
       this.ctx.events.emit('blade:cut', { step: 4, dir: 2.75, big: true });
       this._wave({
         id: 'kagetsuki', dmg: Math.round(BLADE.moonLo + (BLADE.moonHi - BLADE.moonLo) * k), range: BLADE.moonRange,
-        speed: BLADE.moonSpeed, half: BLADE.moonHalf * (0.75 + 0.25 * k), tilt: 2.75, big: true, k,
+        speed: BLADE.moonSpeed, half: BLADE.moonHalf * (0.75 + 0.25 * k), tilt: MOON_TILT, big: true, k,
       });
     });
   }

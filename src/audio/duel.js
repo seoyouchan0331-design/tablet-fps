@@ -364,6 +364,22 @@ export class DuelAudioSystem {
    *  leap    the jump: a short booster burst
    *  slam    the landing: a deep boom, the crunch, the energy crack
    */
+  /**
+   * KAGEBLADE's thrown wave: made here, not from a file. A tearing rush of air
+   * (noise through a band sweeping down), a burning roar under it (fluttering
+   * low noise), a slow low swell (no hit, no boom) and a thin ring of steel on
+   * the release. Built once per size, then just played.
+   */
+  _getsuga(big, at) {
+    const actx = this.actx;
+    if (!actx || actx.state === 'closed') return;
+    this._gs ??= {};
+    const key = big ? 'big' : 'small';
+    this._gs[key] ??= synthGetsuga(actx, big);
+    this._n++;
+    this._voice(this._gs[key], at, big ? 1.05 : 0.8, 0.97 + ((this._n * 0.37) % 1) * 0.06, big ? 60 : 35);
+  }
+
   /** VOLTMAUL / KAGEBLADE: the hammer's whoosh and thunder, the blade's cuts */
   _kit(kind, at) {
     const fx = this._files.fx;
@@ -432,8 +448,7 @@ export class DuelAudioSystem {
         play('knife_light', 0.4, 1.5);
         break;
       case 'wave':
-        play('knife_heavy', 0.5, 0.6);
-        play('laser_fire', 0.35, 0.75);
+        this._getsuga(false, at);
         break;
       case 'chop':
         this._melee('heavy', at);
@@ -453,10 +468,8 @@ export class DuelAudioSystem {
         play('boom_crunch2', 0.5, 2.2, 40);
         break;
       case 'kagetsuki':
-        this._melee('heavy', at);
-        play('boom_low', 1.1, 1.3, 60);
-        play('laser_fire', 0.9, 0.6, 60);
-        play('laser_impact', 0.7, 0.8, 60);
+        play('knife_heavy', 0.85, 0.6, 60);
+        this._getsuga(true, at);
         break;
       case 'moondraw':
         play('laser_hum', 0.55, 0.7, 30);
@@ -891,3 +904,56 @@ export class DuelAudioSystem {
     if (typeof window !== 'undefined' && window.__AUDIO__ === this) delete window.__AUDIO__;
   }
 }
+
+/** the wave's sound (see _getsuga): two channels with their own noise, so it is wide */
+function synthGetsuga(actx, big) {
+  const sr = actx.sampleRate;
+  const dur = big ? 1.7 : 0.9;
+  const n = Math.floor(sr * dur);
+  const buf = actx.createBuffer(2, n, sr);
+  const TAU = Math.PI * 2;
+  let peak = 0;
+  for (let ch = 0; ch < 2; ch++) {
+    const out = buf.getChannelData(ch);
+    let seed = 12345 + ch * 777 + (big ? 99 : 0);
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    // state-variable filters: the rush (band) and the roar (low)
+    let bl = 0, bb = 0, rl = 0, rb = 0, ph = 0;
+    const f0 = big ? 2400 : 3400, f1 = big ? 240 : 420;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, k = t / dur;
+      const w = rnd();
+      // rush: a band sweeping down, fast in and slowly away
+      const fc = f1 * Math.pow(f0 / f1, Math.pow(1 - k, 1.6));
+      const F = 2 * Math.sin(Math.PI * Math.min(0.45, fc / sr));
+      bl += F * bb;
+      const bh = w - bl - 0.75 * bb;
+      bb += F * bh;
+      const rushEnv = Math.min(1, t / 0.03) * Math.exp(-t / (big ? 0.55 : 0.3));
+      // roar: low noise fluttering like a flame
+      const Fr = 2 * Math.sin(Math.PI * (big ? 700 : 950) / sr);
+      rl += Fr * rb;
+      const rh = w - rl - 1.2 * rb;
+      rb += Fr * rh;
+      const flutter = 0.55 + 0.45 * Math.sin(TAU * (big ? 26 - 10 * k : 34 - 12 * k) * t);
+      const roarEnv = Math.min(1, t / 0.05) * Math.exp(-t / (big ? 0.75 : 0.35));
+      // swell: a low tone falling away, soft in (a push of air, not a hit)
+      const f = big ? 80 - 45 * k : 120 - 60 * k;
+      ph += TAU * f / sr;
+      const swellEnv = Math.min(1, t / (big ? 0.08 : 0.05)) * Math.exp(-t / (big ? 0.6 : 0.3));
+      const swell = Math.tanh(Math.sin(ph) * 1.8) * swellEnv;
+      // a thin ring of steel on the release
+      const ring = (Math.sin(TAU * 2150 * t) * 0.5 + Math.sin(TAU * 3240 * t + ch) * 0.35 + Math.sin(TAU * 4710 * t) * 0.2) * Math.exp(-t / 0.09) * Math.min(1, t / 0.004);
+      const v = bb * rushEnv * 0.9 + rl * roarEnv * flutter * 0.75 + swell * (big ? 0.55 : 0.35) + ring * (big ? 0.12 : 0.1);
+      out[i] = v;
+      peak = Math.max(peak, Math.abs(v));
+    }
+  }
+  const g = 0.9 / (peak || 1);
+  for (let ch = 0; ch < 2; ch++) {
+    const out = buf.getChannelData(ch);
+    for (let i = 0; i < n; i++) out[i] *= g;
+  }
+  return buf;
+}
+

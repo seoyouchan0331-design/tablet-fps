@@ -21,7 +21,9 @@
  *             the screen, the sheathe bursts every mark
  */
 import * as THREE from 'three';
+import { GUARD_Y, BLADE_LEN } from '../weapons/models/maul-model.js';
 import { markGlow } from '../render/glow.js';
+import { BLADE, MOON_TILT, WAVE_TILT } from '../weapons/blade.js';
 
 const RED = 0xff2236;
 const HOT = 0xfff2f4;
@@ -131,21 +133,32 @@ function auraMat() {
   });
 }
 
-/** the crescent: a bowed band, uv.x along (-1..1), uv.y across (0 inner .. 1 outer edge); unit size */
-function crescentGeo(seg = 36, rows = 6) {
+/**
+ * The crescent (GETSUGA-like): a thick moon, face-on to whoever it flies away
+ * from, its horns swept back along the path so it reads as THROWN forward.
+ * uv.x along the arc (-1..1), uv.y across (0 inner edge .. 1 leading edge).
+ * Unit size: the leading edge's middle at the origin, horns at y -0.68, z -1.
+ */
+const ARC = 1.25;
+function crescentPoint(u, v, out) {
+  const a = u * ARC;
+  const thick = 0.46 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 1.7)), 0.85);
+  const ox = Math.sin(a), oy = Math.cos(a) - 1;
+  const ix = Math.sin(a) * (1 - 0.2 * thick), iy = Math.cos(a) - 1 - thick;
+  const back = (1 - Math.cos(a)) / (1 - Math.cos(ARC));
+  out.x = ix + (ox - ix) * v;
+  out.y = iy + (oy - iy) * v;
+  out.z = -back - 0.35 * (1 - v) * thick;
+  return out;
+}
+function crescentGeo(seg = 48, rows = 8) {
   const pos = [], uv = [], idx = [];
+  const P = new THREE.Vector3();
   for (let j = 0; j <= rows; j++) {
     for (let i = 0; i <= seg; i++) {
-      const u = (i / seg) * 2 - 1;
-      const v = j / rows;
-      // the arc bows forward (+z) at the middle; the outer edge rides high,
-      // the inner edge low, both meeting at the horns
-      const ang = u * 1.15;
-      const x = Math.sin(ang);
-      const bow = Math.cos(ang) - Math.cos(1.15);
-      const thick = Math.pow(1 - u * u, 0.7);
-      const yOut = 0.55 * thick, yIn = 0.06 * thick;
-      pos.push(x, yIn + (yOut - yIn) * v - 0.25, bow * 0.7 - 0.25 * (1 - v) * thick);
+      const u = (i / seg) * 2 - 1, v = j / rows;
+      crescentPoint(u, v, P);
+      pos.push(P.x, P.y, P.z);
       uv.push(u, v);
     }
   }
@@ -162,30 +175,71 @@ function crescentGeo(seg = 36, rows = 6) {
   g.computeBoundingSphere();
   return g;
 }
+/** the wake: a sheet swept back from the crescent's body (uv.y 0 at the moon .. 1 at the far end) */
+function wakeGeo(seg = 32, rows = 6) {
+  const pos = [], uv = [], idx = [];
+  const P = new THREE.Vector3();
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= seg; i++) {
+      const u = (i / seg) * 2 - 1, s = j / rows;
+      crescentPoint(u * 0.92, 0.6, P);
+      const n = 1 - 0.25 * s;
+      pos.push(P.x * n, P.y * n, -s);
+      uv.push(u, s);
+    }
+  }
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < seg; i++) {
+      const a = j * (seg + 1) + i, b = a + 1, c = a + seg + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
 
-function crescentMat(additive) {
+/** kind: 'core' (the black body), 'fire' (the red rim and the white-hot edge), 'wake' (the streak behind) */
+function crescentMat(kind) {
+  const add = kind !== 'core';
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
     uniforms: { uT: { value: 0 }, uOp: { value: 1 }, uSeed: { value: 0 }, uBig: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: /* glsl */ `
       uniform float uT; uniform float uOp; uniform float uSeed; uniform float uBig; varying vec2 vUv;
       ${NOISE}
       void main() {
-        float u = vUv.x, v = vUv.y;
-        float horn = 1.0 - smoothstep(0.55, 1.0, abs(u));
-        float n = fbm(vec2(u * 5.0 + uSeed, v * 2.0 - uT * 7.0));
-        float n2 = fbm(vec2(u * 13.0 - uT * 3.0 + uSeed, v * 5.0));
-        float rim = smoothstep(0.7, 0.93, v + (n - 0.5) * 0.3) * (1.0 - smoothstep(0.97, 1.0, v));
-        float edge = exp(-pow((v - 0.9) * 16.0, 2.0));
-        float inner = smoothstep(0.0, 0.25, v + (n2 - 0.5) * 0.3);
-        ${additive ? `
-        vec3 col = mix(vec3(0.85, 0.03, 0.08), vec3(1.0, 0.25, 0.28), n2) * rim * 1.3 + vec3(1.0, 0.85, 0.85) * edge * 1.5;
+        float u = vUv.x, v = vUv.y, au = abs(u);
+        ${kind === 'wake' ? `
+        // speed lines: long streaks running back, thinning and darkening
+        float n = fbm(vec2(u * 9.0 + uSeed, v * 1.2 - uT * 5.0));
+        float streak = smoothstep(0.55, 0.85, n);
+        float fall = pow(1.0 - v, 1.6) * smoothstep(0.0, 0.06, v) * (1.0 - smoothstep(0.7, 1.0, au));
+        vec3 col = mix(vec3(0.5, 0.0, 0.04), vec3(1.0, 0.18, 0.22), streak);
+        gl_FragColor = vec4(col * (0.08 + streak) * fall * uOp * (0.35 + 0.35 * uBig), 1.0);` : kind === 'fire' ? `
+        // energy streams out from the middle to the horns (the moon is pushed forward)
+        float n = fbm(vec2(au * 4.0 - uT * 6.0 + uSeed, v * 2.5 - uT * 2.0));
+        float n2 = fbm(vec2(au * 11.0 - uT * 9.0 + uSeed, v * 6.0));
+        float horn = 1.0 - smoothstep(0.62, 1.0, au + (n - 0.5) * 0.25);
+        float rim = smoothstep(0.66 - 0.1 * uBig, 0.94, v + (n - 0.5) * (0.35 + 0.2 * uBig));
+        float edge = exp(-pow((v - 0.96) * 22.0, 2.0)) * (1.0 - smoothstep(0.5, 0.95, au));
+        float back = smoothstep(0.16, 0.0, v + (n2 - 0.5) * 0.2) * 0.3;
+        vec3 col = mix(vec3(0.75, 0.0, 0.06), vec3(1.0, 0.22, 0.25), n2) * (rim * 1.25 + back);
+        col += vec3(1.0, 0.9, 0.9) * edge * 1.6;
         gl_FragColor = vec4(col * horn * uOp, 1.0);` : `
-        float a = inner * (1.0 - smoothstep(0.9, 0.99, v)) * horn * (0.7 + 0.25 * uBig) * uOp;
+        // the black body, with dark red veins moving through it
+        float n = fbm(vec2(au * 5.0 - uT * 5.0 + uSeed, v * 3.0));
+        float horn = 1.0 - smoothstep(0.55, 0.98, au + (n - 0.5) * 0.3);
+        float body = smoothstep(0.0, 0.2, v + (n - 0.5) * 0.25) * (1.0 - smoothstep(0.9, 1.0, v));
+        float a = body * horn * 0.96 * uOp;
         if (a < 0.01) discard;
-        gl_FragColor = vec4(vec3(0.03, 0.0, 0.01) + vec3(0.12, 0.0, 0.02) * n2 * n2, a);`}
+        vec3 col = vec3(0.02, 0.0, 0.006) + vec3(0.28, 0.0, 0.03) * smoothstep(0.55, 0.85, n);
+        gl_FragColor = vec4(col, a);`}
       }`,
   });
 }
@@ -251,9 +305,8 @@ export class BladeFx {
     this._hookT = this._t;
     const dt = Math.max(1e-3, this._pendingDt);
     this._pendingDt = 0;
-    const inHand = this._sample(dt);
+    this._sample(dt);
     this._writeTrail();
-    this._stepAura(dt, inHand);
   }
 
   _rand() {
@@ -290,20 +343,21 @@ export class BladeFx {
     view?.add(markGlow(this.sparks));
     for (let i = 0; i < SPARKS; i++) this._sp.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, life: 0, size: 0, hot: 0, col: RED });
     // the aura: an axial billboard along the lower blade
+    // a child of the blade itself (so it can never lag it): a unit quad, base at y 0
     const ag = new THREE.PlaneGeometry(1, 1);
-    ag.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
-    ag.attributes.uv.array.set([0, 1, 1, 1, 0, 0, 1, 0]);
+    ag.translate(0, 0.5, 0);
     this.aura = new THREE.Mesh(ag, auraMat());
     this.aura.frustumCulled = false;
     this.aura.renderOrder = 7;
     this.aura.visible = false;
     view?.add(markGlow(this.aura));
-    // waves: the black core and the fire on the same shape
+    // waves: the black body and the fire on the same moon, and the wake behind
     const cg = crescentGeo();
+    const wg = wakeGeo();
     for (let i = 0; i < WAVES; i++) {
       const g = new THREE.Group();
-      const core = new THREE.Mesh(cg, crescentMat(false));
-      const fire = new THREE.Mesh(cg, crescentMat(true));
+      const core = new THREE.Mesh(cg, crescentMat('core'));
+      const fire = new THREE.Mesh(cg, crescentMat('fire'));
       core.renderOrder = 5;
       fire.renderOrder = 6;
       core.frustumCulled = fire.frustumCulled = false;
@@ -311,18 +365,13 @@ export class BladeFx {
       g.matrixAutoUpdate = false;
       g.visible = false;
       scene.add(g);
-      // the streak it leaves: fainter copies of the fire, strung out behind it
-      const echo = [];
-      for (let k = 0; k < 3; k++) {
-        const m = new THREE.Mesh(cg, crescentMat(true));
-        m.matrixAutoUpdate = false;
-        m.frustumCulled = false;
-        m.renderOrder = 5;
-        m.visible = false;
-        scene.add(markGlow(m));
-        echo.push(m);
-      }
-      this.waves.push({ echo, g, core, fire, on: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), left: 0, speed: 0, t: 0, endT: -1, w: 1, h: 1, tilt: 0, big: false, gouge: 0 });
+      const wake = new THREE.Mesh(wg, crescentMat('wake'));
+      wake.matrixAutoUpdate = false;
+      wake.frustumCulled = false;
+      wake.renderOrder = 4;
+      wake.visible = false;
+      scene.add(markGlow(wake));
+      this.waves.push({ wake, g, core, fire, on: false, pos: new THREE.Vector3(), from: new THREE.Vector3(), dir: new THREE.Vector3(), left: 0, speed: 0, t: 0, endT: -1, w: 1, h: 1, tilt: 0, big: false, gouge: 0 });
     }
     const lg = new THREE.BoxGeometry(1, 1, 1);
     for (let i = 0; i < LINES; i++) {
@@ -625,45 +674,32 @@ export class BladeFx {
 
   /* ------------------------------------------------------------ aura */
 
-  _stepAura(dt, inHand) {
+  _stepAura(dt, body) {
     const want = this._focus ? 1 : this._moonK >= 0 ? 0.55 + 0.45 * this._moonK : this._deflect ? 0.7 : this._inStroke ? 0.5 : 0.15;
     this._boost += (want - this._boost) * Math.min(1, dt * 10);
-    if (!inHand) {
-      this.aura.visible = false;
+    const aura = this.aura;
+    if (!body) {
+      aura.visible = false;
       return;
     }
-    const base = this._lastB, tip = this._lastT;
-    _x.subVectors(tip, base);
-    const L = _x.length() || 1;
-    _x.divideScalar(L);
-    // across: perpendicular to the blade and to the eye's line to it
-    _c.lerpVectors(base, tip, 0.3);
-    const vc = this.ctx.viewCamera;
-    if (vc) _z.copy(vc.position).sub(_c);
-    else _z.copy(_c).negate();
-    _z.normalize();
-    _y.crossVectors(_x, _z).normalize();
+    if (aura.parent !== body) body.add(aura);
     const k = this._boost;
-    const len = L * (0.32 + 0.6 * k);
-    const half = 0.035 + 0.05 * k;
-    const p = this.aura.geometry.attributes.position.array;
-    _a.copy(base).addScaledVector(_x, -0.03);
-    _b.copy(base).addScaledVector(_x, len);
-    // PlaneGeometry's order: top-left, top-right, bottom-left, bottom-right (uv set to match)
-    for (let i = 0; i < 4; i++) {
-      const q = i < 2 ? _b : _a;
-      const sgn = i % 2 ? 1 : -1;
-      p[i * 3] = q.x + _y.x * half * sgn;
-      p[i * 3 + 1] = q.y + _y.y * half * sgn;
-      p[i * 3 + 2] = q.z + _y.z * half * sgn;
+    // along the blade from the guard; turned about the blade to face the eye
+    aura.position.set(0, GUARD_Y - 0.01, 0.012);
+    aura.scale.set(2 * (0.018 + 0.05 * k), BLADE_LEN * (0.34 + 0.66 * k), 1);
+    const vc = this.ctx.viewCamera;
+    if (vc) {
+      _c.copy(vc.position);
+      body.worldToLocal(_c);
+      aura.rotation.set(0, Math.atan2(_c.x, _c.z - 0.012), 0);
     }
-    this.aura.geometry.attributes.position.needsUpdate = true;
-    this.aura.material.uniforms.uT.value = this._t;
-    this.aura.material.uniforms.uK.value = k;
-    this.aura.visible = true;
+    aura.material.uniforms.uT.value = this._t;
+    aura.material.uniforms.uK.value = k;
+    aura.visible = true;
     // embers drifting up off the guard while a skill is held
     if (k > 0.45 && this._rand() < dt * 30 * k) {
-      _c.copy(base).addScaledVector(_x, this._rand() * len * 0.8);
+      _c.set(0, GUARD_Y + this._rand() * BLADE_LEN * 0.8 * k, 0);
+      body.localToWorld(_c);
       this._spark(_c, _up, 0, RED, 0.8);
     }
   }
@@ -683,32 +719,32 @@ export class BladeFx {
     w.on = true;
     w.t = 0;
     w.endT = -1;
-    w.pos.copy(pos);
+    // drawn from a step ahead of the blade, so it never fills the eye as it leaves
     w.dir.copy(dir).normalize();
-    w.left = e.range ?? 12;
+    const lead = w.big ? 1.6 : 0.9;
+    w.pos.copy(pos).addScaledVector(w.dir, lead);
+    w.left = Math.max(0.5, (e.range ?? 12) - lead);
     w.speed = e.speed ?? 38;
     w.big = !!e.big;
     const k = e.k ?? 1;
-    w.w = (e.half ?? 1.6) * (w.big ? 1.5 : 1.15);
-    w.h = w.big ? 6 * (0.7 + 0.3 * k) : 2.2;
+    w.w = (e.half ?? 1.6) * (w.big ? 1.45 : 1.25);
+    w.h = w.w * (w.big ? 1.35 : 0.85);
+    w.from.copy(w.pos);
     w.tilt = (e.tilt ?? Math.PI) - Math.PI; // 0 = flat
     w.gouge = 0;
     const physics = this.ctx.peek('physics');
-    const h = physics?.raycast?.(w.pos, w.dir, w.left, physics.MASK?.WORLD);
-    if (h?.hit) w.left = h.distance;
-    for (const mesh of [w.core, w.fire]) {
+    const h = physics?.raycast?.(pos, w.dir, w.left + lead, physics.MASK?.WORLD);
+    if (h?.hit) w.left = Math.max(0.3, h.distance - lead);
+    for (const mesh of [w.core, w.fire, w.wake]) {
       mesh.material.uniforms.uBig.value = w.big ? 1 : 0;
       mesh.material.uniforms.uSeed.value = this._rand() * 50;
     }
     w.g.visible = true;
-    for (const m of w.echo) m.visible = true;
+    w.wake.visible = true;
     this.stats.waves++;
     // thrown: the view kicks back with it
     this.ctx.peek('player')?.addKick?.(w.big ? 0.035 : 0.012, 0, 0);
-    if (w.big) {
-      this.ctx.peek('player')?.addTrauma?.(0.35);
-      this.fx?.storm?._ring?.(_a.set(pos.x, pos.y - 1.3, pos.z), 0.3, 3.2, 0.35, RED);
-    }
+    if (w.big) this.ctx.peek('player')?.addTrauma?.(0.35);
   }
 
   _wall(point, big) {
@@ -824,7 +860,7 @@ export class BladeFx {
     const yaw = s?.yaw ?? 0, pitch = s?.pitch ?? 0;
     _b.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const big = e.id === 'kagetsuki';
-    this._wave(_c.set(p.x, p.y + 1.3, p.z), _b, { big, range: big ? 34 : 12, speed: big ? 44 : 38, half: big ? 3.2 : 1.6, tilt: big ? 2.75 : -2.4, k: 1 });
+    this._wave(_c.set(p.x, p.y + 1.3, p.z), _b, { big, range: big ? BLADE.moonRange : BLADE.waveRange, speed: big ? BLADE.moonSpeed : BLADE.waveSpeed, half: big ? BLADE.moonHalf : BLADE.waveHalf, tilt: big ? MOON_TILT : WAVE_TILT, k: 1 });
   }
 
   /* ------------------------------------------------------------ update */
@@ -850,7 +886,7 @@ export class BladeFx {
       this._writeTrail();
     }
     this.trail.visible = !!body;
-    this.aura.visible = !!body;
+    this._stepAura(dt, body);
     this._stepSparks(dt);
     this._stepMarks();
     const d = this.dom;
@@ -874,21 +910,12 @@ export class BladeFx {
       w.pos.addScaledVector(w.dir, step);
       w.left -= step;
       if (w.left <= 0 && w.endT < 0) w.endT = w.t;
-      const fade = w.endT >= 0 ? Math.max(0, 1 - (w.t - w.endT) / 0.14) : Math.min(1, w.t / 0.05);
+      const fade = w.endT >= 0 ? Math.max(0, 1 - (w.t - w.endT) / 0.2) : Math.min(1, w.t / 0.04);
       if (fade <= 0) {
         w.on = false;
         w.g.visible = false;
-        for (const m of w.echo) m.visible = false;
+        w.wake.visible = false;
         continue;
-      }
-      // KAGETSUKI gouges the ground under it
-      if (w.big && w.endT < 0) {
-        w.gouge -= dt;
-        if (w.gouge <= 0 && physics?.raycast) {
-          w.gouge = 0.05;
-          const h = physics.raycast(w.pos, _c.set(0, -1, 0), 3.5, physics.MASK?.WORLD);
-          if (h?.hit) this.fx?.storm?._sparks?.(h.point.clone(), RED, 3, 0.55);
-        }
       }
       // basis: z = travel, x = across (turned about the travel by the cut's tilt)
       _z.copy(w.dir);
@@ -899,30 +926,26 @@ export class BladeFx {
       const ct = Math.cos(w.tilt), st = Math.sin(w.tilt);
       _a.copy(_x).multiplyScalar(ct).addScaledVector(_y, st);
       _b.copy(_y).multiplyScalar(ct).addScaledVector(_x, -st);
-      // it leaves the blade small and opens out as it flies
-      const lk = Math.min(1, w.t / 0.16);
-      const grow = (0.3 + 0.7 * (1 - Math.pow(1 - lk, 3))) * (1 + Math.min(0.3, w.t * 0.45));
+      // it leaves the blade small and opens out as it flies; on a wall it bursts wider as it dies
+      const lk = Math.min(1, w.t / 0.14);
+      let grow = (0.25 + 0.75 * (1 - Math.pow(1 - lk, 3))) * (1 + Math.min(0.25, w.t * 0.35));
+      if (w.endT >= 0) grow *= 1 + (w.t - w.endT) * 2.2;
       _a.multiplyScalar(w.w * grow);
       _b.multiplyScalar(w.h * grow);
-      _c.copy(_z).multiplyScalar(w.w * 0.9 * grow);
+      _c.copy(_z).multiplyScalar(w.w * (w.big ? 0.5 : 0.55) * grow);
       _m.makeBasis(_a, _b, _c);
-      _m.setPosition(w.pos);
+      // centred on its flight line (the leading edge rides above it, the horns below)
+      _m.setPosition(_y.copy(w.pos).addScaledVector(_b, 0.34));
       w.g.matrix.copy(_m);
       w.g.matrixWorldNeedsUpdate = true;
-      // the streak: back along the path it came (never behind where it started)
-      const flown = w.t * w.speed;
-      for (let k = 0; k < w.echo.length; k++) {
-        const m = w.echo[k];
-        const back = Math.min(flown, (k + 1) * (w.big ? 1.6 : 0.9));
-        const sc = 1 - 0.08 * (k + 1);
-        m.matrix.copy(_m).scale(_c.set(sc, sc, sc));
-        m.matrix.setPosition(_c.copy(w.pos).addScaledVector(w.dir, -back));
-        m.matrixWorldNeedsUpdate = true;
-        m.material.uniforms.uOp.value = fade * [0.5, 0.28, 0.14][k] * (back > 0.2 ? 1 : 0);
-        m.material.uniforms.uT.value = w.t - 0.03 * (k + 1);
-        m.material.uniforms.uBig.value = w.big ? 1 : 0;
-      }
-      for (const mesh of [w.core, w.fire]) {
+      // the wake: swept back along the path it flew (never behind where it left the blade)
+      const flown = w.pos.distanceTo(w.from);
+      const tail = Math.max(0.05, Math.min(flown, w.big ? 9 : 5));
+      _c.copy(_z).multiplyScalar(tail);
+      w.wake.matrix.makeBasis(_a, _b, _c);
+      w.wake.matrix.setPosition(_y.copy(w.pos).addScaledVector(_b, 0.34).addScaledVector(_z, -w.w * 0.25 * grow));
+      w.wake.matrixWorldNeedsUpdate = true;
+      for (const mesh of [w.core, w.fire, w.wake]) {
         mesh.material.uniforms.uOp.value = fade;
         mesh.material.uniforms.uT.value = w.t;
       }
