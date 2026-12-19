@@ -138,6 +138,7 @@ export class DuelAudioSystem {
       ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
       ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
       ctx.events.on('blade:kdash-end', () => this.running && setTimeout(() => this.running && this._kit('cutburst', null), 120)),
+      ctx.events.on('blade:cut', (e) => this.running && !e?.big && this._kit(e?.step === 2 ? 'swing3' : 'swing', null)),
       ctx.events.on('blade:iai', () => this.running && this._kit('iai', null)),
       ctx.events.on('blade:mark-kill', () => this.running && this._kit('ultcut', null)),
       ctx.events.on('blade:moon-charge', (e) => this.running && e?.on && this._kit('moondraw', null)),
@@ -413,7 +414,15 @@ export class DuelAudioSystem {
         play('knife_light', 0.4, 0.7);
         break;
       case 'slash':
-        this._melee('light', at);
+        break; // the swing sounds on the cut itself (blade:cut), not on the wind-up
+      case 'swing':
+        // a heavy blade: a low, full swish and a faint ring of steel, not a whippy flick
+        play('knife_heavy', 0.62, 0.74);
+        play('boom_crunch2', 0.12, 2.6);
+        break;
+      case 'swing3':
+        play('knife_heavy', 0.75, 0.66);
+        play('boom_crunch2', 0.18, 2.2);
         break;
       case 'lunge':
         this._melee('heavy', at);
@@ -423,7 +432,8 @@ export class DuelAudioSystem {
         play('knife_light', 0.4, 1.5);
         break;
       case 'wave':
-        play('laser_fire', 0.4, 1.3);
+        play('knife_heavy', 0.5, 0.6);
+        play('laser_fire', 0.35, 0.75);
         break;
       case 'chop':
         this._melee('heavy', at);

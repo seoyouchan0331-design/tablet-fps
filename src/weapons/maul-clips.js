@@ -146,20 +146,27 @@ export function buildBladeClips(nodes, def) {
   // the three cuts of the chain (from the reference, frame by frame): the
   // wind-up is reached fast and HELD, the cut itself is a one-frame snap that
   // ends off to the side, the hands hang there, then drift back
-  const C = 0.36;
-  const cut = (name, wind, strike, follow) => new Clip(name, C, {
-    weapon: [
-      { t: 0, ...rest },
-      { t: 0.05, ...wind, ease: 'out' },
-      { t: 0.095, ...wind },
-      { t: 0.12, ...strike, ease: 'in' },
-      { t: 0.2, ...follow, ease: 'out' },
-      { t: C, ...rest, ease: 'smooth' },
-    ],
-    lhand: two(C),
-    parts: grip,
-    events: [],
-  });
+  const C = 0.5;
+  // a heavy blade: the wind-up is pulled in and creeps a little further back
+  // (anticipation), the cut snaps through in 0.04 s and overshoots, the
+  // hands hang on the follow-through, then come back slowly
+  const cut = (name, wind, strike, follow) => {
+    const creep = { p: wind.p.map((v, i) => v * 1.12 + [0.0, 0.01, 0.015][i]), r: wind.r.map((v) => v * 1.08) };
+    return new Clip(name, C, {
+      weapon: [
+        { t: 0, ...rest },
+        { t: 0.08, ...wind, ease: 'out' },
+        { t: 0.165, ...creep, ease: 'smooth' },
+        { t: 0.205, ...strike, ease: 'in' },
+        { t: 0.25, ...follow, ease: 'out' },
+        { t: 0.34, p: follow.p.map((v) => v * 0.97), r: follow.r.map((v) => v * 0.97), ease: 'smooth' },
+        { t: C, ...rest, ease: 'smooth' },
+      ],
+      lhand: two(C),
+      parts: grip,
+      events: [],
+    });
+  };
   // 1: ready low on the right, blade flat: up to the upper left
   const cut1 = cut('cut1', { p: v3(0.1, -0.12, 0.04), r: v3(-0.25, 0.2, -1.4) }, { p: v3(-0.26, 0.16, -0.1), r: v3(0.35, -0.2, 1.15) }, { p: v3(-0.3, 0.18, -0.06), r: v3(0.4, -0.2, 1.25) });
   // 2: both hands at the left shoulder, blade upright: flat to the right

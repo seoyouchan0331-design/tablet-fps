@@ -219,6 +219,8 @@ export class BladeFx {
     this._spi = 0;
     this._slashT = 9;
     this._whiteT = 9;
+    this._pendingDt = 0;
+    this._hook = () => this._onBlade();
     const ev = ctx.events;
     this._off = [
       ev.on('blade:cut', (e) => (this._pow = e.big ? 1 : e.step === 2 ? 0.5 : 0.2)),
@@ -241,6 +243,17 @@ export class BladeFx {
       ev.on('blade:sheathe', () => this._sheathe()),
       ev.on('ability:remote', (e) => this._remote(e)),
     ];
+  }
+
+  /** run from the blade body's onBeforeRender: sample, write the trail, place the aura */
+  _onBlade() {
+    if (this._hookT === this._t) return;
+    this._hookT = this._t;
+    const dt = Math.max(1e-3, this._pendingDt);
+    this._pendingDt = 0;
+    const inHand = this._sample(dt);
+    this._writeTrail();
+    this._stepAura(dt, inHand);
   }
 
   _rand() {
@@ -298,7 +311,18 @@ export class BladeFx {
       g.matrixAutoUpdate = false;
       g.visible = false;
       scene.add(g);
-      this.waves.push({ g, core, fire, on: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), left: 0, speed: 0, t: 0, endT: -1, w: 1, h: 1, tilt: 0, big: false, gouge: 0 });
+      // the streak it leaves: fainter copies of the fire, strung out behind it
+      const echo = [];
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(cg, crescentMat(true));
+        m.matrixAutoUpdate = false;
+        m.frustumCulled = false;
+        m.renderOrder = 5;
+        m.visible = false;
+        scene.add(markGlow(m));
+        echo.push(m);
+      }
+      this.waves.push({ echo, g, core, fire, on: false, pos: new THREE.Vector3(), dir: new THREE.Vector3(), left: 0, speed: 0, t: 0, endT: -1, w: 1, h: 1, tilt: 0, big: false, gouge: 0 });
     }
     const lg = new THREE.BoxGeometry(1, 1, 1);
     for (let i = 0; i < LINES; i++) {
@@ -548,7 +572,6 @@ export class BladeFx {
       }
     }
     if (any || this.trail.visible) for (const n of ['position', 'aAge', 'aSeed', 'aValid', 'aPow']) g.attributes[n].needsUpdate = true;
-    this.trail.visible = any;
   }
 
   _spark(at, dir, speed, color = RED, size = 1) {
@@ -678,7 +701,10 @@ export class BladeFx {
       mesh.material.uniforms.uSeed.value = this._rand() * 50;
     }
     w.g.visible = true;
+    for (const m of w.echo) m.visible = true;
     this.stats.waves++;
+    // thrown: the view kicks back with it
+    this.ctx.peek('player')?.addKick?.(w.big ? 0.035 : 0.012, 0, 0);
     if (w.big) {
       this.ctx.peek('player')?.addTrauma?.(0.35);
       this.fx?.storm?._ring?.(_a.set(pos.x, pos.y - 1.3, pos.z), 0.3, 3.2, 0.35, RED);
@@ -809,9 +835,22 @@ export class BladeFx {
     if (!this._built && !hasBlade) return;
     this._ensure();
     this._t += dt;
-    const inHand = hasBlade && this._sample(dt);
-    this._writeTrail();
-    this._stepAura(dt, inHand);
+    this._pendingDt += dt;
+    // the blade's own frame: sampled as it is drawn (after every system has
+    // moved the hands), so the trail and the aura never lag the blade
+    const body = hasBlade && !wp.holstered ? wp._bladeBody?.() : null;
+    if (body && body !== this._hooked) {
+      this._hooked = body;
+      body.onBeforeRender = this._hook;
+    }
+    if (!body) {
+      this._haveLast = false;
+      this._inStroke = false;
+      this._pendingDt = 0;
+      this._writeTrail();
+    }
+    this.trail.visible = !!body;
+    this.aura.visible = !!body;
     this._stepSparks(dt);
     this._stepMarks();
     const d = this.dom;
@@ -839,6 +878,7 @@ export class BladeFx {
       if (fade <= 0) {
         w.on = false;
         w.g.visible = false;
+        for (const m of w.echo) m.visible = false;
         continue;
       }
       // KAGETSUKI gouges the ground under it
@@ -859,7 +899,9 @@ export class BladeFx {
       const ct = Math.cos(w.tilt), st = Math.sin(w.tilt);
       _a.copy(_x).multiplyScalar(ct).addScaledVector(_y, st);
       _b.copy(_y).multiplyScalar(ct).addScaledVector(_x, -st);
-      const grow = 1 + Math.min(0.35, w.t * 0.5);
+      // it leaves the blade small and opens out as it flies
+      const lk = Math.min(1, w.t / 0.16);
+      const grow = (0.3 + 0.7 * (1 - Math.pow(1 - lk, 3))) * (1 + Math.min(0.3, w.t * 0.45));
       _a.multiplyScalar(w.w * grow);
       _b.multiplyScalar(w.h * grow);
       _c.copy(_z).multiplyScalar(w.w * 0.9 * grow);
@@ -867,6 +909,19 @@ export class BladeFx {
       _m.setPosition(w.pos);
       w.g.matrix.copy(_m);
       w.g.matrixWorldNeedsUpdate = true;
+      // the streak: back along the path it came (never behind where it started)
+      const flown = w.t * w.speed;
+      for (let k = 0; k < w.echo.length; k++) {
+        const m = w.echo[k];
+        const back = Math.min(flown, (k + 1) * (w.big ? 1.6 : 0.9));
+        const sc = 1 - 0.08 * (k + 1);
+        m.matrix.copy(_m).scale(_c.set(sc, sc, sc));
+        m.matrix.setPosition(_c.copy(w.pos).addScaledVector(w.dir, -back));
+        m.matrixWorldNeedsUpdate = true;
+        m.material.uniforms.uOp.value = fade * [0.5, 0.28, 0.14][k] * (back > 0.2 ? 1 : 0);
+        m.material.uniforms.uT.value = w.t - 0.03 * (k + 1);
+        m.material.uniforms.uBig.value = w.big ? 1 : 0;
+      }
       for (const mesh of [w.core, w.fire]) {
         mesh.material.uniforms.uOp.value = fade;
         mesh.material.uniforms.uT.value = w.t;

@@ -2,7 +2,7 @@
  * KAGEBLADE: a katana in two hands (the gameplay; the model is
  * maul-model.js bladeBody, the light fx/blade.js).
  *
- *   FIRE        a three-cut chain, each 40: up from the lower right, flat from
+ *   FIRE        a three-cut chain, each 45: up from the lower right, flat from
  *               the left shoulder, down from the raised right. Each cut is a
  *               held wind-up and a snap; the third also throws a crescent (40)
  *   AIM (hold)  DEFLECT: the blade turns everything from ahead (the host blocks
@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { foes } from './maul.js';
 
 export const BLADE = {
-  reach: 2.7, arc: 1.6, combo: 40, wind: 0.1, comboGap: 0.34, comboReset: 0.8,
+  reach: 2.7, arc: 1.6, combo: 45, wind: 0.19, comboGap: 0.46, comboReset: 1.0,
   wave: 40, waveRange: 12, waveSpeed: 38, waveHalf: 1.6,
   gauge: 2, gaugeRegen: 1, gaugeDelay: 0.5, perfect: 0.22, reflect: 35, cone: 0.35,
   dashCharges: 3, dashRecharge: 3.5, dashDist: 9, dashTime: 0.16, dashCarry: 6, dash: 55, dashHalf: 1.5, dashRefund: 0.8, decoy: 0.7,
@@ -197,13 +197,16 @@ export class BladeKit {
     const c = CUTS[step];
     this.step = (step + 1) % 3;
     this.sinceCut = 0;
-    this.slashLeft = BLADE.comboGap + (step === 2 ? 0.08 : 0);
+    this.slashLeft = BLADE.comboGap + (step === 2 ? 0.1 : 0);
     this.stats.slashes++;
     this._vm()?.play(c.clip);
     this._emit('slash');
     this.ctx.events.emit('blade:wind', { step });
     this._later(BLADE.wind, () => {
       this.ctx.events.emit('blade:cut', { step, dir: c.dir });
+      // the body follows the cut: a small turn of the view the way it goes
+      const K = [[-0.012, 0.01, 0.035], [-0.006, -0.022, -0.01], [0.016, 0.012, -0.04]][step];
+      this.ctx.peek('player')?.addKick?.(K[0], K[1], K[2]);
       this._fan(BLADE.combo, 'slash');
       if (step === 2) this._wave({ id: 'wave', dmg: BLADE.wave, range: BLADE.waveRange, speed: BLADE.waveSpeed, half: BLADE.waveHalf, tilt: c.dir, big: false });
     });
