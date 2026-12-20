@@ -327,7 +327,7 @@ def export(parts, out, sight_y=0.142):
     # faceted: from the silhouette the half-width climbs at a fixed slope (a flat chamfer) to the turntable's
     # width, then stays flat - so spikes stay thin blades with a ridge and the body is a flat-sided slab
     B = np.minimum(hwx, 0.0015 + 0.0005 * dt).astype(np.float32)
-    B = cv2.GaussianBlur(B, (0, 0), 0.8)
+    B = cv2.GaussianBlur(B, (0, 0), 2.5)          # no pixel crumple in the chamfers
     black = pick(lambda n: body_parts(n) and mat[n] == BLACK)
     bone = pick(lambda n: body_parts(n) and mat[n] == BONE)
     glow = pick(lambda n: body_parts(n) and mat[n] == GLOW)
@@ -338,7 +338,7 @@ def export(parts, out, sight_y=0.142):
     for n, v in BONE_PEAK.items():
         peak[cv2.dilate(parts[n], np.ones((25, 25), np.uint8)) > 0] = v
     peak = cv2.GaussianBlur(peak, (0, 0), 6)
-    T = np.minimum(peak, 0.0012 + 0.00025 * dtb)
+    T = cv2.GaussianBlur(np.minimum(peak, 0.0012 + 0.00025 * dtb).astype(np.float32), (0, 0), 2.0)
     under = cv2.GaussianBlur((bm | hand_all).astype(np.float32), (0, 0), 3)      # the body dips a little under its armour
     gm = cv2.dilate(glow, k5)
     res = {'groups': {
@@ -348,10 +348,10 @@ def export(parts, out, sight_y=0.142):
     }}
     for k, hp in HAND.items():
         d = cv2.distanceTransform(hands[k], cv2.DIST_L2, 5)
-        h = B + 0.0012 * hp['layer'] + np.minimum(hp['peak'], 0.0012 + 0.00025 * d)
+        h = B + 0.0012 * hp['layer'] + cv2.GaussianBlur(np.minimum(hp['peak'], 0.0012 + 0.00025 * d).astype(np.float32), (0, 0), 2.0)
         res['groups']['h_' + k] = {'mat': BONE, 'polys': sculpt(None, hands[k], h.astype(np.float32), eps=1.0, soft=0.8, bands=(3, 8, 14, 20))}
     for g in res['groups'].values():
-        g['ang'] = 35
+        g['ang'] = 65
     # magazine: its own little body
     Um = cv2.dilate(pick(lambda n: n in ('mag', 'mag_low')), k5)
     dm = cv2.distanceTransform(Um, cv2.DIST_L2, 5)

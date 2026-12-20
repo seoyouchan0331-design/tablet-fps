@@ -2275,7 +2275,7 @@ def sniper_preysight():
     for name, g in T['groups'].items():
         (mag if g.get('moving') else body).extend(sculpted(g['polys'], MAT[g['mat']], ang=g.get('ang', 48), bev=g.get('bev', 0), segs=g.get('segs', 1)))
     z0, z1, by, br = T['barrel']
-    body.append(rod('lp_body', br, z0, z1, y=by, seg=12, bevel=0.0008))
+    body.append(front(octagon(1.9 * br, 2.1 * br, by, k=0.36), z0, z1, 'lp_body', bevel=0.0007))   # an angular barrel, as in the turntable
     for pg in T['flat']['rail']:
         body.append(side(pg['outer'], 0.02, 'lp_body', bevel=0.0012))
     # scope: hood and rear bell eight-sided (flats on top), the tube round, a big lens in the hood
