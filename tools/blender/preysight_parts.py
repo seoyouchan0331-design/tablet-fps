@@ -162,6 +162,13 @@ SCOPE_HOOD = [(1660, 70), (1648, 70), (1648, 90), (1662, 94), (1790, 94), (1800,
 SCOPE_TUBE = [(1800, 76), (1950, 72), (1960, 50), (2000, 50), (2000, 70), (2060, 70), (2060, 78), (2100, 78), (2100, 70),
               (2180, 70), (2180, 76), (2220, 76), (2220, 70), (2270, 70), (2270, 72), (2360, 72), (2360, 66), (2505, 66)]
 SCOPE_BELL = [(2500, 70), (2512, 76), (2780, 92), (2800, 84), (2800, 60)]
+# the scope's side outline (sheet x, top row, bottom row), read off the sheet: a slanted front hood, the tube with
+# its rings and saddle, the turret, the flared rear bell. guns.py lofts eight-sided sections through these
+SCOPE_SECT = [(1672, 150, 205), (1700, 138, 262), (1725, 140, 312), (1745, 142, 334), (1800, 150, 334), (1850, 156, 330),
+              (1900, 166, 318), (1940, 186, 306), (1962, 202, 302), (1995, 204, 304), (1997, 183, 312), (2062, 183, 312),
+              (2064, 199, 316), (2128, 199, 316), (2130, 196, 312), (2138, 176, 316), (2265, 176, 316), (2270, 210, 312),
+              (2370, 210, 316), (2378, 200, 330), (2440, 196, 332), (2470, 196, 340), (2560, 194, 344), (2660, 192, 344),
+              (2730, 186, 340), (2775, 182, 330), (2795, 192, 318)]
 SCOPE_DIAL = (2310, 265, 48)          # the turret knob on its side: centre x, y, radius px
 BODY_SKIP = SCOPE | {'barrel', 'rail', 'trigger', 'mag', 'mag_low'}
 # half-width of the black body along the sheet (x px, m), from the turntable; the stock thins toward its foot
@@ -372,7 +379,7 @@ def export(parts, out, sight_y=0.142):
     res['groups']['sc_bone'] = {'mat': BONE, 'polys': sculpt(None, scb, surf_r + np.minimum(0.0035, 0.0008 + 0.3 * dsb / PPM), eps=2.6, soft=3.5)}
     scg = raised(cv2.dilate(pick(lambda n: n in ('sc_line', 'sc_glow')), np.ones((3, 3), np.uint8)))
     res['groups']['sc_glow'] = {'mat': GLOW, 'polys': sculpt(None, scg, surf_r + 0.0006)}
-    scs = raised(cv2.dilate(pick(lambda n: n in ('sc_spike1', 'sc_spike2')), k5))
+    scs = raised(cv2.dilate(pick(lambda n: n in ('sc_spike1',)), k5))   # sc_spike2 is the rear claw's upper blade (style plates)
     res['groups']['sc_black'] = {'mat': BLACK, 'polys': sculpt(None, scs, np.minimum(0.004, 0.6 * cv2.distanceTransform(scs, cv2.DIST_L2, 5) / PPM + 0.0004).astype(np.float32))}
     # flat cut pieces (rail, trigger) and the round barrel
     flat = {}
@@ -386,7 +393,8 @@ def export(parts, out, sight_y=0.142):
     yc = np.median([(c.max() + c.min()) / 2 for c in cols if len(c)])
     res['barrel'] = [to_game(xs_.min(), 0)[0], to_game(xs_.max() + 40, 0)[0], to_game(0, yc)[1], hh / PPM]
     g2 = lambda pf: [[to_game(x, 0)[0], r / PPM] for x, r in pf]
-    res['scope'] = {'axisY': sight_y, 'hood': g2(SCOPE_HOOD), 'tube': g2(SCOPE_TUBE), 'bell': g2(SCOPE_BELL),
+    res['scope'] = {'loft': [[to_game(x, 0)[0], to_game(0, (t + b) / 2)[1] + dy, (b - t) / PPM, 0.9 * (b - t) / PPM] for x, t, b in SCOPE_SECT],
+                    'axisY': sight_y, 'hood': g2(SCOPE_HOOD), 'tube': g2(SCOPE_TUBE), 'bell': g2(SCOPE_BELL),
                     'dial': [to_game(SCOPE_DIAL[0], 0)[0], to_game(0, SCOPE_DIAL[1])[1] + dy, SCOPE_DIAL[2] / PPM]}
     res['style'] = style_export(parts, mat, hands, body_parts, {'bone': scb, 'glow': scg, 'spike': scs, 'r': rx[0], 'lift': lift})
     json.dump(res, open(out, 'w'), separators=(',', ':'))
@@ -492,16 +500,29 @@ def style_export(parts, mat, hands, body_parts, scope):
     # nothing rises over the tube (it would block the view on the way into the scope)
     yy = np.arange(H)[:, None]
     ax = SCOPE_AXIS - scope['lift']
-    over = (yy < ax - scope['r'][None, :] - 2).astype(np.uint8)
+    top = np.interp(np.arange(W), [a for a, _, _ in SCOPE_SECT], [t for _, t, _ in SCOPE_SECT], left=0, right=0)
+    over = np.zeros((H, W), np.uint8)   # claws and spikes stand over the tube as drawn (the eyepiece view is a full overlay)
     for k in ('bone', 'glow', 'spike'):
         scope[k] = scope[k] * (1 - over)
-    # every colour region of the sheet's scope (grey/light claws, red windows) wraps the turned tube
-    scm = pick(lambda n: n in SCOPE or n.startswith('sc_'))
-    for k, (mname, lift, steps) in LAYERS.items():
-        m = np.roll(((cls == k) & (scm > 0)).astype(np.uint8), -scope['lift'], axis=0) * (1 - over)
-        for p in poly(m, 1.5, 60, 80):
+    # the scope's claws and lit glass from their hand-seeded parts (clean outlines), wrapped on the lofted tube
+    lifted = lambda names: np.roll(cv2.morphologyEx(pick(lambda n: n in names), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), -scope['lift'], axis=0)
+    glow_px = np.roll((cls == 4).astype(np.uint8), -scope['lift'], axis=0)
+    for names, mname, lift, eps in (({'sc_b1', 'sc_b2'}, 'bone', .0016, 2.0), ({'sc_lens'}, 'dred', .0006, 2.0),
+                                    ({'sc_line', 'sc_glow'}, 'glow', .0012, 1.5), ({'sc_spike2'}, 'grey', .0010, 2.0)):
+        m = lifted(names)
+        for p in poly(m, eps, 60, 80):
             r = rr(p['x']) * 0.95
-            plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': r + lift + .0008, 'cx': r + lift + .0008, 'tube': r})
+            plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': r + lift, 'cx': r + lift, 'tube': r,
+                           'fin': .0035 if mname in ('bone', 'grey') else .0006})
+        if mname == 'dred':      # the bright slit in the glass
+            for p in poly(m & glow_px, 1.5, 60, 80):
+                r = rr(p['x']) * 0.95
+                plates.append({'mat': 'glow', 'pts': p['pts'], 'holes': [], 'hw2': r + .0012, 'cx': r + .0012, 'tube': r})
+    # bone terraces on the claws
+    m = cv2.erode(lifted({'sc_b1', 'sc_b2'}), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+    for p in poly(m, 2.0, 150, 80):
+        r = rr(p['x']) * 0.95
+        plates.append({'mat': 'bone', 'pts': p['pts'], 'holes': p['holes'], 'hw2': r + .003, 'cx': r + .003, 'tube': r, 'fin': .005})
     for p in poly(scope['spike'], 3, 150):
         plates.append({'mat': 'black', 'pts': p['pts'], 'cx': 0, 't': .003, 'e': .0008, 'd': .0025})
     return {'core': sec, 'plates': plates, 'mag': {'core': msec, 'plates': mplates}, 'scope': 1, 'axisY': 0.142}

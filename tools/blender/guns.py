@@ -2278,15 +2278,27 @@ def sniper_preysight():
             a = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
             return pts if (a > 0) == ccw else pts[::-1]
         GM = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow', 'grey': 'lp_metal', 'dred': 'lp_dark'}
+        LOFT = T['scope'].get('loft')
+        def at_loft(z):
+            # the scope's section (centre y, height, width) at game z
+            for (z0, c0, h0, w0), (z1, c1, h1, w1) in zip(LOFT, LOFT[1:]):
+                if z0 <= z <= z1:
+                    t = 0 if z1 == z0 else (z - z0) / (z1 - z0)
+                    return c0 + (c1 - c0) * t, h0 + (h1 - h0) * t, w0 + (w1 - w0) * t
+            e = LOFT[0] if z < LOFT[0][0] else LOFT[-1]
+            return e[1], e[2], e[3]
         def hug(o, p):
-            # a scope piece wraps the round tube: its width follows the tube's curve
+            # a scope piece wraps the eight-sided tube: its width follows the section under each vertex
             if 'tube' not in p:
                 return o
-            r = p['tube'] + (p['cx'] - p['tube'])
+            add = p['cx'] - p['tube']
             for vv in o.data.vertices:
-                dy = vv.co.z - S['axisY']
-                lim = max(math.sqrt(max(r * r - dy * dy, 0.0)), 0.0006)
-                vv.co.x = math.copysign(min(abs(vv.co.x), lim), vv.co.x)
+                cy, hh, ww = at_loft(-vv.co.y)
+                a, b = ww / 2 + add, hh / 2 + add
+                ca, cb = a * 0.36, b * 0.36
+                dy = abs(vv.co.z - cy)
+                lim = a if dy <= b - cb else a - ca * min((dy - (b - cb)) / cb, 1.0)
+                vv.co.x = math.copysign(min(abs(vv.co.x), max(lim, p.get('fin', 0.0006))), vv.co.x)   # past the tube a claw stays a blade
             return o
         def flat_sheet(D, out):
             for s in D['core']:
@@ -2343,22 +2355,41 @@ def sniper_preysight():
     # scope: hood and rear bell eight-sided (flats on top), the tube round, a big lens in the hood
     sc = T['scope']
     ay = sc['axisY']
-    for key, seg in (('hood', 8), ('tube', 16), ('bell', 8)):
-        o = lathe([tuple(p) for p in sc[key]], 'lp_body', ay, seg=seg, bevel=0.0008)
-        o['smooth'] = 30
+    if sc.get('loft'):
+        # lofted through eight-sided sections that follow the sheet's outline
+        L = sc['loft']
+        rings = [octagon(w, h, cy, k=0.36) for z, cy, h, w in L]
+        v = [B(x, y, L[i][0]) for i, r in enumerate(rings) for x, y in r]
+        f = [list(range(8)), list(range(8 * len(L) - 8, 8 * len(L)))[::-1]]
+        for i in range(len(L) - 1):
+            for a in range(8):
+                b = (a + 1) % 8
+                f.append([8 * i + a, 8 * (i + 1) + a, 8 * (i + 1) + b, 8 * i + b])
+        o = tag(mesh_obj('scope', v, f), 'lp_body', bevel=0.0006)
+        o['smooth'] = 20     # flat facets, crisp edges
         body.append(o)
+    else:
+        for key, seg in (('hood', 8), ('tube', 16), ('bell', 8)):
+            o = lathe([tuple(p) for p in sc[key]], 'lp_body', ay, seg=seg, bevel=0.0008)
+            o['smooth'] = 30
+            body.append(o)
     zf, rl = sc['hood'][0]
+    ly, dw = ay, 0.041
+    if sc.get('loft'):
+        zf, ly, rl = sc['loft'][0][0], sc['loft'][0][1], 0.5 * min(sc['loft'][0][2], sc['loft'][0][3])
+        dz_ = sc['dial'][0]
+        dw = 2 * max([w for z, cy, h, w in sc['loft'] if abs(z - dz_) < 0.01] or [0.041]) / 2 + 0.002
     # the lens: a deep red glass with a hot core, like an eye
-    for mat_, r_, z_ in (('lp_dark', 0.9, 0.0004), ('lp_glow', 0.58, -0.0004)):
-        lens = lathe([(zf - 0.0008 + z_, rl * r_), (zf + z_, rl * r_)], mat_, ay, seg=24, bevel=0)
+    for mat_, r_, z_ in ((() if sc.get('loft') else (('lp_dark', 0.9, 0.0004), ('lp_glow', 0.58, -0.0004)))):
+        lens = lathe([(zf - 0.0008 + z_, rl * r_), (zf + z_, rl * r_)], mat_, ly, seg=24, bevel=0)
         lens['smooth'] = 60
         body.append(lens)
     # turret knob each side, a red cross on its cap
     dz, dy, dr = sc['dial']
-    body.append(rod_x('lp_body', dr, -0.0205, 0.0205, y=dy, z=dz, seg=16, bevel=0.0008))
+    body.append(rod_x('lp_body', dr, -dw / 2, dw / 2, y=dy, z=dz, seg=16, bevel=0.0008))
     for sx in (-1, 1):
-        body.append(box('lp_glow', 0.0012, dr * 1.1, dr * 0.22, x=sx * 0.0206, y=dy, z=dz, bevel=0))
-        body.append(box('lp_glow', 0.0012, dr * 0.22, dr * 1.1, x=sx * 0.0206, y=dy, z=dz, bevel=0))
+        body.append(box('lp_glow', 0.0012, dr * 1.1, dr * 0.22, x=sx * (dw / 2 + 0.0001), y=dy, z=dz, bevel=0))
+        body.append(box('lp_glow', 0.0012, dr * 0.22, dr * 1.1, x=sx * (dw / 2 + 0.0001), y=dy, z=dz, bevel=0))
     for z in (-0.23, -0.15):
         body.append(box('lp_body', 0.012, 0.012, 0.016, y=ay - 0.022, z=z, bevel=0.001))
     parts = {'body': assemble('body', body)}
