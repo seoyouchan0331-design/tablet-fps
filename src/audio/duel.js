@@ -136,6 +136,9 @@ export class DuelAudioSystem {
       ctx.events.on('maul:hit', (e) => this.running && this._kit('mhit', e?.pos ?? null)),
       ctx.events.on('maul:chain', (e) => this.running && this._kit('chain', e?.to ?? null)),
       ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
+      // VOLTMAUL's lock-on: a low charge as it starts, a rising tick per lock
+      ctx.events.on('maul:lock', (e) => this.running && e?.on && this._kit('lockon', null)),
+      ctx.events.on('maul:locked', (e) => this.running && this._kit('locked' + Math.min(3, e?.n ?? 1), null)),
       ctx.events.on('thunder:call', (e) => this.running && this._kit('call', e?.mine ? null : e?.at ?? null)),
       ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
       ctx.events.on('blade:kdash-end', () => this.running && this._kit('cutburst', null)),
@@ -403,6 +406,22 @@ export class DuelAudioSystem {
         play('knife_heavy', 0.9, 0.7);
         play('laser_fire', 0.35, 1.4);
         break;
+      case 'mseek':
+        play('knife_heavy', 1.0, 0.62);
+        play('laser_fire', 0.5, 1.1);
+        play('laser_hum', 0.35, 0.9);
+        break;
+      case 'lockon':
+        play('laser_hum', 0.4, 0.6);
+        break;
+      case 'locked1':
+      case 'locked2':
+      case 'locked3': {
+        const n = +kind.slice(6);
+        play('laser_impact', 0.38, 1.5 + n * 0.22);
+        play('knife_light', 0.18, 1.6 + n * 0.2);
+        break;
+      }
       case 'recall':
         play('laser_hum', 0.35, 1.6);
         play('knife_light', 0.5, 0.6);

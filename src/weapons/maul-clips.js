@@ -84,6 +84,53 @@ export function buildMaulClips(nodes, def) {
     ],
     events: [],
   });
+  // FIRE pressed: the arm goes back and holds there (a hold locks on, the
+  // charge shaking in it); let go: `release`, the swing from that same pose
+  const CK = { p: v3(0.065, 0.17, 0.18), r: v3(1.22, 0.15, 0.34) };
+  // held past the tap: the hammer sinks back and right, out of the middle of the view (locking on is aiming)
+  const HD = { p: v3(0.07, 0.05, 0.1), r: v3(0.7, 0.2, 0.32) };
+  const KU = 4;
+  const shake = [];
+  for (let t = 0.42, i = 0; t < KU; t += 0.07, i++) {
+    const a = i % 2 ? 1 : -1;
+    shake.push({ t, p: v3(HD.p[0] + a * 0.003, HD.p[1] + (i % 3 ? 0.002 : -0.002), HD.p[2]), r: v3(HD.r[0] + a * 0.012, HD.r[1], HD.r[2] - a * 0.01) });
+  }
+  const cock = new Clip('cock', KU, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.09, p: v3(0.06, 0.16, 0.17), r: v3(1.15, 0.14, 0.32), ease: 'out' },
+      { t: 0.125, ...CK },
+      { t: 0.22, ...CK },
+      { t: 0.36, ...HD, ease: 'smooth' },
+      ...shake,
+      { t: KU, ...HD },
+    ],
+    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    events: [],
+  });
+  const RL = T - 0.125;
+  const releaseFrom = (name, from, back) => new Clip(name, RL + back, {
+    weapon: [
+      { t: 0, ...from },
+      ...(back ? [{ t: back, ...CK, ease: 'out' }] : []),
+      ...[
+        { t: 0.045, p: v3(-0.02, 0.0, -0.22), r: v3(-1.0, 0, -0.12), ease: 'in' },
+        { t: 0.145, p: v3(-0.045, -0.11, -0.15), r: v3(-1.35, 0, -0.22), ease: 'out' },
+        { t: 0.235, p: v3(-0.035, -0.095, -0.12), r: v3(-1.25, 0, -0.2) },
+        { t: RL, p: v3(0, -0.04, 0), r: v3(-0.2, 0, 0), ease: 'smooth' },
+      ].map((k) => ({ ...k, t: k.t + back })),
+    ],
+    parts: [
+      { t: 0, mag: 0, magVisible: 1, rpose: G },
+      { t: 0.025 + back, mag: 0, magVisible: 1, rpose: G },
+      { t: 0.035 + back, mag: 0, magVisible: 1, rpose: 'open' },
+      { t: RL + back, mag: 0, magVisible: 1, rpose: 'open' },
+    ],
+    events: [],
+  });
+  const release = releaseFrom('release', CK, 0);
+  // from the held pose: a quick pull back up into the cock, then the swing
+  const releaseHeld = releaseFrom('releaseHeld', HD, 0.06);
   // heavy catch: the weight drives the hand back and down, it bounces up a little, settles
   const C = 0.42;
   const catchClip = new Clip('catch', C, {
@@ -165,7 +212,7 @@ export function buildMaulClips(nodes, def) {
     { t: 0.6 * I, p: v3(-0.03, 0.06, 0), r: v3(0.2, -0.5, 0.1), ease: 'smooth' },
     { t: 0.82 * I, p: v3(-0.03, 0.06, 0), r: v3(0.25, -0.55, 0.12) },
   ]);
-  return { ...base, throw: throwClip, catch: catchClip, spin, zap, slam, ultRaise, ultDive };
+  return { ...base, throw: throwClip, cock, release, releaseHeld, catch: catchClip, spin, zap, slam, ultRaise, ultDive };
 }
 
 export function buildBladeClips(nodes, def) {

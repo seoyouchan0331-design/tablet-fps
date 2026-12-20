@@ -2,11 +2,15 @@
  * VOLTMAUL: a throwing hammer that comes back (the gameplay; the model is
  * maul-model.js, the lightning fx/storm.js).
  *
- *   FIRE        in hand: throw it: 40 m/s, a little drop, it spins. A body is
+ *   FIRE        in hand, tapped: throw it: 40 m/s, a little drop, it spins. A body is
  *               75, a head 150 (a kill). After a body it skips once to the
  *               nearest other enemy within 8 m (40), then drops. Every hit
  *               (throw or recall) chains lightning on to 2 more within 7 m
  *               (25 each); a charged throw to 4 within 10 m (35)
+ *               in hand, held: lock on (0.22 s in, then one more every 0.16 s,
+ *               up to 3 in sight within 25 m and 30 deg of the crosshair); let go
+ *               and the hammer flies to each in turn by itself, curving, 55 a
+ *               hit (lightning jumps on to bystanders), then comes home
  *               out of hand, held: hand lightning, 12 m, 8 every 0.2 s
  *   SKILL 1 (Z) recall: it flies straight back to the hand through everything,
  *               45 to everyone on the way
@@ -34,6 +38,8 @@ export const MAUL = {
   boltDelay: 0.55, boltRadius: 3.5, bolt: 70, boltRange: 16, boltCount: 4, boltGap: 0.18, ultUp: 15, ultHang: 0.24, ultDown: 36,
   chargeT: 5, chain: 25, chainRange: 7, chainCount: 2, chainBig: 35, chainBigRange: 10, chainBigCount: 4, chainGap: 0.07,
   zapRange: 12, zapTick: 0.2, zap: 8,
+  lockHold: 0.22, lockGap: 0.16, lockMax: 3, lockRange: 25, lockCos: 0.87, releaseT: 0.04,
+  seek: 55, seekSpeed: 34, seekPer: 1.3, seekReach: 0.75,
 };
 
 /** What the host checks each claim against (reach from the claimer's eye, a cap, hits per trigger pull). */
@@ -43,6 +49,7 @@ export const MAUL_ABILITIES = {
   quake: { damage: MAUL.slamMax, maxClaim: 8, cycleTime: 0.01, pellets: 8, pierce: true },
   bolt: { damage: MAUL.bolt, maxClaim: 160, cycleTime: 0.01, pellets: 8, pierce: true },
   chain: { damage: MAUL.chainBig, maxClaim: 180, cycleTime: 0.01, pellets: 8, pierce: true },
+  mseek: { damage: MAUL.seek, maxClaim: MAUL.lockRange + 12, cycleTime: 0.01, pellets: MAUL.lockMax, pierce: true },
   zap: { damage: MAUL.zap, maxClaim: MAUL.zapRange + 2, cycleTime: 0.15, pellets: 1 },
 };
 
@@ -82,7 +89,7 @@ export function foes(ctx, out = []) {
 export class MaulKit {
   constructor(ctx) {
     this.ctx = ctx;
-    /** 'hand' | 'fly' | 'fall' | 'stuck' | 'recall' */
+    /** 'hand' | 'fly' | 'seek' | 'fall' | 'stuck' | 'recall' */
     this.state = 'hand';
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
@@ -108,8 +115,10 @@ export class MaulKit {
     this.bolts = []; // { t, pos } THUNDERFALL's sky bolts on their way
     this._zapT = 0;
     this._foes = [];
+    this.locks = []; // { actor, pos } locked on while FIRE is held; the volley's targets in order
+    this._press = null; // FIRE held in hand: { t, lock, lockT }
     this._fireEv = { weapon: { id: 'mthrow', label: 'VOLTMAUL' }, kind: 'mthrow', fx: false, melee: false, remote: false };
-    this.stats = { throws: 0, hits: 0, heads: 0, ricochets: 0, recalls: 0, recallHits: 0, catches: 0, sticks: 0, pulls: 0, flights: 0, slams: 0, slamHits: 0, bolts: 0, boltHits: 0, chains: 0, zaps: 0 };
+    this.stats = { throws: 0, hits: 0, heads: 0, ricochets: 0, recalls: 0, recallHits: 0, catches: 0, sticks: 0, pulls: 0, flights: 0, slams: 0, slamHits: 0, bolts: 0, boltHits: 0, chains: 0, zaps: 0, locks: 0, seeks: 0, seekHits: 0 };
     this._off = [ctx.events.on('player:land', (e) => this._land(e))];
   }
 
@@ -195,9 +204,15 @@ export class MaulKit {
     const firePressed = live && !!input.firePressed;
     // FIRE: the press that threw it must be let go before the hand lightning starts
     if (!fire) this._fireHeld = false;
-    if (this.inHand) {
-      if (firePressed && this.catchLeft <= 0 && this.throw()) this._fireHeld = true;
-    } else if (fire && !this._fireHeld && this.state !== 'recall') this._zap(dt);
+    if (this.inHand && firePressed && this.catchLeft <= 0 && !this._winding && !this._press) {
+      // the arm goes back; a tap throws on the let-go, a hold locks on
+      this._press = { t: 0, lock: false, lockT: 0 };
+      this._fireHeld = true;
+      this.locks.length = 0;
+      this.ctx.events.emit('maul:cock', {});
+    }
+    if (this._press) this._stepPress(dt, fire);
+    else if (!this.inHand && fire && !this._fireHeld && this.state !== 'recall') this._zap(dt);
     if (!live) {
       if (this.pulling) this._stopPull();
       return;
@@ -229,7 +244,161 @@ export class MaulKit {
   }
 
   get moveScale() {
-    return 1;
+    return this._press?.lock ? 0.85 : 1;
+  }
+
+  /** FIRE held in hand: past `lockHold` it locks on; let go: the throw or the volley */
+  _stepPress(dt, fire) {
+    const p = this._press;
+    p.t += dt;
+    if (fire) {
+      if (p.t < MAUL.lockHold) return;
+      if (!p.lock) {
+        p.lock = true;
+        this.ctx.events.emit('maul:lock', { on: true });
+      }
+      this._stepLock(dt);
+      return;
+    }
+    this._press = null;
+    this._refreshLocks();
+    const seek = this.locks.length > 0;
+    if (p.lock) this.ctx.events.emit('maul:lock', { on: false, n: this.locks.length });
+    this._winding = true;
+    this.ctx.events.emit('maul:release', { seek, held: p.lock });
+    this._later(MAUL.releaseT + (p.lock ? 0.06 : 0), () => {
+      this._winding = false;
+      const pl = this.ctx.peek('player');
+      if (pl?.dead || this.ctx.peek('weapons')?.activeId !== 'maul' || !this.inHand) return void (this.locks.length = 0);
+      if (seek && this.locks.length) this._seek();
+      else this._launch();
+    });
+  }
+
+  /** follow the locked ones (their positions), drop the ones gone (dead, hidden) */
+  _refreshLocks() {
+    const L = this.locks;
+    if (!L.length) return;
+    const list = foes(this.ctx, this._foes);
+    for (let i = L.length - 1; i >= 0; i--) {
+      const f = list.find((x) => x.actor === L[i].actor);
+      if (f) L[i].pos.set(f.pos.x, f.pos.y + 1.1, f.pos.z);
+      else if (this.state === 'seek') L[i].gone = true; // the volley's order stays
+      else L.splice(i, 1);
+    }
+  }
+
+  /** one more lock every `lockGap`: the one nearest the crosshair, in sight, in reach */
+  _stepLock(dt) {
+    const p = this._press;
+    this._refreshLocks();
+    p.lockT -= dt;
+    if (p.lockT > 0 || this.locks.length >= MAUL.lockMax) return;
+    const eye = this._eye();
+    if (!eye) return;
+    this._look(_d);
+    const physics = this.physics;
+    let best = null, bc = MAUL.lockCos;
+    for (const f of foes(this.ctx, this._foes)) {
+      if (this.locks.some((l) => l.actor === f.actor)) continue;
+      _b.set(f.pos.x, f.pos.y + 1.1, f.pos.z).sub(eye);
+      const d = _b.length();
+      if (d > MAUL.lockRange || d < 0.5) continue;
+      const c = _b.dot(_d) / d;
+      if (c < bc) continue;
+      _a.set(f.pos.x, f.pos.y + 1.1, f.pos.z);
+      if (physics && !physics.lineOfSight(eye, _a)) continue;
+      bc = c;
+      best = f;
+    }
+    if (!best) return;
+    const pos = new THREE.Vector3(best.pos.x, best.pos.y + 1.1, best.pos.z);
+    this.locks.push({ actor: best.actor, pos });
+    this.stats.locks++;
+    p.lockT = MAUL.lockGap;
+    this.ctx.events.emit('maul:locked', { n: this.locks.length, pos, from: this._handPoint(new THREE.Vector3()) });
+  }
+
+  /** let go with locks: the hammer goes after each in turn by itself */
+  _seek() {
+    const eye = this._eye();
+    if (!eye) return;
+    this._look(_d);
+    _r.crossVectors(_d, UP);
+    if (_r.lengthSq() < 1e-4) _r.set(1, 0, 0);
+    _r.normalize();
+    this.pos.copy(eye).addScaledVector(_d, 0.55).addScaledVector(_r, 0.2);
+    this.pos.y -= 0.08;
+    this.prev.copy(this.pos);
+    // out with a lift and a swing to the side, so its way in is a curve
+    this.vel.copy(_d).multiplyScalar(MAUL.seekSpeed).addScaledVector(UP, 5).addScaledVector(_r, 7);
+    this.state = 'seek';
+    this.seekI = 0;
+    this.seekT = 0;
+    this.outT = 0;
+    this.flyT = 0;
+    this.ricochet = false;
+    this.autoBack = false;
+    // the locked ones take hammer hits, the lightning off each jumps to others
+    this._hit.clear();
+    for (const l of this.locks) this._hit.add(l.actor);
+    this._chargedThrow = false;
+    this.stats.seeks++;
+    this._emitFire('mseek', 'VOLTMAUL');
+    this.ctx.events.emit('maul:throw', { pos: this.pos, dir: _d.clone(), charged: false, seek: true });
+  }
+
+  _stepSeek(h) {
+    this.seekT += h;
+    this.prev.copy(this.pos);
+    const L = this.locks[this.seekI];
+    if (!L) {
+      this.locks.length = 0;
+      return this.recall(true);
+    }
+    if (L.gone) {
+      this.seekI++;
+      this.seekT = 0;
+      return;
+    }
+    const sp = MAUL.seekSpeed;
+    _a.subVectors(L.pos, this.pos);
+    const dist = _a.length();
+    if (dist <= MAUL.seekReach) return this._seekHit(L);
+    if (this.seekT > MAUL.seekPer) {
+      // couldn't get there: on to the next
+      this.seekI++;
+      this.seekT = 0;
+      return;
+    }
+    // turn toward it, harder the longer it takes (it never circles)
+    _a.divideScalar(dist).multiplyScalar(sp);
+    const k = 1 - Math.exp(-h * (5 + this.seekT * 22));
+    this.vel.lerp(_a, k).setLength(sp);
+    this.pos.addScaledVector(this.vel, h);
+    // passing by it within reach counts (a fast step can jump over the point)
+    _b.subVectors(this.pos, this.prev);
+    const l2 = _b.lengthSq();
+    if (l2 > 1e-8) {
+      const t = Math.max(0, Math.min(1, _c.subVectors(L.pos, this.prev).dot(_b) / l2));
+      if (_c.copy(this.prev).addScaledVector(_b, t).distanceTo(L.pos) <= MAUL.seekReach) {
+        this.pos.copy(this.prev).addScaledVector(_b, t);
+        return this._seekHit(L);
+      }
+    }
+  }
+
+  _seekHit(L) {
+    this.stats.seekHits++;
+    this.stats.hits++;
+    const point = L.pos.clone();
+    this.ctx.events.emit('maul:hit', { pos: point, head: false, seek: true, k: this.seekI });
+    this.ctx.events.emit('damage:dealt', { target: L.actor, amount: MAUL.seek, headshot: false, killed: false, point, weapon: 'mseek', shot: this._shots?.mseek });
+    this._chainFrom(point, L.actor, false);
+    // it glances off, up and back, and turns for the next
+    this.vel.multiplyScalar(-0.35).addScaledVector(UP, 6.5);
+    this.seekI++;
+    this.seekT = 0;
   }
 
   _stopSpin() {
@@ -453,6 +622,7 @@ export class MaulKit {
     this.spin += h * (this.state === 'stuck' ? 0 : 22);
     if (this.state !== 'recall' && this.outT >= MAUL.autoReturn) this.recall(true);
     if (this.state === 'fly') this._stepFly(h);
+    else if (this.state === 'seek') this._stepSeek(h);
     else if (this.state === 'fall') this._stepFall(h);
     else if (this.state === 'recall') this._stepRecall(h);
   }
@@ -463,6 +633,13 @@ export class MaulKit {
       if (this.state !== 'hand' || this.bolts.length || this._rising) this.reset();
     }
     this._stepLater(dt);
+    // the hammer put away mid-press: no throw, no locks
+    if (this._press && this.ctx.peek('weapons')?.activeId !== 'maul') {
+      if (this._press.lock) this.ctx.events.emit('maul:lock', { on: false, n: 0 });
+      this._press = null;
+      this.locks.length = 0;
+    }
+    if (this.state === 'seek' || this._press) this._refreshLocks();
     if (this.catchLeft > 0) this.catchLeft -= dt;
     if (this.flyLeft > 0) this.flyLeft = Math.max(0, this.flyLeft - dt);
     if (this.slamLeft > 0) this.slamLeft = Math.max(0, this.slamLeft - dt);
@@ -774,6 +951,9 @@ export class MaulKit {
     this._altOut = false;
     this.chargedUntil = 0;
     this._winding = false;
+    if (this._press?.lock) this.ctx.events.emit('maul:lock', { on: false, n: 0 });
+    this._press = null;
+    this.locks.length = 0;
     if (this._pending) this._pending.length = 0;
     this.ctx.events.emit('maul:reset', {});
   }

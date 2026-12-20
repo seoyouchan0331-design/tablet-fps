@@ -237,6 +237,8 @@ export class WeaponSystem {
     // the hammer's hand moves: throw, catch, spin (clips in maul-clips.js)
     this._off.push(
       ctx.events.on('maul:windup', () => this.activeId === 'maul' && this.viewmodel.play('throw')),
+      ctx.events.on('maul:cock', () => this.activeId === 'maul' && this.viewmodel.play('cock')),
+      ctx.events.on('maul:release', (e) => this.activeId === 'maul' && this.viewmodel.play(e?.held ? 'releaseHeld' : 'release')),
       ctx.events.on('maul:catch', () => this.activeId === 'maul' && !this.switching && this.viewmodel.play('catch')),
       // THUNDERFALL: up to the sky, cocked for the dive, driven down on landing
       ctx.events.on('maul:ult', () => this.activeId === 'maul' && this.viewmodel.play('ultRaise')),

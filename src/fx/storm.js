@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildWorldMaul } from '../weapons/models/maul-model.js';
 import { markGlow } from '../render/glow.js';
 import { ThunderFx } from './thunder.js';
+import { SeekFx } from './seek.js';
 
 /**
  * VOLTMAUL and KAGEBLADE effects (weapons/maul.js and blade.js do the moves).
@@ -54,6 +55,7 @@ export class StormFx {
     this._marks = []; // skybolts on their way: { pos, t, delay, radius, ring }
     this._remoteHammers = new Map();
     this.thunder = new ThunderFx(ctx, this);
+    this.seek = new SeekFx(ctx, this);
     this._arcT = 0;
     this._trail = [];
     this._trailN = 0;
@@ -241,8 +243,15 @@ export class StormFx {
   }
 
   _catch() {
+    // small: the hand is half a metre from the eye (big sparks there fill the view)
     const hand = this.ctx.peek('weapons')?.maul?._handPoint?.(_c);
-    if (hand) this._sparks(hand.clone(), CYAN, 7, 0.45);
+    if (hand) {
+      for (let i = 0; i < 4; i++) {
+        _b.set(this._rand() - 0.5, this._rand() - 0.3, this._rand() - 0.5).normalize().multiplyScalar(0.1 + this._rand() * 0.08).add(hand);
+        this.bolt(hand.clone(), _b.clone(), { color: CYAN, life: 0.12, width: 0.006, jag: 0.3 });
+      }
+      this.fx?.viewFlash?.(hand.x, hand.y, hand.z, 0.55, 0.95, 1, 1.2);
+    }
     this.ctx.peek('player')?.addTrauma?.(0.16); // it lands in the hand with weight
   }
 
@@ -420,6 +429,7 @@ export class StormFx {
 
   update(dt) {
     this.thunder.update(dt);
+    this.seek.update(dt);
     const kit = this.ctx.peek('weapons')?.maul;
     const out = kit && kit.state !== 'hand';
     const opp = this.ctx.peek('opponent');
@@ -644,6 +654,7 @@ export class StormFx {
 
   dispose() {
     this.thunder.dispose();
+    this.seek.dispose();
     for (const off of this._off) off?.();
   }
 }

@@ -32,7 +32,7 @@ export const WEAPON_INFO = {
   shotgun: { name: 'SHOTGUN', desc: 'One blast up close, weak at range.', skills: [F, ['AIM', 'SIGHTS']] },
   kick: { name: 'KICK', desc: 'Two shells. Every shot throws you back.', skills: [['F', 'BLAST + JUMP'], ['AIM', 'SIGHTS']] },
   rocket: { name: 'SCRAPPER', desc: 'Bouncing bombs that burst on touch.', skills: [F, ['AIM', 'MINE']] },
-  maul: { name: 'VOLTMAUL', desc: 'Throw the hammer, ride it, call it back. Calls lightning.', skills: [['F', 'THROW / ZAP'], ['Z', 'RECALL'], ['T', 'FLY / RIDE'], ['G', 'THUNDERFALL']] },
+  maul: { name: 'VOLTMAUL', desc: 'Throw the hammer, ride it, call it back. Calls lightning. Hold FIRE to lock on to up to 3, let go and it hits each one.', skills: [['F', 'THROW / HOLD: LOCK / ZAP'], ['Z', 'RECALL'], ['T', 'FLY / RIDE'], ['G', 'THUNDERFALL']] },
   blade: { name: 'KAGEBLADE', desc: 'Three-cut chain, deflect bullets, dash through lines, a huge black-red crescent. Heals on hits. The ultimate blocks shots from the front.', skills: [['F', 'CUT'], ['AIM', 'DEFLECT'], ['Z', 'GALE STEP'], ['T', 'KAGETSUKI'], ['G', 'MUEIKEN']] },
   fist: { name: 'IMPACT', desc: 'Knuckle blast. Dash turns into a slam.', skills: [F, ['AIM', 'ROCKET PUNCH']] },
   twin: { name: 'FLICKER', desc: 'Twin pistols. Blink three times.', skills: [F, ['AIM', 'REWIND']] },
