@@ -261,8 +261,7 @@ def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4, bands=(5, 13, 24, 36
     def ring(c):
         # the pixel outline made clean: pixel steps smoothed away along the edge, tips (sharp turns) kept where
         # they are, then the depth along the edge evened out so the rim doesn't wobble
-        q = clean_outline(c[:, 0, :].astype(np.float64))
-        q = cv2.approxPolyDP(q.astype(np.float32).reshape(-1, 1, 2), min(eps, 0.8), True)[:, 0, :]
+        q = cv2.approxPolyDP(c, eps, True)[:, 0, :].astype(np.float64)   # straight runs, crisp corners
         hs = np.array([at(x, y) for x, y in q])
         if len(hs) > 6:
             hs = np.minimum(hs, circ_smooth(hs[:, None], 1.5)[:, 0] + 0.0003)
@@ -342,8 +341,8 @@ def export(parts, out, sight_y=0.142):
     under = cv2.GaussianBlur((bm | hand_all).astype(np.float32), (0, 0), 3)      # the body dips a little under its armour
     gm = cv2.dilate(glow, k5)
     res = {'groups': {
-        'black': {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(black | bone | hand_all, k5) & (1 - cv2.erode(glow, np.ones((3, 3), np.uint8))), B - 0.002 * under, step=14, bands=(4, 10, 18, 28, 38))},
-        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + T, soft=2.5, bands=(4, 10, 18, 28, 38), close=7)},
+        'black': {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(black | bone | hand_all, k5) & (1 - cv2.erode(glow, np.ones((3, 3), np.uint8))), B - 0.002 * under, step=14, bands=(4, 10, 18, 28, 38), eps=2.5)},
+        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + T, soft=2.5, bands=(4, 10, 18, 28, 38), close=7, eps=3.0)},
         'glow': {'mat': GLOW, 'polys': sculpt(None, gm, np.maximum(B - 0.0012, 0.0005))},
     }}
     for k, hp in HAND.items():
@@ -351,7 +350,7 @@ def export(parts, out, sight_y=0.142):
         h = B + 0.0012 * hp['layer'] + cv2.GaussianBlur(np.minimum(hp['peak'], 0.0012 + 0.00025 * d).astype(np.float32), (0, 0), 2.0)
         res['groups']['h_' + k] = {'mat': BONE, 'polys': sculpt(None, hands[k], h.astype(np.float32), eps=1.0, soft=0.8, bands=(3, 8, 14, 20))}
     for g in res['groups'].values():
-        g['ang'] = 65
+        g['ang'] = 35
     # magazine: its own little body
     Um = cv2.dilate(pick(lambda n: n in ('mag', 'mag_low')), k5)
     dm = cv2.distanceTransform(Um, cv2.DIST_L2, 5)
