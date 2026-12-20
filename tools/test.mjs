@@ -25,6 +25,7 @@ const SUITES = {
   'walk-sky': ['tools/walk-e2e.mjs', '--maps=skybase'],
   'walk-mon': ['tools/walk-e2e.mjs', '--maps=monastery'],
   'walk-pz': ['tools/walk-e2e.mjs', '--maps=piazza'],
+  'walk-crane': ['tools/walk-e2e.mjs', '--maps=crane'],
   party: 'tools/party-e2e.mjs',
 };
 
@@ -38,15 +39,15 @@ const RULES = [
   [/^src\/(render|player|physics|world|fx)\//, ['smoke', 'stall']],
   [/^src\/main\.js|^index\.html|^vite\.config/, ['smoke']],
   [/^src\/(dev|arena)\//, ['dev']],
-  [/^src\/(arena|physics|player)\//, ['walk-town', 'walk-canal', 'walk-sky', 'walk-mon', 'walk-pz']],
+  [/^src\/(arena|physics|player)\//, ['walk-town', 'walk-canal', 'walk-sky', 'walk-mon', 'walk-pz', 'walk-crane']],
 ];
 
 const args = process.argv.slice(2);
 // longest first, so the last few minutes aren't one suite running alone
-const ORDER = ['party', 'walk-town', 'walk-canal', 'walk-sky', 'walk-mon', 'walk-pz', 'duel', 'dev', 'stall', 'smoke', 'hitreg', 'controls', 'weapons', 'phone'];
+const ORDER = ['party', 'walk-town', 'walk-canal', 'walk-sky', 'walk-mon', 'walk-pz', 'walk-crane', 'duel', 'dev', 'stall', 'smoke', 'hitreg', 'controls', 'weapons', 'phone'];
 let pick;
 if (args.includes('--all')) pick = Object.keys(SUITES);
-else if (args.length) pick = args.flatMap((a) => (a === 'walk' ? ['walk-town', 'walk-canal', 'walk-sky', 'walk-mon', 'walk-pz'] : SUITES[a] ? [a] : []));
+else if (args.length) pick = args.flatMap((a) => (a === 'walk' ? ['walk-town', 'walk-canal', 'walk-sky', 'walk-mon', 'walk-pz', 'walk-crane'] : SUITES[a] ? [a] : []));
 else {
   let changed = [];
   try {

@@ -59,6 +59,18 @@ const PZ_ROUTES = {
   // from the piazza through the arch gate into the site
   archgate: { start: [-12.6, 7.5], path: [[-16, 7.5], [-19, 7.5], [-20, 9]], y: 0 },
 };
+const CRANE_ROUTES = {
+  // pit -> the east pit stair -> its landing -> the east deck
+  pitstair: { start: [9, -6, -3.15], path: [[12, -8.6], [12, -3], [12, -1.7], [15, -1.7]], y: 0 },
+  // north-east pit stair up to its landing and the north deck
+  pitnorth: { start: [4.5, 8, -3.15], path: [[5.6, 8], [11.8, 8], [12, 9.6]], y: 0 },
+  // east deck -> bridge -> the frame's middle floor -> down its stair into the pit
+  bridge: { start: [16, 0], path: [[10, 0], [4, 0], [3.9, 4.0], [-3.5, 4.0]], y: -3.2 },
+  // corner A: up the stair onto the steel deck
+  scaffold: { start: [15, 5], path: [[15, 6], [15, 12.6], [15.5, 16.5], [18, 16.2]], y: 3.2 },
+  // the crane: deck -> scaffold -> perch
+  perch: { start: [24, -6], path: [[24, -7], [24, -13.6], [16, -15], [14.1, -18.6], [14.1, -19], [20.6, -19], [23.5, -19]], y: 6.4 },
+};
 const ROUTES = {
   tower: { start: [19.5, 18.5], path: [[22.4, 18.5], [22.5, 16.5], [26.5, 16.5], [26.5, 20.5], [22.5, 20.5], [22.5, 16.5], [24.5, 18.2]], y: 6.4 },
   gallery: { start: [16.5, 21], path: [[15.3, 22.2], [9.4, 22.2], [5, 21], [-8.3, 21.3], [-10.6, 21.3]], y: 3.2 },
@@ -67,7 +79,7 @@ const ROUTES = {
   spawnstair: { start: [33, -18.5, 3.25], path: [[34.2, -16.3], [34.2, -10]], y: 0 },
 };
 let fail = 0;
-const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r]), ...Object.entries(MON_ROUTES).map(([n, r]) => ['monastery', n, r]), ...Object.entries(PZ_ROUTES).map(([n, r]) => ['piazza', n, r])];
+const ALL = [...Object.entries(ROUTES).map(([n, r]) => ['town', n, r]), ...Object.entries(CANAL_ROUTES).map(([n, r]) => ['canal', n, r]), ...Object.entries(SKY_ROUTES).map(([n, r]) => ['skybase', n, r]), ...Object.entries(MON_ROUTES).map(([n, r]) => ['monastery', n, r]), ...Object.entries(PZ_ROUTES).map(([n, r]) => ['piazza', n, r]), ...Object.entries(CRANE_ROUTES).map(([n, r]) => ['crane', n, r])];
 // `--maps=town,canal` runs only those maps' routes (the runner splits the suite by map)
 const MAPS_ARG = (process.argv.find((a) => a.startsWith('--maps=')) ?? '').slice(7).split(',').filter(Boolean);
 const RUN = MAPS_ARG.length ? ALL.filter(([m]) => MAPS_ARG.includes(m)) : ALL;
@@ -155,6 +167,20 @@ if (!(gad.pad.launches >= 1 && near(gad.pad.y, 3.2, 0.25) && near(gad.pad.z, -4.
 if (!(gad.liftTop > 3.0 && near(gad.lift.y, 3.2, 0.25) && gad.lift.z < -2.6)) { fail++; console.log('FAIL the lift did not carry me onto the annex'); }
 if (!(gad.fall.y > -0.5 && Math.abs(gad.fall.x) < 29)) { fail++; console.log('FAIL falling off the edge alone did not bring me back'); }
 if (!(gad.dummy[1] < gad.dummy[0] || gad.dummy[2] === false)) { fail++; console.log('FAIL the orbital laser did not burn the practice dummy'); }
+}
+// CRANE YARD: the pad beside each spawn throws you onto the frame's roof
+if (MAPS_ARG.includes('crane')) {
+  const pad = await p.evaluate(async () => {
+    const e = window.__ENGINE__.ctx; const mv = e.peek('player').movement;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const settle = async () => { let last = Infinity; for (let i = 0; i < 60; i++) { await wait(100); if (Math.abs(mv.position.y - last) < 0.005 && mv.grounded) break; last = mv.position.y; } };
+    const n0 = e.peek('gadgets').launches;
+    mv.teleport(17.5, 0.05, 2.8);
+    await wait(300); await settle(); await wait(300); await settle();
+    return { x: +mv.position.x.toFixed(2), y: +mv.position.y.toFixed(2), z: +mv.position.z.toFixed(2), launches: e.peek('gadgets').launches - n0 };
+  });
+  console.log('crane pad:', JSON.stringify(pad));
+  if (!(pad.launches >= 1 && Math.abs(pad.y - 3.2) < 0.25 && Math.abs(pad.x) < 5 && Math.abs(pad.z) < 5)) { fail++; console.log('FAIL the crane pad did not land on the frame roof'); }
 }
 await b.close();
 process.exit(fail ? 1 : 0);

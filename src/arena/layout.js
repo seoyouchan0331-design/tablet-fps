@@ -11,6 +11,7 @@
  */
 import { mirrorPiece as mirror, windowWall, building, prop, autoRails, steelRail } from './shapes.js';
 import { arcade, bridge, tower, flight, parapet } from './town.js';
+import { CRANE } from './crane.js';
 import { SKYBASE } from './skybase.js';
 import { CANAL } from './canal.js';
 import { MONASTERY } from './monastery.js';
@@ -291,6 +292,7 @@ export const MAPS = {
   saltworks: SALTWORKS,
   seoul: SEOUL,
   skybase: SKYBASE,
+  crane: CRANE,
   field: {
     label: 'FIELD',
     note: 'Huge — long rounds, every range',
