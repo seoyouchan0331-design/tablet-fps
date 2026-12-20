@@ -28,6 +28,7 @@ import { cleanKnock, knockMe, startBotKnock, knockBot, wallDamage } from '../wea
 import { ClockSync } from '../match/interp.js';
 import { killcamAngles } from '../match/killcam.js';
 import { applyDamage, MAX_HP } from '../opponent/hitbox.js';
+import { FightLog } from '../stats/fightlog.js';
 import { Deathmatch, PARTY_MODES, spawnCandidates, pickSpawn, isTeamMode, gunFor, HILL, botShotDamage } from './rules.js';
 import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
@@ -78,6 +79,7 @@ export class PartySystem {
     this.me = -1;
     this.code = null;
     this.link = null; // host: hub, guest: link to the host
+    this._flog = new FightLog(); // the host's play log for weapon balance (stats/fightlog.js)
     this.settings = { mode: 'ffa', map: 'town', scoreLimit: PARTY_MODES.ffa.def, timeLimit: 300, aimAssist: 'low', botLevel: 'normal' };
     /** @type {Map<number, {id:number, team:number, ready:boolean, primary:string, peer?:string}>} */
     this.players = new Map();
@@ -761,6 +763,7 @@ export class PartySystem {
       case 'p.fire':
         if (this.phase === 'match' && Number.isFinite(m.seq) && Number.isFinite(m.t)) {
           this._recordShot(id, m.seq, m.t);
+          this._logShot(id, m.weapon);
           if (m.weapon === 'kdash') this._decoy(id);
           const out = { type: 'p.fire', id, seq: m.seq, weapon: m.weapon };
           if (m.k) out.k = 1; // a knife's heavy stab
@@ -872,6 +875,37 @@ export class PartySystem {
     this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(m.p).clone() });
   }
 
+  // ---------------------------------------------------- host: play log --
+  _held(id) {
+    if (id === this.me) return this._weaponId();
+    const b = this._bots?.get(id);
+    if (b) return b.weapon?.id ?? null;
+    return (this._latest.get(id) ?? this._seen.get(id))?.w ?? null;
+  }
+
+  _logBegin() {
+    this._flog.begin({
+      map: this.settings.map, mode: this.settings.mode,
+      players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name || `P${p.id}`, ...(this._bots?.has(p.id) ? { bot: 1 } : {}) })),
+    });
+  }
+
+  _logHit(a, b, hpB, r, part, src) {
+    this._logBegin();
+    const pa = this._where(a), pb = this._where(b);
+    this._flog.hit({
+      a, b, wa: this._held(a), wb: this._held(b), amount: r.amount, head: part === 'head', killed: r.killed, src: String(src ?? '?'),
+      hpA: this.hp[a] ?? MAX_HP, hpB,
+      dist: pa && pb ? Math.hypot(pa.x - pb.x, pa.y - pb.y, pa.z - pb.z) : -1, dy: pa && pb ? pa.y - pb.y : 0,
+    });
+  }
+
+  _logShot(id, w) {
+    if (!this.host || !this.live) return;
+    this._logBegin();
+    this._flog.shot(id, w);
+  }
+
   /** Host: what `target`'s damage is scaled by (VOLTMAUL held with the hammer in hand takes less). */
   _armor(target) {
     if (target === this.me) return myMaulArmor(this.ctx);
@@ -923,7 +957,9 @@ export class PartySystem {
     if (shooter !== target && this._hostParry(shooter, target, from)) return;
     if (shooter !== target) base = Math.round(base * this._armor(target));
     const def = typeof weapon === 'string' && weapon !== 'knife' ? this.ctx.peek('weapons')?.states?.get(weapon)?.def : null;
-    const r = applyDamage(this.hp[target] ?? MAX_HP, base, part, def);
+    const hpB = this.hp[target] ?? MAX_HP;
+    const r = applyDamage(hpB, base, part, def);
+    if (this.live && shooter !== target) this._logHit(shooter, target, hpB, r, part, weapon);
     this.hp[target] = r.hp;
     const m = { type: 'p.hp', victim: target, attacker: shooter, amount: r.amount, hp: r.hp, headshot: part === 'head', killed: r.killed, from, weapon };
     this.link.broadcast(m);
@@ -1087,6 +1123,7 @@ export class PartySystem {
         this.botShots = (this.botShots ?? 0) + 1;
         const seq = (bot._seq = (bot._seq ?? 0) + 1);
         const out = { type: 'p.fire', id, seq, weapon: bot.weapon.id };
+        this._logShot(id, bot.weapon.id);
         this.link.broadcast(out);
         this._applyFire(out);
         const dc = this._decoys?.get(r.fire.target);
@@ -1302,6 +1339,7 @@ export class PartySystem {
     this.settings = m.settings ?? this.settings;
     if (!this.host) this.players = new Map(m.players.map((p) => [p.id, { ...p }]));
     this.phase = 'match';
+    this._flog.drop(); // a match left half-way is not logged
     const M = ctx.peek('match');
     const title = MAPS[this.settings.map]?.label ?? '';
     const sub = `${PARTY_MODES[this.settings.mode]?.label ?? ''}${m.late ? ' · JOINING' : ''}`;
@@ -1500,6 +1538,7 @@ export class PartySystem {
       }
     } else if (ev.type === 'end') {
       this.live = false;
+      if (this.host) this._flog.end(ev.winner);
       this.phase = 'results';
       ctx.peek('barrier')?.clear();
       player?.setControlEnabled?.(false);
@@ -1649,6 +1688,7 @@ export class PartySystem {
     if (this.host) {
       if (weapon === 'kdash') this._decoy(this.me);
       this._recordShot(this.me, seq, t);
+      this._logShot(this.me, weapon);
       const out = { type: 'p.fire', id: this.me, seq, weapon };
       if (k) out.k = 1;
       this.link.broadcast(out);
@@ -2092,6 +2132,7 @@ export class PartySystem {
       const w = this.settings.mode === 'koth' ? { inZone: this._inZone() }
         : this._bombPlay ? { where: (id) => this._where(id), using: this._bombPlay.using } : undefined;
       this._hostEvents(this.rules.tick(wallDt, w));
+      if (this.live) this._flog.tick(wallDt, () => [...this.players.keys()].filter((id) => this.alive[id] !== false).map((id) => [id, this._held(id)]));
       this._hostPickups();
       this._hpLog.tick(wall, (fn) => { for (const id of this.players.keys()) fn(id, this.hp[id] ?? MAX_HP, this.alive[id] !== false); });
       this._hostFalls();

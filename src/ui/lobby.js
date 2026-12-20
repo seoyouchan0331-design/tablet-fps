@@ -11,6 +11,7 @@
  */
 import { Loadout } from '../weapons/loadout.js';
 import { MAPS, MAP_IDS } from '../arena/layout.js';
+import { playLogCount, exportPlayLog } from '../stats/fightlog.js';
 import { el } from './util.js';
 import { renderInventory } from './inventory.js';
 import { openWeaponPicker, WEAPON_INFO } from './weaponpicker.js';
@@ -521,6 +522,12 @@ export class Lobby {
       el('b', null, c, String(v));
     }
     el('div', 'ui-lbl', box, `${f(st.toNext)} XP to level ${st.level + 1}`);
+    // the host's play log (stats/fightlog.js): matches this device hosted, for weapon balance
+    const n = playLogCount();
+    el('div', 'ui-lbl', box, `PLAY LOG: ${n} match${n === 1 ? '' : 'es'} hosted here`);
+    const ex = this._btn(box, 'EXPORT PLAY LOG', 'playlog-export', () => exportPlayLog());
+    ex.className = 'ui-btn';
+    ex.disabled = n === 0;
   }
 
   _mmLoadout(R) {
