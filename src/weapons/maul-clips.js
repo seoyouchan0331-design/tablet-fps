@@ -62,28 +62,35 @@ function common(def, inspectKeys) {
 }
 
 export function buildMaulClips(nodes, def) {
-  const T = 0.42;
+  // heavy: the arm goes far back and hangs there a beat, the swing comes
+  // through hard (the hammer leaves at 0.14 s, maul.js MAUL.windup) and
+  // follows through low before it climbs back
+  const T = 0.62;
   const throwClip = new Clip('throw', T, {
     weapon: [
       { t: 0, ...rest },
-      { t: 0.09, p: v3(0.04, 0.12, 0.12), r: v3(0.9, 0.1, 0.25), ease: 'out' },
-      { t: 0.15, p: v3(-0.02, 0.02, -0.2), r: v3(-0.9, 0, -0.1), ease: 'in' },
-      { t: 0.24, p: v3(-0.03, -0.06, -0.16), r: v3(-1.1, 0, -0.15), ease: 'out' },
+      { t: 0.09, p: v3(0.06, 0.16, 0.17), r: v3(1.15, 0.14, 0.32), ease: 'out' },
+      { t: 0.125, p: v3(0.065, 0.17, 0.18), r: v3(1.22, 0.15, 0.34) },
+      { t: 0.17, p: v3(-0.02, 0.0, -0.22), r: v3(-1.0, 0, -0.12), ease: 'in' },
+      { t: 0.27, p: v3(-0.045, -0.11, -0.15), r: v3(-1.35, 0, -0.22), ease: 'out' },
+      { t: 0.36, p: v3(-0.035, -0.095, -0.12), r: v3(-1.25, 0, -0.2) },
       { t: T, p: v3(0, -0.04, 0), r: v3(-0.2, 0, 0), ease: 'smooth' },
     ],
     parts: [
       { t: 0, mag: 0, magVisible: 1, rpose: G },
-      { t: 0.14, mag: 0, magVisible: 1, rpose: G },
-      { t: 0.15, mag: 0, magVisible: 1, rpose: 'open' },
+      { t: 0.145, mag: 0, magVisible: 1, rpose: G },
+      { t: 0.155, mag: 0, magVisible: 1, rpose: 'open' },
       { t: T, mag: 0, magVisible: 1, rpose: 'open' },
     ],
     events: [],
   });
-  const C = 0.28;
+  // heavy catch: the weight drives the hand back and down, it bounces up a little, settles
+  const C = 0.42;
   const catchClip = new Clip('catch', C, {
     weapon: [
       { t: 0, p: v3(0, 0.02, -0.08), r: v3(-0.3, 0, 0) },
-      { t: 0.05, p: v3(0.01, -0.05, 0.05), r: v3(0.35, 0, 0.1), ease: 'out' },
+      { t: 0.06, p: v3(0.02, -0.1, 0.1), r: v3(0.55, 0, 0.16), ease: 'out' },
+      { t: 0.17, p: v3(-0.005, 0.012, -0.02), r: v3(-0.09, 0, -0.03), ease: 'smooth' },
       { t: C, ...rest, ease: 'smooth' },
     ],
     parts: [

@@ -4,7 +4,9 @@
  *
  *   FIRE        in hand: throw it: 40 m/s, a little drop, it spins. A body is
  *               75, a head 150 (a kill). After a body it skips once to the
- *               nearest other enemy within 8 m (40), then drops.
+ *               nearest other enemy within 8 m (40), then drops. Every hit
+ *               (throw or recall) chains lightning on to 2 more within 7 m
+ *               (25 each); a charged throw to 4 within 10 m (35)
  *               out of hand, held: hand lightning, 12 m, 8 every 0.2 s
  *   SKILL 1 (Z) recall: it flies straight back to the hand through everything,
  *               45 to everyone on the way
@@ -22,14 +24,14 @@ import * as THREE from 'three';
 import { isTeamMode } from '../party/rules.js';
 
 export const MAUL = {
-  speed: 40, gravity: 3.5, flyTime: 1.4, catchDelay: 0.3, throwGap: 0.75,
+  speed: 40, gravity: 3.5, flyTime: 1.4, catchDelay: 0.3, throwGap: 0.75, windup: 0.14,
   direct: 75, ricochet: 40, ricochetRange: 8, hitRadius: 0.22,
   recallSpeed: 50, recall: 45, recallRadius: 0.6, autoReturn: 8,
   pullMax: 28, pullAccel: 90, pullRelease: 1.7, holdT: 0.22,
   spinMin: 0.4, flySpeed: 21, flyUp: 6.5, flyCd: 5,
   slamDown: 30, slamRadius: 5, slamMax: 60, slamMin: 20, slamCd: 6, slamUp: 7.5, slamPush: 6,
   boltDelay: 0.55, boltRadius: 3.5, bolt: 70, boltRange: 16, boltCount: 4, boltGap: 0.18, ultUp: 13,
-  chargeT: 5, chain: 30, chainRange: 6, chainCount: 2,
+  chargeT: 5, chain: 25, chainRange: 7, chainCount: 2, chainBig: 35, chainBigRange: 10, chainBigCount: 4, chainGap: 0.07,
   zapRange: 12, zapTick: 0.2, zap: 8,
 };
 
@@ -39,7 +41,7 @@ export const MAUL_ABILITIES = {
   recall: { damage: MAUL.recall, maxClaim: 150, cycleTime: 0.01, pellets: 6, pierce: true },
   quake: { damage: MAUL.slamMax, maxClaim: 8, cycleTime: 0.01, pellets: 8, pierce: true },
   bolt: { damage: MAUL.bolt, maxClaim: 160, cycleTime: 0.01, pellets: 8, pierce: true },
-  chain: { damage: MAUL.chain, maxClaim: 170, cycleTime: 0.01, pellets: 3, pierce: true },
+  chain: { damage: MAUL.chainBig, maxClaim: 180, cycleTime: 0.01, pellets: 8, pierce: true },
   zap: { damage: MAUL.zap, maxClaim: MAUL.zapRange + 2, cycleTime: 0.15, pellets: 1 },
 };
 
@@ -245,7 +247,24 @@ export class MaulKit {
 
   /* ------------------------------------------------------------ actions */
 
+  /**
+   * FIRE in hand: a heavy wind-up (the arm goes back), then the hammer leaves
+   * at the top of the forward swing, `windup` s after the press.
+   */
   throw() {
+    if (!this.inHand || this._winding) return false;
+    this._winding = true;
+    this.ctx.events.emit('maul:windup', {});
+    this._later(MAUL.windup, () => {
+      this._winding = false;
+      const pl = this.ctx.peek('player');
+      if (pl?.dead || this.ctx.peek('weapons')?.activeId !== 'maul') return;
+      this._launch();
+    });
+    return true;
+  }
+
+  _launch() {
     const eye = this._eye();
     if (!eye || !this.inHand) return false;
     this._look(_d);
@@ -438,6 +457,7 @@ export class MaulKit {
     if (pl?.dead) {
       if (this.state !== 'hand' || this.bolts.length || this._rising) this.reset();
     }
+    this._stepLater(dt);
     if (this.catchLeft > 0) this.catchLeft -= dt;
     if (this.flyLeft > 0) this.flyLeft = Math.max(0, this.flyLeft - dt);
     if (this.slamLeft > 0) this.slamLeft = Math.max(0, this.slamLeft - dt);
@@ -591,7 +611,7 @@ export class MaulKit {
     this.ctx.events.emit('damage:dealt', {
       target: hit.actor, amount, headshot: hit.head && !this.ricochet, killed: false, point: hit.point, weapon: 'mthrow', shot: this._shots?.mthrow,
     });
-    if (this._chargedThrow) this._chainFrom(hit.point, hit.actor);
+    this._chainFrom(hit.point, hit.actor, this._chargedThrow);
     this.pos.copy(hit.point).addScaledVector(dir, -0.2);
     if (!this.ricochet) {
       const next = this._nearest(hit.point, MAUL.ricochetRange);
@@ -626,14 +646,22 @@ export class MaulKit {
     return best;
   }
 
-  /** a charged hammer's hit: lightning jumps on to the nearest few */
-  _chainFrom(p, first) {
+  /**
+   * Every hammer hit: lightning jumps on from the one hit to the nearest
+   * others in sight, one after another (a short beat between jumps, so the
+   * eye can follow it). A charged throw jumps further, harder and to more.
+   * Whoever it reaches counts as hit, so the ricochet looks for someone else.
+   */
+  _chainFrom(p, first, big = false) {
     const physics = this.physics;
-    const taken = new Set([first]);
+    const taken = new Set([first, ...this._hit]);
+    const count = big ? MAUL.chainBigCount : MAUL.chainCount;
+    const range = big ? MAUL.chainBigRange : MAUL.chainRange;
+    const dmg = big ? MAUL.chainBig : MAUL.chain;
     let from = p.clone();
     let fired = false;
-    for (let n = 0; n < MAUL.chainCount; n++) {
-      let best = null, bd = MAUL.chainRange;
+    for (let n = 0; n < count; n++) {
+      let best = null, bd = range;
       for (const f of foes(this.ctx, this._foes)) {
         if (taken.has(f.actor)) continue;
         _b.set(f.pos.x, f.pos.y + 1.1, f.pos.z);
@@ -644,15 +672,35 @@ export class MaulKit {
       }
       if (!best) break;
       taken.add(best.actor);
+      this._hit.add(best.actor);
       if (!fired) {
         fired = true;
         this._emitFire('chain', 'VOLTMAUL');
       }
       const to = new THREE.Vector3(best.pos.x, best.pos.y + 1.1, best.pos.z);
+      const a = from, actor = best.actor, k = n;
       this.stats.chains++;
-      this.ctx.events.emit('maul:chain', { from, to });
-      this.ctx.events.emit('damage:dealt', { target: best.actor, amount: MAUL.chain, headshot: false, killed: false, point: to, weapon: 'chain', shot: this._shots?.chain });
+      // the damage now (the host sees one trigger pull), the jump drawn a beat apart
+      this.ctx.events.emit('damage:dealt', { target: actor, amount: dmg, headshot: false, killed: false, point: to, weapon: 'chain', shot: this._shots?.chain });
+      this._later(k * MAUL.chainGap, () => this.ctx.events.emit('maul:chain', { from: a, to, big, k }));
       from = to;
+    }
+  }
+
+  _later(t, fn) {
+    if (t <= 0) return fn();
+    (this._pending ??= []).push({ t, fn });
+  }
+
+  _stepLater(dt) {
+    const P = this._pending;
+    if (!P?.length) return;
+    for (let i = P.length - 1; i >= 0; i--) {
+      if ((P[i].t -= dt) <= 0) {
+        const f = P[i].fn;
+        P.splice(i, 1);
+        f();
+      }
     }
   }
 
@@ -686,6 +734,7 @@ export class MaulKit {
           this.stats.recallHits++;
           this.ctx.events.emit('maul:hit', { pos: hh.point, head: false, recall: true });
           this.ctx.events.emit('damage:dealt', { target: hh.actor, amount: MAUL.recall, headshot: false, killed: false, point: hh.point.clone(), weapon: 'recall', shot: this._shots?.recall });
+          this._chainFrom(hh.point.clone(), hh.actor, false);
         }
       }
     }
@@ -711,6 +760,8 @@ export class MaulKit {
     this._ultLanding = false;
     this._altOut = false;
     this.chargedUntil = 0;
+    this._winding = false;
+    if (this._pending) this._pending.length = 0;
     this.ctx.events.emit('maul:reset', {});
   }
 

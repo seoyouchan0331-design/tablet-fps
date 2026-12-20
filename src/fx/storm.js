@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorldMaul } from '../weapons/models/maul-model.js';
+import { markGlow } from '../render/glow.js';
 
 /**
  * VOLTMAUL and KAGEBLADE effects (weapons/maul.js and blade.js do the moves).
@@ -20,7 +21,7 @@ const CYAN = 0x8ff6ff;
 const WHITE = 0xeafcff;
 const RED = 0xff2a3a;
 const GOLD = 0xffe6a0;
-const SEGS = 640;
+const SEGS = 900;
 const RINGS = 8;
 const TRAIL = 14;
 
@@ -59,11 +60,12 @@ export class StormFx {
     const ev = ctx.events;
     this._off = [
       ev.on('maul:zap', (e) => this._zap(e)),
-      ev.on('maul:hit', (e) => this._sparks(e.pos, CYAN, 10, 0.7)),
+      ev.on('maul:hit', (e) => this._hammerHit(e)),
       ev.on('maul:ricochet', (e) => this._sparks(e.from, WHITE, 6, 0.5)),
-      ev.on('maul:chain', (e) => this.bolt(e.from, e.to, { color: CYAN, life: 0.35, width: 0.05, jag: 0.18, branches: 2 })),
+      ev.on('maul:chain', (e) => this._chain(e)),
       ev.on('maul:stick', (e) => this._sparks(e.pos, CYAN, 8, 0.5)),
       ev.on('maul:catch', () => this._catch()),
+      ev.on('maul:throw', (e) => this._throw(e)),
       ev.on('maul:bolt-mark', (e) => this._mark(e.pos, e.delay, e.radius, true)),
       ev.on('maul:quake', (e) => this._quake(e.pos, e.radius, true)),
       ev.on('maul:charge', () => this._chargeBurst()),
@@ -92,7 +94,7 @@ export class StormFx {
     this.segMesh.frustumCulled = false;
     this.segMesh.count = 0;
     this.segMesh.renderOrder = 5;
-    scene.add(this.segMesh);
+    scene.add(markGlow(this.segMesh)); // the bloom pass makes them burn
     // rings: telegraphs, shock waves
     const ringGeo = new THREE.RingGeometry(0.92, 1, 48);
     ringGeo.rotateX(-Math.PI / 2);
@@ -177,7 +179,8 @@ export class StormFx {
         const amp = len * jag * Math.sin(Math.PI * k);
         _b.addScaledVector(_c, (this._rand() - 0.5) * 2 * amp).addScaledVector(_s, (this._rand() - 0.5) * 2 * amp);
       }
-      this._seg(_p, _b, width, life, color, flick);
+      this._seg(_p, _b, width * 0.42, life, WHITE, flick, 1); // the white-hot core
+      this._seg(_p, _b, width * 2.4, life * 1.15, color, flick, 0.38); // its glow
       if (branches > 0 && i < n && this._rand() < 0.3) {
         branches--;
         _e.copy(_b).addScaledVector(_d, len * 0.15).addScaledVector(_c, (this._rand() - 0.5) * len * 0.35).addScaledVector(_s, (this._rand() - 0.5) * len * 0.35);
@@ -188,7 +191,7 @@ export class StormFx {
     if (fork) for (let i = 0; i < fork.length; i += 2) this.bolt(fork[i], fork[i + 1], { color, life: life * 0.7, width: width * 0.6, jag, branches: 0, flick });
   }
 
-  _seg(a, b, w, life, color, flick) {
+  _seg(a, b, w, life, color, flick, gain = 1) {
     let s;
     if (this._segs.length < SEGS) {
       s = { a: new THREE.Vector3(), b: new THREE.Vector3(), w: 0, t: 0, life: 0, color: new THREE.Color(), flick: true };
@@ -202,7 +205,7 @@ export class StormFx {
     s.w = w;
     s.t = 0;
     s.life = life;
-    s.color.setHex(color);
+    s.color.setHex(color).multiplyScalar(gain);
     s.flick = flick;
   }
 
@@ -229,7 +232,36 @@ export class StormFx {
 
   _catch() {
     const hand = this.ctx.peek('weapons')?.maul?._handPoint?.(_c);
-    if (hand) this._sparks(hand.clone(), CYAN, 4, 0.3);
+    if (hand) this._sparks(hand.clone(), CYAN, 7, 0.45);
+    this.ctx.peek('player')?.addTrauma?.(0.16); // it lands in the hand with weight
+  }
+
+  _throw(e) {
+    this.ctx.peek('player')?.addTrauma?.(e?.charged ? 0.22 : 0.12);
+    if (e?.pos) this._sparks(e.pos.clone(), e.charged ? WHITE : CYAN, e.charged ? 6 : 3, 0.35);
+  }
+
+  /** the hammer lands: a crack of sparks, a bright flash, a small shock ring, a jolt */
+  _hammerHit(e) {
+    if (!e?.pos) return;
+    const at = e.pos.clone ? e.pos.clone() : new THREE.Vector3().copy(e.pos);
+    this._sparks(at, CYAN, e.recall ? 7 : 12, e.recall ? 0.6 : 0.9);
+    if (!e.recall) {
+      this._sparks(at, WHITE, 4, 0.45);
+      this._ring(_a.set(at.x, at.y - 0.9, at.z), 0.2, 1.8, 0.28, CYAN, { op: 0.8, y: 0.05 });
+      this.fx?.lights?.flash(at.x, at.y, at.z, 0.7, 0.95, 1, 4.5, 0.16, 3, 9, 3);
+    }
+    this.ctx.peek('player')?.addTrauma?.(e.recall ? 0.08 : e.head ? 0.3 : 0.2);
+  }
+
+  /** a chain jump: a thick forked bolt, struck twice (lightning flickers), sparks and a ring on whoever it reaches */
+  _chain(e) {
+    if (!e?.from || !e?.to) return;
+    const w = e.big ? 0.075 : 0.055;
+    this.bolt(e.from, e.to, { color: CYAN, life: 0.36, width: w, jag: 0.2, branches: 3 });
+    this.bolt(e.from, e.to, { color: CYAN, life: 0.22, width: w * 0.6, jag: 0.26, branches: 1 });
+    this._sparks(e.to, WHITE, e.big ? 7 : 5, 0.55);
+    this._ring(_a.set(e.to.x, e.to.y - 1.05, e.to.z), 0.15, e.big ? 1.6 : 1.2, 0.3, CYAN, { op: 0.7, y: 0.05 });
   }
 
   _chargeBurst() {

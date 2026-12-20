@@ -236,7 +236,7 @@ export class WeaponSystem {
     this.blade = new BladeKit(ctx);
     // the hammer's hand moves: throw, catch, spin (clips in maul-clips.js)
     this._off.push(
-      ctx.events.on('maul:throw', () => this.activeId === 'maul' && this.viewmodel.play('throw')),
+      ctx.events.on('maul:windup', () => this.activeId === 'maul' && this.viewmodel.play('throw')),
       ctx.events.on('maul:catch', () => this.activeId === 'maul' && !this.switching && this.viewmodel.play('catch')),
       // the ultimate fills from the damage I deal (my own claims, not the host's echo)
       ctx.events.on('damage:dealt', (e) => {
