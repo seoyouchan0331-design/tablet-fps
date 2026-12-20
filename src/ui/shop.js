@@ -17,7 +17,7 @@ import { bundleItems, dailyOffers, featured, msToMidnight, priceOf } from '../sh
 import { gunThumb } from './gunthumbs.js';
 import { el } from './util.js';
 
-const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', beam: 'BEAM', star: 'TRI-STAR', twin: 'FLICKER', fist: 'IMPACT', punch: 'ROCKET PUNCH', slam: 'SEISMIC SLAM', bow: 'STORMBOW', rocket: 'SCRAPPER', maul: 'VOLTMAUL', mthrow: 'VOLTMAUL', recall: 'VOLTMAUL', quake: 'THUNDERFALL', bolt: 'SKYBOLT', chain: 'VOLTMAUL', zap: 'VOLTMAUL', blade: 'KAGEBLADE', slash: 'KAGEBLADE', lunge: 'KAGEBLADE', wave: 'KAGEBLADE', kdash: 'GALE STEP', reflect: 'DEFLECT', kagetsuki: 'KAGETSUKI', mueiken: 'MUEIKEN', hook: 'GRAPPLE', knife: 'KNIFE' };
+const LABEL = { pistol: 'PISTOL', smg: 'SMG', shotgun: 'SHOTGUN', rifle: 'RIFLE', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', beam: 'BEAM', star: 'TRI-STAR', twin: 'FLICKER', fist: 'IMPACT', punch: 'ROCKET PUNCH', slam: 'SEISMIC SLAM', bow: 'STORMBOW', rocket: 'SCRAPPER', maul: 'VOLTMAUL', mthrow: 'VOLTMAUL', recall: 'VOLTMAUL', quake: 'THUNDERFALL', bolt: 'SKYBOLT', chain: 'VOLTMAUL', zap: 'VOLTMAUL', blade: 'KAGEBLADE', prey: 'PREYSIGHT', slash: 'KAGEBLADE', lunge: 'KAGEBLADE', wave: 'KAGEBLADE', kdash: 'GALE STEP', reflect: 'DEFLECT', kagetsuki: 'KAGETSUKI', mueiken: 'MUEIKEN', hook: 'GRAPPLE', knife: 'KNIFE' };
 const CONFIRM_MS = 3500;
 
 const CSS = `

@@ -71,6 +71,7 @@ class Remote {
       av.setAim(s.pitch ?? 0);
       if (s.w) av.setWeapon(s.w);
       av.setReloading(!!s.rl);
+      av.setCloak?.(!!s.ck && !!s.alive); // PREYSIGHT's cloak: only a shimmer
     }
     av.tick(dt);
     this._grapple(dt);
@@ -203,7 +204,7 @@ export class OpponentSystem {
     let best = null, bestA = Infinity;
     for (const r of this.others) {
       const av = r.avatar;
-      if (!r.enemy || !av.alive || !av.root?.visible) continue;
+      if (!r.enemy || !av.alive || !av.root?.visible || av.cloaked) continue; // aim assist never finds a cloaked hunter
       const dx = av.position.x - eye.x, dz = av.position.z - eye.z;
       let a = Math.atan2(-dx, -dz) - yaw;
       a -= Math.round(a / (2 * Math.PI)) * 2 * Math.PI;

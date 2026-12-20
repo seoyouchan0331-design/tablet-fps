@@ -402,6 +402,9 @@ def export(parts, out, sight_y=0.142):
 
 # the house style (like GILDED): a black core of a few extruded sections, bone as knife-edged blades on its
 # sides or standing out as fins, glow as thin inlays - every outline simplified to clean straight runs
+# the scope's rear claw (sheet px): from the low point over the bell up to its tip near (2806, 149)
+REAR_CLAW = [(2556, 257), (2610, 224), (2656, 193), (2697, 182), (2747, 168), (2806, 149), (2797, 161), (2775, 184),
+             (2750, 200), (2720, 215), (2690, 230), (2650, 244), (2600, 254)]
 CORE_SECTIONS = [(0, 520, .012), (520, 2380, .017), (2380, 3180, .021), (3180, 4080, .017)]
 FIN_HW = .0035
 MAG_HW = .012
@@ -510,6 +513,11 @@ def style_export(parts, mat, hands, body_parts, scope):
     for names, mname, lift, eps in (({'sc_b1', 'sc_b2'}, 'bone', .0016, 2.0), ({'sc_lens'}, 'dred', .0006, 2.0),
                                     ({'sc_line', 'sc_glow'}, 'glow', .0012, 1.5), ({'sc_spike2'}, 'grey', .0010, 2.0)):
         m = lifted(names)
+        if mname == 'grey':
+            # the rear claw's whole blade, traced by hand from the sheet: it sweeps up and back to a point over the bell
+            claw = np.zeros((H, W), np.uint8)
+            cv2.fillPoly(claw, [np.array(REAR_CLAW, np.int32)], 1)
+            m = m | np.roll(claw, -scope['lift'], axis=0)
         for p in poly(m, eps, 60, 80):
             r = rr(p['x']) * 0.95
             plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': r + lift, 'cx': r + lift, 'tube': r,

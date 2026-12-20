@@ -12,7 +12,7 @@ import { slotOf, modelOf } from '../weapons/skins.js';
 import { LIMB_ROOT, TIP } from '../weapons/bow.js';
 import { shadeMaterial, withShadeUv } from '../weapons/models/sculpted.js';
 
-export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
+export const GUN_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'prey', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
 
 /** Where the hands go on each gun (weapon-local metres). */
 export const HOLD = {

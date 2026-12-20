@@ -21,13 +21,14 @@ import { Loadout } from './loadout.js';
 import { HAND_DETAIL } from './hands.js';
 import { pelletOffsets } from './pellets.js';
 import { getSkin, modelOf } from './skins.js';
+import { PreyKit } from './prey.js';
 import { loadSkinPack, skinReady, skinExtras } from './skinpacks.js';
 import { shotStyle } from '../fx/skinfx.js';
 
 /** The ultimate: full after `cost` damage dealt, or slowly by itself (per second). */
 export const ULT = { cost: 600, passive: 1 / 150 };
 
-const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
+const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'prey', 'lmg', 'kick', 'rail', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'pistol', 'hook'];
 
 /**
  * WEAPONS — weapon meshes, the first-person viewmodel rig, ADS, recoil, sway,
@@ -234,6 +235,7 @@ export class WeaponSystem {
     this.impact = new ImpactKit(ctx);
     this.maul = new MaulKit(ctx);
     this.blade = new BladeKit(ctx);
+    this.prey = new PreyKit(ctx);
     // the hammer's hand moves: throw, catch, spin (clips in maul-clips.js)
     this._off.push(
       ctx.events.on('maul:windup', () => this.activeId === 'maul' && this.viewmodel.play('throw')),
@@ -285,6 +287,7 @@ export class WeaponSystem {
   /** The kit that has the buttons for the weapon in hand (VOLTMAUL, KAGEBLADE), if any. */
   get kit() {
     const def = this.current;
+    if (def?.prey && !this.holstered) return this.prey; // PREYSIGHT: a gun with skill buttons
     if (!def?.kit || this.holstered) return null;
     return def.maul ? this.maul : def.blade ? this.blade : null;
   }
@@ -532,6 +535,7 @@ export class WeaponSystem {
     this.grapple?.reset();
     this.maul?.refill();
     this.blade?.refill();
+    this.prey?.refill();
     for (const st of this.states.values()) {
       st.mag = st.def.magSize - (st.def.noChamber ? 1 : 0);
       st.chambered = true;
@@ -707,7 +711,9 @@ export class WeaponSystem {
       from.y -= 0.12;
       this.ctx.peek('grenades')?.lob(from, this._dir);
     } else {
+      if (def.prey) round.damage = this.prey.shotDamage(round.damage); // out of the cloak: the ambush
       this.sim.spawn(round);
+      if (def.prey) this.prey.shot();
     }
 
     if (def.blast) this._blast(def);
@@ -1049,6 +1055,7 @@ export class WeaponSystem {
     if (!def.fist && this.impact.charging) this.impact.cancel();
     this.maul.update(dt);
     this.blade.update(dt);
+    this.prey.update(dt);
     this._scabbard();
     if (!def.maul && this.maul.spinning) this.maul._stopSpin();
     if (!def.maul && this.maul.pulling) this.maul._stopPull();
@@ -1106,6 +1113,7 @@ export class WeaponSystem {
       kit.control(dt, input, live && !this.switching);
       st.ads = false;
     }
+    if (def.prey) this.prey.control(dt, input, live && !this.switching);
     // the grapple revolver: the aim button throws the hook (press again to let go)
     if (def.grapple) {
       const adsNow = live && !!input.ads;
@@ -1334,7 +1342,7 @@ export class WeaponSystem {
     if (st.speed < 0.4) base *= SPREAD_MODS.still;
     else if (st.speed > 3.2) base *= SPREAD_MODS.walking;
     if (st.sprint) base *= SPREAD_MODS.sprinting;
-    if (st.airborne) base *= SPREAD_MODS.airborne;
+    if (st.airborne && !(def.prey && this.prey.leaping)) base *= SPREAD_MODS.airborne; // PREYSIGHT's pounce: steady in the air
     return base;
   }
 

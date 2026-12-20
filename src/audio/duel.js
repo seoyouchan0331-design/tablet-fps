@@ -34,7 +34,7 @@ const FX_FILES = ['bolt_sniper', 'reload_rifle', 'reload_smg', 'reload_shotgun',
 /** Playback level per weapon, so the recordings sit together in the mix. */
 const SHOT_LEVEL = { rifle: 0.8, smg: 0.62, pistol: 0.7, shotgun: 0.95, sniper: 1.0 };
 /** Guns that play another gun's recording, pitched: [file id, rate, level]. The LMG is a deeper, heavier rifle. */
-const SHOT_ALIAS = { lmg: ['rifle', 0.86, 0.92], kick: ['shotgun', 0.92, 1.0], rail: ['sniper', 1.3, 0.85], hook: ['pistol', 0.74, 1.05], twin: ['pistol', 1.4, 0.62], fist: ['shotgun', 1.15, 0.85] };
+const SHOT_ALIAS = { prey: ['sniper', 0.84, 1.08], lmg: ['rifle', 0.86, 0.92], kick: ['shotgun', 0.92, 1.0], rail: ['sniper', 1.3, 0.85], hook: ['pistol', 0.74, 1.05], twin: ['pistol', 1.4, 0.62], fist: ['shotgun', 1.15, 0.85] };
 const STEP_LEVEL = { walk: 0.35, run: 0.5, crouch: 0.16, land: 0.75 };
 /** Synthesised footsteps, all of them (own and opponents'): they sat too loud over the guns. */
 const STEP_GAIN = 0.45;
@@ -129,6 +129,7 @@ export class DuelAudioSystem {
       ctx.events.on('impact:wallslam', (e) => this.running && this._impact('wall', e?.point)),
       ctx.events.on('player:leap', () => this.running && this._impact('leap')),
       ctx.events.on('ability:remote', (e) => this.running && e?.avatar?.position && e.id !== 'zap' && this._kit(e.id, e.avatar.position)),
+      ctx.events.on('prey:sfx', (e) => this.running && this._prey(e?.kind, e?.at ?? null)),
       ctx.events.on('maul:catch', () => this.running && this._kit('catch', null)),
       ctx.events.on('maul:spin', (e) => this.running && e?.on && this._kit('spin', null)),
       ctx.events.on('maul:charge', () => this.running && this._kit('charge', null)),
@@ -393,6 +394,56 @@ export class DuelAudioSystem {
       : synthSlices(actx, kind === 'storm' ? { dur: 0.9, from: 0.0, to: 0.5, count: 26, seed: 7 } : { dur: 0.75, from: 0.1, to: 0.55, count: 18, seed: 3 });
     this._n++;
     this._voice(this._gs[kind], at, level, 0.97 + ((this._n * 0.37) % 1) * 0.06, reach);
+  }
+
+  /**
+   * PREYSIGHT's skills (weapons/prey.js). `at` is someone else's position
+   * (their cloak), null for mine.
+   */
+  _prey(kind, at) {
+    const fx = this._files.fx;
+    this._n++;
+    const j = 0.97 + ((this._n * 0.37) % 1) * 0.06;
+    const play = (name, level, rate, reach = 25) => fx[name] && this._voice(fx[name], at, level, rate * j, reach);
+    switch (kind) {
+      case 'cloak':
+        // a breath of air folding shut: a rising shimmer, no tone to give it away far off
+        play('knife_light', 0.55, 0.55, 14);
+        play('laser_hum', 0.3, 2.4, 12);
+        play('laser_impact', 0.14, 2.8, 10);
+        break;
+      case 'decloak':
+        play('knife_light', 0.5, 0.8, 16);
+        play('laser_hum', 0.22, 1.5, 12);
+        break;
+      case 'ambush':
+        // out of nowhere: the shimmer torn open just before the shot
+        play('laser_impact', 0.45, 0.9, 30);
+        play('knife_heavy', 0.4, 1.3, 20);
+        break;
+      case 'leap':
+        play('knife_heavy', 0.75, 0.62, 20);
+        play('laser_fire', 0.28, 0.45, 18);
+        break;
+      case 'land':
+        play('boom_crunch2', 0.35, 1.8, 16);
+        break;
+      case 'hunt':
+        // the hunt opens: a low swell and a heartbeat thud under it
+        play('boom_low', 0.9, 0.55, 60);
+        play('laser_roar', 0.5, 0.62, 60);
+        play('laser_hum', 0.45, 0.42, 40);
+        setTimeout(() => this.running && fx.boom_low && this._voice(fx.boom_low, at, 0.55, 0.8, 40), 330);
+        break;
+      case 'huntEnd':
+        play('laser_hum', 0.3, 0.35, 20);
+        break;
+      case 'trophy':
+        play('laser_impact', 0.5, 1.9, 20);
+        play('knife_light', 0.35, 1.7, 20);
+        setTimeout(() => this.running && fx.laser_impact && this._voice(fx.laser_impact, null, 0.35, 2.5), 110);
+        break;
+    }
   }
 
   /** VOLTMAUL / KAGEBLADE: the hammer's whoosh and thunder, the blade's cuts */
@@ -720,6 +771,13 @@ export class DuelAudioSystem {
     const level = alias ? alias[2] : file ? SHOT_LEVEL[id] ?? 0.8 : 0.8;
     if (e.remote) this._voice(buf, e.origin, level * 1.15, rate);
     else this._voice(buf, null, level, rate);
+    // PREYSIGHT: a heavier crack, and the red bolt's sizzle hanging after it
+    if (wid === 'prey') {
+      const fx = this._files.fx, at = e.remote ? e.origin : null;
+      if (fx.boom_low) this._voice(fx.boom_low, at, e.remote ? 0.6 : 0.5, 1.45, 60);
+      if (fx.laser_fire) this._voice(fx.laser_fire, at, e.remote ? 0.45 : 0.38, 0.52, 50);
+      if (fx.laser_hum && !e.remote) this._voice(fx.laser_hum, null, 0.16, 2.2);
+    }
     // the railgun's bolt: an electric crack over the shot
     if (wid === 'rail' && this._files.fx.laser_fire) this._voice(this._files.fx.laser_fire, e.remote ? e.origin : null, 0.7, 1.4);
   }

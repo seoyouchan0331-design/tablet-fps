@@ -976,6 +976,28 @@ WEAPON_DEFS.maul = {
 };
 
 /**
+ * PREYSIGHT: a hunter's bolt-action (weapons/prey.js has its skills). 90 body,
+ * 150 head (kills); the first shot out of the CLOAK hits for 110. The red
+ * trail of each shot hangs in the air for half a second (fx/prey.js).
+ */
+WEAPON_DEFS.prey = {
+  ...WEAPON_DEFS.sniper,
+  id: 'prey',
+  label: 'PREYSIGHT',
+  caliber: '.338',
+  prey: true,
+  damage: 90,
+  headMult: 150 / 90,
+  maxDamage: 110, // the host's cap: the ambush shot out of the cloak
+  rpm: 50,
+  burstRpm: 50,
+  magSize: 5,
+  reserve: 25,
+  muzzleVelocity: 1100,
+  altLabel: 'SCOPE',
+};
+
+/**
  * KAGEBLADE: a katana (weapons/blade.js: slash, PARRY, LUNGE). Holds like a
  * pistol, the blade up and leaned forward.
  */

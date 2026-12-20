@@ -43,7 +43,7 @@
  */
 
 /** The guns in the inventory, in menu order. */
-export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'kick', 'rail', 'beam', 'star', 'hook', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade'];
+export const GUNS = ['pistol', 'smg', 'shotgun', 'rifle', 'lmg', 'sniper', 'prey', 'kick', 'rail', 'beam', 'star', 'hook', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade'];
 
 /** Inventory columns: [label, weapon ids]. */
 export const CATEGORIES = [
@@ -52,7 +52,7 @@ export const CATEGORIES = [
   ['SHOTGUNS', ['shotgun', 'kick', 'fist']],
   ['RIFLES', ['rifle', 'beam', 'star']],
   ['LMGS', ['lmg', 'rocket', 'maul']],
-  ['SNIPERS', ['sniper', 'rail', 'bow']],
+  ['SNIPERS', ['sniper', 'prey', 'rail', 'bow']],
   ['MELEE', ['blade', 'knife']],
 ];
 
@@ -74,10 +74,10 @@ const BASE = {
   grip: [0x23272c, 0.85, 0.0],
   glow: [0xfff2d0, 0.4, 0.0],
 };
-export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a, maul: 0xff7a1f, blade: 0xd8283a };
+export const ACCENT = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a, maul: 0xff7a1f, blade: 0xd8283a, prey: 0xdcd8d0 };
 
 /** Guns whose standard look has its own energy colour (the railgun's coils). */
-const GLOW = { rail: [0x4fdcff, 0.4, 0.0], beam: [0xff3a5c, 0.4, 0.0], star: [0x45e83a, 0.4, 0.0], twin: [0x4ff0ff, 0.4, 0.0], fist: [0xff8a2a, 0.45, 0.0], bow: [0x6fe8ff, 0.4, 0.0], rocket: [0x4ff0ff, 0.4, 0.0], maul: [0x6ff4ff, 0.4, 0.0], blade: [0xff2a3a, 0.4, 0.0] };
+const GLOW = { rail: [0x4fdcff, 0.4, 0.0], beam: [0xff3a5c, 0.4, 0.0], star: [0x45e83a, 0.4, 0.0], twin: [0x4ff0ff, 0.4, 0.0], fist: [0xff8a2a, 0.45, 0.0], bow: [0x6fe8ff, 0.4, 0.0], rocket: [0x4ff0ff, 0.4, 0.0], maul: [0x6ff4ff, 0.4, 0.0], blade: [0xff2a3a, 0.4, 0.0], prey: [0xc8000e, 0.4, 0.0] };
 /** Guns whose standard look has its own base slots (the grapple revolver: polished steel, walnut grip). */
 const GUN_BASE = {
   hook: { body: [0x5c636d, 0.32, 0.8], metal: [0x9aa3ae, 0.22, 0.9], grip: [0x6b3a22, 0.6, 0.0] },
@@ -172,8 +172,8 @@ SKINS.get('rifle').push({
   reticle: { color: 0xff5a14, shape: 'chevron' }, dev: true,
 });
 
-// PREYSIGHT (in the works: the model of a new sniper, shown on the sniper until its own weapon lands):
-// black hunter's body, bone plates, red glow.
+// PREYSIGHT (its own weapon, defs.js `prey`): black hunter's body, bone plates, red glow.
+// Its standard look IS this one, on the model drawn for it (the pack sniper@preysight: `base`).
 const PREYSIGHT = {
   body: { color: 0x18171b, rough: 0.5, metal: 0.35, edge: 0.06 },
   accent: { color: 0xdcd8d0, rough: 0.24, metal: 0.6, edge: 0.4 },
@@ -182,7 +182,8 @@ const PREYSIGHT = {
   grip: { color: 0x151417, rough: 0.8, metal: 0.0, edge: 0.03 },
   glow: { color: 0xc8000e, rough: 0.4, metal: 0.0, glow: 0.85, edge: 0.4 }, // their hot core
 };
-SKINS.get('sniper').push({ id: 'preysight', label: 'PREYSIGHT', rarity: 'legend', model: 'preysight', parts: PREYSIGHT, dev: true });
+const PREY_FX = { tracer: 0xff1426, glint: 0xff5a4a, shards: 10 };
+SKINS.set('prey', [{ id: 'default', label: 'PREYSIGHT', rarity: 'legend', model: 'preysight', base: 'sniper', parts: PREYSIGHT, fx: PREY_FX }]);
 
 const ID_RE = /^[a-z0-9_-]{1,24}$/;
 
@@ -224,8 +225,8 @@ export function getSkin(gun, id) {
 
 /** The skin's own model key ('rifle@gilded'), or null when it has none. */
 export function packModel(gun, id) {
-  const m = getSkin(gun, id).model;
-  return m ? `${gun}@${m}` : null;
+  const s = getSkin(gun, id);
+  return s.model ? `${s.base ?? gun}@${s.model}` : null;
 }
 
 /** Skin models downloaded so far (weapons/skinpacks.js marks them). */

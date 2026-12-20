@@ -674,7 +674,7 @@ function sculpt(id, model, key = id) {
 }
 
 const BODIES = { rifle: rifleBody, smg: smgBody, pistol: pistolBody, shotgun: shotgunBody, sniper: sniperBody, lmg: lmgBody, kick: kickBody, rail: railBody, beam: beamBody, star: starPalm, hook: hookBody, twin: pistolBody, fist: pistolBody, bow: bowBody, rocket: rocketBody, maul: () => handSpeck('lp-maul-body'), blade: () => bladeBody() };
-export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a, maul: 0xff7a1f, blade: 0xd8283a };
+export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotgun: 0xe0413a, sniper: 0x6fd36a, lmg: 0xb26bff, kick: 0xff5fa8, rail: 0x3a8dff, beam: 0x8a4dff, star: 0x3ddc3d, hook: 0xffa53a, twin: 0x3fd8ff, fist: 0xff7a2a, bow: 0x8b5cff, rocket: 0xff6a2a, maul: 0xff7a1f, blade: 0xd8283a, prey: 0xc8000e };
 
 /**
  * Low-poly model with the detailed model's rig contract.
@@ -682,16 +682,18 @@ export const ACCENTS = { rifle: 0xff7a1f, smg: 0x19c3d6, pistol: 0xffc21f, shotg
  * @param {string} [key] guns.json model ('rifle@gilded' for a skin with its own model; skins.js modelOf)
  */
 export function lowpoly(id, key = id) {
-  const ref = DETAILED[id]();
+  // PREYSIGHT is drawn on the sniper's rig (its own model is the skin pack sniper@preysight)
+  const base = id === 'prey' ? 'sniper' : id;
+  const ref = DETAILED[base]();
   const moving = {};
   for (const [name, asm] of Object.entries(ref.moving)) {
     const b = boundsOf(asm);
-    if (name === 'magazine') moving[name] = magazinePart(`lp-${id}-mag`, b);
+    if (name === 'magazine') moving[name] = magazinePart(`lp-${base}-mag`, b);
     else if (name === 'slide') moving[name] = id === 'hook' ? hookHammer() : pistolSlide(b);
     else moving[name] = blockPart(`lp-${id}-${name}`, b, name === 'trigger' || name === 'selector' ? 'lp_body' : 'lp_metal');
   }
   ref.body.build().forEach((g) => g.dispose());
-  const body = BODIES[id]();
+  const body = BODIES[base]();
   // Each gun gets its own accent colour: give its accent bucket a per-weapon key.
   for (const asm of [body, ...Object.values(moving)]) {
     const acc = asm.buckets.get('lp_accent');
@@ -701,7 +703,7 @@ export function lowpoly(id, key = id) {
     }
   }
   let nodes = ref.nodes;
-  if (MUZZLE_Z[id] !== undefined) nodes = { ...nodes, muzzle: [nodes.muzzle[0], nodes.muzzle[1], MUZZLE_Z[id]] };
+  if (MUZZLE_Z[base] !== undefined) nodes = { ...nodes, muzzle: [nodes.muzzle[0], nodes.muzzle[1], MUZZLE_Z[base]] };
   if (id === 'shotgun') {
     moving.pump = shotgunPump();
     moving.magazine = shotgunShell(); // fed one at a time by hand: the "magazine" is the shell in the hand
@@ -758,11 +760,11 @@ export function lowpoly(id, key = id) {
     if (id === 'maul') moving.maul = maulPart();
     nodes = { ...nodes, muzzle: [0, 0.1, -0.3], slideTravel: [0, 0, 0] };
   }
-  if (id === 'sniper') {
+  if (base === 'sniper') {
     moving.boltHandle = sniperBoltHandle();
     nodes = { ...nodes, boltHandlePivot: { pos: SNIPER_BOLT_PIVOT, rot: [0, 0, 0] } };
   }
-  const extra = id === 'shotgun' || id === 'sniper' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' || id === 'rocket' || id === 'maul' || id === 'blade' ? { id, label: id.toUpperCase(), fxClass: id } : {};
+  const extra = id === 'shotgun' || id === 'sniper' || id === 'prey' || id === 'lmg' || id === 'kick' || id === 'rail' || id === 'beam' || id === 'star' || id === 'hook' || id === 'twin' || id === 'fist' || id === 'bow' || id === 'rocket' || id === 'maul' || id === 'blade' ? { id, label: id.toUpperCase(), fxClass: id } : {};
   const pumpGun = id === 'shotgun' ? { looseRound: true, magSize: { ...(ref.magSize ?? {}), len: 0.07 } } : {};
   const model = { ...ref, ...extra, ...pumpGun, nodes, body, moving, accent: ACCENTS[id] };
   if (globalThis.__noSculpt) return model;

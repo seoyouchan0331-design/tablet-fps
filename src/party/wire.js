@@ -10,7 +10,8 @@ import { MAUL } from '../weapons/maul.js';
  *   x y z  cm                 (error <= 0.5 cm)
  *   yaw    milliradians       (error <= 0.0005 rad, 0.03 deg)
  *   pitch  milliradians
- *   flags  1 alive, 2 in the air, 4 crouched, 8 reloading, 16 on a grapple rope
+ *   flags  1 alive, 2 in the air, 4 crouched, 8 reloading, 16 on a grapple rope,
+ *          32 guard up, 64 hammer thrown, 128 cloaked, 256 hunting (PREYSIGHT)
  *   weapon index into WEAPONS (or the id itself if unknown)
  *   lean   -100 (left) .. 100 (right); missing from older clients = 0
  *   gx gy gz  grapple anchor, cm (only while flag 16, on the rope)
@@ -18,7 +19,7 @@ import { MAUL } from '../weapons/maul.js';
  * Only how OTHER players are drawn uses this. Hit claims (where I shot from
  * and what I hit) still travel at full precision.
  */
-export const WEAPONS = ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'knife', 'lmg', 'kick', 'rail', 'hook', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade'];
+export const WEAPONS = ['rifle', 'smg', 'pistol', 'shotgun', 'sniper', 'knife', 'lmg', 'kick', 'rail', 'hook', 'beam', 'star', 'twin', 'fist', 'bow', 'rocket', 'maul', 'blade', 'prey'];
 
 const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
 
@@ -33,7 +34,7 @@ export function packState(s) {
     Math.round(s.z * 100),
     Math.round(wrap(s.yaw) * 1000),
     Math.round(s.pitch * 1000),
-    (s.alive ? 1 : 0) | (s.air ? 2 : 0) | (s.crouch ? 4 : 0) | (s.rl ? 8 : 0) | (s.g ? 16 : 0) | (s.pa ? 32 : 0) | (s.mh ? 64 : 0),
+    (s.alive ? 1 : 0) | (s.air ? 2 : 0) | (s.crouch ? 4 : 0) | (s.rl ? 8 : 0) | (s.g ? 16 : 0) | (s.pa ? 32 : 0) | (s.mh ? 64 : 0) | (s.ck ? 128 : 0) | (s.hu ? 256 : 0),
     wi >= 0 ? wi : String(s.w ?? 'rifle'),
     Math.round(Math.max(-1, Math.min(1, Number(s.ln) || 0)) * 100),
   ];
@@ -62,6 +63,8 @@ export function unpackState(a) {
     w: typeof a[8] === 'number' ? (WEAPONS[a[8]] ?? 'rifle') : String(a[8]),
     ln: Number.isFinite(a[9]) ? Math.max(-1, Math.min(1, a[9] / 100)) : 0,
     pa: !!(f & 32),
+    ck: !!(f & 128), // PREYSIGHT's cloak
+    hu: !!(f & 256), // PREYSIGHT's hunt: their team sees us through walls
     ...maulAt(a, f & 16 ? 13 : 10, f & 64),
     ...(f & 16 && Number.isFinite(a[10]) && Number.isFinite(a[11]) && Number.isFinite(a[12]) ? { g: true, gx: a[10] / 100, gy: a[11] / 100, gz: a[12] / 100 } : { g: false }),
   };

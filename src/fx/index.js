@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { StormFx } from './storm.js';
 import { BladeFx } from './blade.js';
+import { PreyFx } from './prey.js';
 import { UNITS } from '../core/config.js';
 import { buildParticleAtlas, buildDecalAtlas, P, D } from './atlas.js';
 import { ParticleLayer, resetSpawn, disposeQuadSource } from './particles.js';
@@ -191,6 +192,7 @@ export class FxSystem {
     this.impact = new ImpactFx(ctx);
     this.storm = new StormFx(ctx, this);
     this.blade = new BladeFx(ctx, this);
+    this.prey = new PreyFx(ctx, this);
     on('projectile:stuck', (e) => (e.weapon?.projectile === 'arrow' ? this.arrows.stick(e.pos, e.dir, e.actor) : this.stars.stick(e.pos, e.dir, e.actor)));
     on('weapon:shell', (e) => this.spawnShell(e.position, e.velocity, e));
     on('explosion', (e) => this.explosion(e));
@@ -462,6 +464,8 @@ export class FxSystem {
         this.beams.fire(e.origin, this._camPos, this._beamDir, e.charge ?? 1);
       } else this.beams.fire(e.origin, e.origin, e.dir, e.charge ?? 1);
     }
+    // PREYSIGHT: the red bolt that hangs where it flew (everyone's, fx/prey.js)
+    if (wid === 'prey') this.prey.shot(e, firstPerson);
     // the local player's skin adds its shards (only the first-person gun: others keep the standard look)
     if (e.skinFx && firstPerson) {
       this._toView(e.origin, e.dir);
@@ -856,6 +860,7 @@ export class FxSystem {
     this.impact?.update(dt);
     this.storm?.update(dt);
     this.blade?.update(dt);
+    this.prey?.update(dt);
     this._runScript(dt);
     this.ambience.sunFactor = this._sunFactor;
     this.ambience.update(dt, this.now, ctx.camera, ctx.scene);
@@ -1348,6 +1353,7 @@ export class FxSystem {
     this.impact?.dispose();
     this.storm?.dispose();
     this.blade?.dispose();
+    this.prey?.dispose();
     for (const off of this._off ?? []) off();
     this._off = [];
     this._hazeOff?.();

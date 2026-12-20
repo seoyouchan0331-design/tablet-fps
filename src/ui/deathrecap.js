@@ -25,7 +25,7 @@ const CSS = `
 @media (max-height: 560px) { .ow-dr { top: 12%; padding: 8px 14px; } .ow-dr .t { font-size: 17px; } }
 `;
 
-const CLASS = { rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', beam: 'BEAM', star: 'TRI-STAR', twin: 'FLICKER', fist: 'IMPACT', punch: 'ROCKET PUNCH', slam: 'SEISMIC SLAM', bow: 'STORMBOW', rocket: 'SCRAPPER', maul: 'VOLTMAUL', mthrow: 'VOLTMAUL', recall: 'VOLTMAUL', quake: 'THUNDERFALL', bolt: 'SKYBOLT', chain: 'VOLTMAUL', zap: 'VOLTMAUL', blade: 'KAGEBLADE', slash: 'KAGEBLADE', lunge: 'KAGEBLADE', wave: 'KAGEBLADE', kdash: 'GALE STEP', reflect: 'DEFLECT', kagetsuki: 'KAGETSUKI', mueiken: 'MUEIKEN', pistol: 'PISTOL', hook: 'GRAPPLE' };
+const CLASS = { rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', sniper: 'SNIPER', lmg: 'LMG', kick: 'KICK', rail: 'RAILGUN', beam: 'BEAM', star: 'TRI-STAR', twin: 'FLICKER', fist: 'IMPACT', punch: 'ROCKET PUNCH', slam: 'SEISMIC SLAM', bow: 'STORMBOW', rocket: 'SCRAPPER', maul: 'VOLTMAUL', mthrow: 'VOLTMAUL', recall: 'VOLTMAUL', quake: 'THUNDERFALL', bolt: 'SKYBOLT', chain: 'VOLTMAUL', zap: 'VOLTMAUL', blade: 'KAGEBLADE', prey: 'PREYSIGHT', slash: 'KAGEBLADE', lunge: 'KAGEBLADE', wave: 'KAGEBLADE', kdash: 'GALE STEP', reflect: 'DEFLECT', kagetsuki: 'KAGETSUKI', mueiken: 'MUEIKEN', pistol: 'PISTOL', hook: 'GRAPPLE' };
 
 /** The recap's text, as data (unit tested). */
 export function recapText({ weapon, headshot, distance, hits = [], oppHp }) {

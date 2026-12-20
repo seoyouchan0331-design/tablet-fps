@@ -34,6 +34,7 @@ import { Bot, buildNav, BOT_LEVELS, spawnPoints } from './bots.js';
 import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
 import { guardFaces, bladeHeal, BLADE } from '../weapons/blade.js';
+import { preyHeal } from '../weapons/prey.js';
 import { KIT_MOVES } from '../weapons/abilities.js';
 import { packState, unpackState, grappleState, grappleIn, maulState, maulIn, maulArmor, myMaulArmor } from './wire.js';
 import { blastDamage, blastDist, blastWeapon, BLAST_KINDS } from '../weapons/grenades.js';
@@ -840,7 +841,7 @@ export class PartySystem {
     if (n >= (def?.pellets ?? 1)) return; // a shotgun shell lands once per pellet
     this._hitCount.set(key, n + 1);
     if (this._hitCount.size > 512) this._hitCount.delete(this._hitCount.keys().next().value);
-    this._hostDamage(c.shooter, c.target, Math.min(Number(c.amount) || 0, def?.damage ?? 40), c.part, c.from, c.weapon);
+    this._hostDamage(c.shooter, c.target, Math.min(Number(c.amount) || 0, def?.maxDamage ?? def?.damage ?? 40), c.part, c.from, c.weapon);
     if ((c.weapon === 'punch' || c.weapon === 'quake') && this.alive[c.target] !== false) this._hostKnock(c.target, cleanKnock(c.kb), c.shooter);
   }
 
@@ -965,7 +966,7 @@ export class PartySystem {
     this.link.broadcast(m);
     this._applyHp(m);
     // KAGEBLADE: its hits give the owner some health back
-    const heal = shooter !== target && this.alive[shooter] !== false ? bladeHeal(weapon, r.amount, r.killed) : 0;
+    const heal = shooter !== target && this.alive[shooter] !== false ? bladeHeal(weapon, r.amount, r.killed) + preyHeal(weapon, r.killed, part) : 0;
     if (heal > 0 && (this.hp[shooter] ?? MAX_HP) < MAX_HP) {
       const hm = { type: 'p.heal', id: shooter, hp: Math.min(MAX_HP, (this.hp[shooter] ?? MAX_HP) + heal), pack: -1 };
       this.hp[shooter] = hm.hp;
@@ -1091,6 +1092,8 @@ export class PartySystem {
       if (live) {
         for (const p of this.players.values()) {
           if (p.id === id || this.alive[p.id] === false || (tdm && p.team === me?.team)) continue;
+          // PREYSIGHT's cloak: bots don't see a cloaked hunter (mine here, a guest's from their state)
+          if (p.id === this.me ? this.ctx.peek('weapons')?.prey?.cloaked : this._seen.get(p.id)?.ck) continue;
           const q = where(p.id);
           // KAGEBLADE step: bots look at the afterimage left behind
           const dc = this._decoys?.get(p.id);
@@ -1624,6 +1627,8 @@ export class PartySystem {
       ln: Number.isFinite(s.ln) ? s.ln : 0,
       ...grappleIn(s),
       ...maulIn(s),
+      ck: !!s.ck,
+      hu: !!s.hu,
     });
   }
 
@@ -1982,6 +1987,8 @@ export class PartySystem {
       alive: this.alive[this.me] !== false && !p.dead,
       ...grappleState(this.ctx),
       ...maulState(this.ctx),
+      ck: !!this.ctx.peek('weapons')?.prey?.cloaked,
+      hu: !!this.ctx.peek('weapons')?.prey?.hunting,
     };
   }
 

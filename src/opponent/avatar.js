@@ -83,6 +83,39 @@ export function loadCharacterModel() {
 const BODY = 0x1d2329;
 const GLOW = new THREE.Color(1.0, 0.35, 0.24).multiplyScalar(2.2); // team accent, HDR
 
+/**
+ * PREYSIGHT's cloak on someone else: a colourless shimmer, no paint. A fresnel
+ * edge that ripples (the light bending round the body), nearly clear inside.
+ */
+let CLOAK_MAT = null;
+function cloakMat() {
+  if (CLOAK_MAT) return CLOAK_MAT;
+  const m = new THREE.MeshStandardMaterial({ color: 0xdfe6ec, roughness: 0.08, metalness: 0.4, transparent: true, opacity: 1, depthWrite: false });
+  m.userData.t = { value: 0 };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = m.userData.t;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uT;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+  float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
+  float band = 0.55 + 0.45 * sin(vViewPosition.y * 22.0 - uT * 7.0 + vViewPosition.x * 9.0);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.93, 0.96, 1.0), fr * 0.7);
+  gl_FragColor.a = clamp(0.035 + fr * band * 0.62, 0.0, 0.75);`);
+  };
+  m.name = 'prey-cloak';
+  return (CLOAK_MAT = m);
+}
+/** THE HUNT: the prey drawn red over everything (no depth test: through walls). */
+let XRAY_MAT = null;
+function xrayMat() {
+  return (XRAY_MAT ??= new THREE.MeshBasicMaterial({ color: 0xff1a2a, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, toneMapped: false }));
+}
+/** tick the shared cloak shimmer once a frame (fx/prey.js) */
+export function tickCloak(t) {
+  if (CLOAK_MAT) CLOAK_MAT.userData.t.value = t;
+  if (XRAY_MAT) XRAY_MAT.opacity = 0.42 + 0.12 * Math.sin(t * 5);
+}
+
 export class Avatar {
   /**
    * @param {THREE.Scene} scene
@@ -329,6 +362,7 @@ export class Avatar {
   tick(dt) {
     this._tickShield();
     this._tickKillMark();
+    this._tickXray();
     if (dt <= 0 || this._statue) return; // a finisher holds the body as it fell (statue())
     const dx = this.position.x - this._prev.x;
     const dz = this.position.z - this._prev.z;
@@ -455,7 +489,7 @@ export class Avatar {
       this._slashSide = -this._slashSide; // forehand, backhand, ...
       return;
     }
-    const heavy = this.weapon === 'sniper' ? 1.8 : this.weapon === 'shotgun' ? 1.5 : this.weapon === 'pistol' ? 0.8 : 0.55;
+    const heavy = this.weapon === 'sniper' || this.weapon === 'prey' ? 1.8 : this.weapon === 'shotgun' ? 1.5 : this.weapon === 'pistol' ? 0.8 : 0.55;
     this._kickV += 9 * heavy;
   }
 
@@ -688,6 +722,88 @@ export class Avatar {
     k.rotation.y = t * 2.5;
   }
 
+  /** PREYSIGHT's cloak: every mesh swapped for the shimmer, put back when it ends. */
+  setCloak(on) {
+    on = !!on;
+    if (on === !!this._cloakMats) return;
+    if (on) {
+      const m = cloakMat();
+      this._cloakMats = [];
+      this.root.traverse((o) => {
+        if (!o.isMesh || o.userData.noCloak || o === this._shieldMesh || o === this._killMark) return;
+        this._cloakMats.push(o, o.material);
+        o.material = m;
+      });
+    } else {
+      const m = this._cloakMats;
+      for (let i = 0; i < m.length; i += 2) if (m[i].material === CLOAK_MAT) m[i].material = m[i + 1];
+      this._cloakMats = null;
+    }
+  }
+
+  get cloaked() {
+    return !!this._cloakMats;
+  }
+
+  /**
+   * THE HUNT: a red twin of every mesh, drawn through walls, riding the same
+   * skeleton; and a red point over the head for the far ones.
+   */
+  setXray(on) {
+    on = !!on;
+    if (on === !!this._xray) return;
+    if (on) {
+      const mat = xrayMat();
+      const src = [];
+      this.root.traverse((o) => {
+        if (o.isMesh && !o.userData.noCloak && o !== this._shieldMesh && o !== this._killMark && o.parent) src.push(o);
+      });
+      this._xray = src.map((o) => {
+        let c;
+        if (o.isSkinnedMesh) {
+          c = new THREE.SkinnedMesh(o.geometry, mat);
+          c.bind(o.skeleton, o.bindMatrix);
+          c.bindMode = o.bindMode;
+        } else c = new THREE.Mesh(o.geometry, mat);
+        c.position.copy(o.position);
+        c.quaternion.copy(o.quaternion);
+        c.scale.copy(o.scale);
+        c.renderOrder = 20;
+        c.frustumCulled = false;
+        c.userData.noCloak = true;
+        o.parent.add(c);
+        return c;
+      });
+      if (!this._huntMark) {
+        const g = new THREE.OctahedronGeometry(0.11, 0);
+        g.scale(1, 1.6, 1);
+        const m = new THREE.MeshBasicMaterial({ color: 0xff1a2a, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, toneMapped: false });
+        this._huntMark = new THREE.Mesh(g, m);
+        this._huntMark.renderOrder = 21;
+        this._huntMark.frustumCulled = false;
+        this._huntMark.userData.noCloak = true;
+        this.root.add(this._huntMark);
+        this._owned.push(m);
+      }
+    } else {
+      for (const c of this._xray) c.removeFromParent();
+      this._xray = null;
+    }
+    if (this._huntMark) this._huntMark.visible = on && this.alive;
+  }
+
+  _tickXray() {
+    if (!this._xray) return;
+    const k = this._huntMark;
+    for (const c of this._xray) c.visible = this.alive;
+    if (k) {
+      k.visible = this.alive;
+      const t = performance.now() / 1000;
+      k.position.y = (this.headY ?? 1.6) + 0.5 + 0.05 * Math.sin(t * 5);
+      k.rotation.y = t * 3;
+    }
+  }
+
   get shielded() {
     return !!this._shieldMesh?.visible;
   }
@@ -752,6 +868,8 @@ export class Avatar {
   }
 
   dispose() {
+    this.setXray(false);
+    this.setCloak(false);
     this.scene.remove(this.root);
     this.mixer?.stopAllAction();
     if (!this.mixer) this.root.traverse((o) => o.geometry?.dispose());

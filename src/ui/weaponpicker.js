@@ -14,7 +14,7 @@ import { gunThumb } from './gunthumbs.js';
 
 export const ROLES = [
   ['assault', 'ASSAULT', ['rifle', 'smg', 'lmg', 'beam']],
-  ['precision', 'PRECISION', ['sniper', 'rail', 'bow', 'star']],
+  ['precision', 'PRECISION', ['sniper', 'prey', 'rail', 'bow', 'star']],
   ['close', 'CLOSE', ['shotgun', 'kick', 'rocket']],
   ['skill', 'SKILL', ['maul', 'blade', 'fist', 'twin']],
 ];
@@ -26,6 +26,7 @@ export const WEAPON_INFO = {
   lmg: { name: 'LMG', desc: '100 rounds. Heavy and slow to aim.', skills: [F, ['AIM', 'SIGHTS']] },
   beam: { name: 'BEAM', desc: 'Heats up on target. x3 damage under half HP.', skills: [F, ['AIM', 'SIGHTS']] },
   sniper: { name: 'SNIPER', desc: 'Scope in: one hit kills.', skills: [F, ['AIM', 'SCOPE']] },
+  prey: { name: 'PREYSIGHT', desc: 'A hunter\'s bolt-action: 90 body, 150 head. Cloak for an ambush shot (110), pounce across the map, and hunt: every enemy shows red through walls for your team. A headshot kill heals 25 and resets the cloak.', skills: [['F', 'FIRE'], ['AIM', 'SCOPE'], ['Z', 'CLOAK'], ['T', 'POUNCE'], ['G', 'HUNT']] },
   rail: { name: 'RAILGUN', desc: 'Hold to charge. The beam pierces a wall.', skills: [['F', 'CHARGE'], ['AIM', 'SCOPE']] },
   bow: { name: 'STORMBOW', desc: 'Hold to draw. A full-draw headshot kills.', skills: [['F', 'DRAW'], ['AIM', 'VOLLEY']] },
   star: { name: 'TRI-STAR', desc: 'Three stars a throw.', skills: [['F', 'THROW'], ['AIM', 'FAN']] },
