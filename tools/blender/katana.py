@@ -32,7 +32,16 @@ BLADE_LEN = 0.66
 def G(x, y, z):
     return (x, -z, y)
 
-def mesh(name, verts, faces, part):
+def mesh(name, verts, faces, part, out=None):
+    """out(centre, normal) -> True when a face (game coords) faces the right
+    way: the others are flipped. Three.js culls back faces, Blender's render
+    does not, so a strip wound the wrong way vanishes only in the game."""
+    if out:
+        V = [Vector(v) for v in verts]
+        for k, f in enumerate(faces):
+            c = sum((V[i] for i in f), Vector()) / len(f)
+            nrm = (V[f[1]] - V[f[0]]).cross(V[f[2]] - V[f[0]])
+            if not out(c, nrm): faces[k] = f[::-1]
     me = bpy.data.meshes.new(name)
     me.from_pydata([G(*v) for v in verts], [], faces)
     me.validate()
@@ -60,9 +69,9 @@ N = 44
 def curve(u):            # the back sweeps toward +z up the blade
     return 0.045 * u * u
 def width(u):
-    return 0.031 - 0.009 * u
+    return 0.034 - 0.010 * u      # a touch wider and thicker than life: it must read on a tablet
 def thick(u):
-    return 0.0074 - 0.0026 * u
+    return 0.0092 - 0.0032 * u
 KIS = 0.87               # the tip starts here
 
 def section(u):
@@ -111,8 +120,8 @@ def hamon(side):
         if i:
             a = (i - 1) * 2
             f = [a, a + 1, a + 3, a + 2]
-            faces.append(f if side > 0 else f[::-1])
-    return mesh('hamon%d' % side, verts, faces, 'hamon')
+            faces.append(f)
+    return mesh('hamon%d' % side, verts, faces, 'hamon', lambda c, n: n.x * side > 0)
 hamon(1); hamon(-1)
 
 # the groove: a dark strip down the upper flat (from just above the collar)
@@ -132,9 +141,26 @@ def groove(side):
         if i:
             k = (i - 1) * 2
             f = [k, k + 1, k + 3, k + 2]
-            faces.append(f if side < 0 else f[::-1])
-    return mesh('groove%d' % side, verts, faces, 'groove')
+            faces.append(f)
+    return mesh('groove%d' % side, verts, faces, 'groove', lambda c, n: n.x * side > 0)
 groove(1); groove(-1)
+
+# a red line down the back, so the blade still reads red seen from its spine
+def spine():
+    verts, faces = [], []
+    M = 50
+    for i in range(M + 1):
+        u = 0.02 + i / M * 0.96
+        sc = section(u)
+        b, l, r = Vector(sc[3]), Vector(sc[2]), Vector(sc[4])
+        k = 0.55 * (1 - max(0.0, u - 0.85) / 0.15 * 0.7)
+        lift = Vector((0, 0, 0.0003))
+        verts += [tuple(b.lerp(l, k) + lift), tuple(b + lift), tuple(b.lerp(r, k) + lift)]
+        if i:
+            a = (i - 1) * 3
+            faces += [[a, a + 1, a + 4, a + 3], [a + 1, a + 2, a + 5, a + 4]]
+    return mesh('spine', verts, faces, 'hamon', lambda c, n: n.z > 0)
+spine()
 
 # ------------------------------------------------------------------ fittings --
 def ring_oval(y, rx, rz, n=24, cz=0.0):
@@ -208,8 +234,8 @@ for yy, sgn in ((TY1 + 0.0002, 1), (TY0 - 0.0002, -1)):
     for i in range(n):
         j = (i + 1) % n
         f = [i, j, n + j, n + i]
-        faces.append(f if sgn > 0 else f[::-1])
-    mesh('inlay', verts, faces, 'accent')
+        faces.append(f)
+    mesh('inlay', verts, faces, 'accent', lambda c, n, sgn=sgn: n.y * sgn > 0)
 # washers (seppa)
 for y0 in (TY1, TY0 - 0.0022):
     s = loft('seppa', [ring_oval(y0, 0.0115, 0.0215, 20), ring_oval(y0 + 0.0022, 0.0115, 0.0215, 20)], 'copper')
@@ -256,8 +282,8 @@ def wrap():
                 a0, a1 = (j - 1) * NW, j * NW
                 for i in range(NW - 1):
                     q = [a0 + i, a1 + i, a1 + i + 1, a0 + i + 1]
-                    faces.append(q if sgn > 0 else q[::-1])
-        mesh('ito%d' % k, verts, faces, 'cord')
+                    faces.append(q)
+        mesh('ito%d' % k, verts, faces, 'cord', lambda c, n: n.x * c.x + n.z * c.z > 0)
 wrap()
 
 # ornaments in two of the diamonds (copper), one each side
