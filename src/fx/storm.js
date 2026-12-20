@@ -238,30 +238,27 @@ export class StormFx {
 
   _throw(e) {
     this.ctx.peek('player')?.addTrauma?.(e?.charged ? 0.22 : 0.12);
-    if (e?.pos) this._sparks(e.pos.clone(), e.charged ? WHITE : CYAN, e.charged ? 6 : 3, 0.35);
   }
 
-  /** the hammer lands: a crack of sparks, a bright flash, a small shock ring, a jolt */
+  /** the hammer lands: a crack of sparks, a bright flash, a jolt */
   _hammerHit(e) {
     if (!e?.pos) return;
     const at = e.pos.clone ? e.pos.clone() : new THREE.Vector3().copy(e.pos);
     this._sparks(at, CYAN, e.recall ? 7 : 12, e.recall ? 0.6 : 0.9);
     if (!e.recall) {
       this._sparks(at, WHITE, 4, 0.45);
-      this._ring(_a.set(at.x, at.y - 0.9, at.z), 0.2, 1.8, 0.28, CYAN, { op: 0.8, y: 0.05 });
       this.fx?.lights?.flash(at.x, at.y, at.z, 0.7, 0.95, 1, 4.5, 0.16, 3, 9, 3);
     }
     this.ctx.peek('player')?.addTrauma?.(e.recall ? 0.08 : e.head ? 0.3 : 0.2);
   }
 
-  /** a chain jump: a thick forked bolt, struck twice (lightning flickers), sparks and a ring on whoever it reaches */
+  /** a chain jump: a thick forked bolt, struck twice (lightning flickers), sparks on whoever it reaches */
   _chain(e) {
     if (!e?.from || !e?.to) return;
     const w = e.big ? 0.075 : 0.055;
     this.bolt(e.from, e.to, { color: CYAN, life: 0.36, width: w, jag: 0.2, branches: 3 });
     this.bolt(e.from, e.to, { color: CYAN, life: 0.22, width: w * 0.6, jag: 0.26, branches: 1 });
     this._sparks(e.to, WHITE, e.big ? 7 : 5, 0.55);
-    this._ring(_a.set(e.to.x, e.to.y - 1.05, e.to.z), 0.15, e.big ? 1.6 : 1.2, 0.3, CYAN, { op: 0.7, y: 0.05 });
   }
 
   _chargeBurst() {
@@ -480,7 +477,9 @@ export class StormFx {
       _d.subVectors(i === TRAIL - 1 ? pts[i - 1] : p, i === TRAIL - 1 ? p : q);
       if (i === TRAIL - 1) _d.negate();
       _c.subVectors(cam ?? _zero, p);
-      _s.crossVectors(_d, _c).normalize().multiplyScalar(0.16 * (1 - i / TRAIL) + 0.02);
+      // thin where it is close to the eye (just thrown, it would fill the screen), full a few metres out
+      const near = Math.min(1, Math.max(0.12, (_c.length() - 0.6) / 4));
+      _s.crossVectors(_d, _c).normalize().multiplyScalar((0.13 * (1 - i / TRAIL) + 0.015) * near);
       if (!Number.isFinite(_s.x)) _s.set(0, 0.1, 0);
       pos.setXYZ(i * 2, p.x + _s.x, p.y + _s.y, p.z + _s.z);
       pos.setXYZ(i * 2 + 1, p.x - _s.x, p.y - _s.y, p.z - _s.z);
