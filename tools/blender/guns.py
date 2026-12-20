@@ -352,7 +352,7 @@ def finish(o):
         vs = [me.vertices[v].co for v in p.vertices]
         per = sum((vs[i] - vs[(i + 1) % len(vs)]).length for i in range(len(vs)))
         vals[p.index] = 1 if lim and 2 * p.area / max(per, 1e-9) < lim else 0
-        if o.get('capx') and abs(p.normal.x) > 0.98:   # a traced plate's flat face, triangulated: never a chamfer
+        if o.get('capx') and abs(p.normal.x) > 0.6:   # a traced plate's flat face, triangulated: never a chamfer
             vals[p.index] = 0
     for i in o.get('flag', []):   # faces a builder marked by hand (blade knife edges)
         vals[i] = 1
@@ -2221,7 +2221,7 @@ def fist():
     return parts
 
 # ------------------------------------------------------------- PREYSIGHT --
-def sculpted(polys, mat, smooth=0):
+def sculpted(polys, mat, smooth=0, ang=48, bev=0, segs=1):
     """A sculpted group from preysight_parts.py: outline, holes and inner points each carry a half-width; the
     surface is meshed through them and mirrored, so it curves the way the heights say (smooth-shaded)."""
     from mathutils import geometry as G, Vector
@@ -2256,8 +2256,8 @@ def sculpted(polys, mat, smooth=0):
                 a, b = t[k], t[(k + 1) % 3]
                 if use[tuple(sorted((a, b)))] == 1:
                     f.append([b, a, m + a, m + b])
-        o = tag(mesh_obj('sculpt', v, f), mat, bevel=0)
-        o['smooth'] = 48
+        o = tag(mesh_obj('sculpt', v, f), mat, bevel=bev, segs=segs, angle=40)
+        o['smooth'] = ang
         o['capx'] = 1
         out.append(o)
     return out
@@ -2273,7 +2273,7 @@ def sniper_preysight():
     MAT = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
     body, mag = [], []
     for name, g in T['groups'].items():
-        (mag if g.get('moving') else body).extend(sculpted(g['polys'], MAT[g['mat']]))
+        (mag if g.get('moving') else body).extend(sculpted(g['polys'], MAT[g['mat']], ang=g.get('ang', 48), bev=g.get('bev', 0), segs=g.get('segs', 1)))
     z0, z1, by, br = T['barrel']
     body.append(rod('lp_body', br, z0, z1, y=by, seg=12, bevel=0.0008))
     for pg in T['flat']['rail']:

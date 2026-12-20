@@ -169,8 +169,57 @@ HW_X = [(0, .011), (300, .014), (700, .014), (800, .010), (1150, .014), (1500, .
         (2950, .024), (3150, .017), (3350, .018), (3800, .019), (4080, .017)]
 BONE_PEAK = {'skull': .008, 'fe_cres': .0055, 'stk_plate': .0055}
 
+# hand-drawn bone plates (sheet px): smooth curves through the points, (x, y, 1) is a sharp corner (a tip).
+# layer lifts a plate over the ones below it; peak is its thickness at the ridge / flat top
+def _ellipse(cx, cy, rx, ry, deg, n=20):
+    a = np.radians(deg)
+    return [(cx + rx * np.cos(t) * np.cos(a) - ry * np.sin(t) * np.sin(a),
+             cy + rx * np.cos(t) * np.sin(a) + ry * np.sin(t) * np.cos(a)) for t in np.linspace(0, 2 * np.pi, n, endpoint=False)]
 
-def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4):
+
+HAND = {
+    'skull_main': {'layer': 0, 'peak': .007, 'holes': [_ellipse(2662, 505, 80, 28, -18)], 'outer': [
+        (2578, 425), (2620, 404), (2665, 396), (2705, 389), (2718, 376, 1), (2726, 392), (2765, 392),
+        (2800, 386), (2850, 370), (2900, 355), (2950, 344), (3000, 335), (3050, 328), (3100, 325), (3150, 326),
+        (3200, 331), (3227, 335, 1), (3195, 339), (3150, 347), (3105, 362), (3082, 382), (3070, 402), (3066, 426, 1),
+        (3045, 418), (3010, 414), (2975, 412), (2925, 418), (2885, 434), (2864, 455), (2860, 472), (2872, 487),
+        (2898, 500), (2914, 507, 1), (2870, 512), (2830, 522), (2805, 542), (2788, 575), (2768, 604), (2732, 627, 1),
+        (2722, 600), (2706, 576), (2680, 562), (2650, 566), (2625, 579), (2608, 597), (2600, 620), (2594, 645),
+        (2590, 667, 1), (2576, 650), (2558, 627), (2538, 605), (2513, 591), (2485, 586), (2452, 582, 1), (2478, 568),
+        (2505, 553), (2525, 535, 1), (2550, 490), (2562, 460), (2572, 440)]},
+    'skull_horn': {'layer': 1, 'peak': .006, 'outer': [
+        (2468, 428, 1), (2500, 413), (2545, 401), (2585, 389), (2603, 375, 1), (2600, 398), (2590, 422), (2577, 448),
+        (2562, 478), (2548, 508), (2541, 520, 1), (2534, 492), (2527, 465), (2513, 445), (2495, 434)]},
+    'skull_fin': {'layer': 1, 'peak': .0045, 'outer': [
+        (2785, 394), (2850, 367), (2910, 347), (2957, 331, 1), (2947, 343), (2905, 362), (2855, 381), (2815, 397)]},
+}
+HAND_REPLACES = {'skull', 'top_blade', 'top_blade2'}
+
+
+def curve(pts, n=8):
+    """closed Catmull-Rom curve through the points; a point with a third value is a sharp corner"""
+    P = [np.array(p[:2], float) for p in pts]
+    S = [len(p) > 2 for p in pts]
+    N, out = len(P), []
+    for i in range(N):
+        p1, p2 = P[i], P[(i + 1) % N]
+        p0 = 2 * p1 - p2 if S[i] else P[i - 1]
+        p3 = 2 * p2 - p1 if S[(i + 1) % N] else P[(i + 2) % N]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                              + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    return np.array(out)
+
+
+def hand_mask(hp, shape):
+    m = np.zeros(shape, np.uint8)
+    cv2.fillPoly(m, [np.round(curve(hp['outer']) * 4).astype(np.int32)], 1, cv2.LINE_8, 2)
+    for h in hp.get('holes', []):
+        cv2.fillPoly(m, [np.round(np.array(h) * 4).astype(np.int32)], 0, cv2.LINE_8, 2)
+    return m
+
+
+def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4, bands=(5, 13, 24, 36)):
     """One material group as polygons with a height (half-width, m) at every vertex: the outline, its holes, and a
     grid of points inside, so guns.py can mesh a smooth curved surface instead of a flat plate."""
     g = cv2.GaussianBlur(mask * 255, (0, 0), soft)
@@ -201,7 +250,7 @@ def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4):
                         and not any(cv2.pointPolygonTest(cs[k], (float(x), float(y)), False) >= 0 for k in hids):
                     pts.append(to_game(x, y) + [at(x, y)])
         # two even bands of points just inside the edge, so the rounded shoulder meshes smoothly
-        for lvl in (5, 13, 24, 36):
+        for lvl in bands:
             bc, _ = cv2.findContours((din >= lvl).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
             for q in bc:
                 for x, y in (p[0] for p in cv2.approxPolyDP(q, 2.5, True)):
@@ -228,9 +277,11 @@ def export(parts, out, sight_y=0.142):
     mat = {n: SEEDS[n][0] for n in parts}
     pick = lambda f: np.any([parts[n] > 0 for n in parts if f(n)], axis=0).astype(np.uint8)
     k5 = np.ones((5, 5), np.uint8)
-    body_parts = lambda n: n not in BODY_SKIP and not n.startswith('sc_') and mat[n] != HOLE
-    U = cv2.dilate(pick(lambda n: body_parts(n) or n == 'barrel'), k5)
-    U = (cv2.GaussianBlur(U * 255, (0, 0), 3) > 127).astype(np.uint8)
+    hands = {k: hand_mask(v, (H, W)) for k, v in HAND.items()}
+    hand_all = np.any(list(hands.values()), axis=0).astype(np.uint8)
+    body_parts = lambda n: n not in BODY_SKIP and n not in HAND_REPLACES and not n.startswith('sc_') and mat[n] != HOLE
+    U = cv2.dilate(pick(lambda n: body_parts(n) or n == 'barrel') | hand_all, k5)
+    U = (cv2.GaussianBlur(U * 255, (0, 0), 4) > 127).astype(np.uint8)
     dt = cv2.distanceTransform(U, cv2.DIST_L2, 5)
     xs = np.arange(W)
     hwx = np.interp(xs, [a for a, _ in HW_X], [b for _, b in HW_X])[None, :].repeat(H, 0)
@@ -238,11 +289,11 @@ def export(parts, out, sight_y=0.142):
     stock = (xs[None, :] > 3300)
     hwx = np.where(stock, hwx * (1 - 0.5 * np.clip((yy - 450) / 600, 0, 1)), hwx)
     hwx = cv2.GaussianBlur(hwx.astype(np.float32), (0, 0), 25)
-    # local width: the deepest point of the shape nearby. A part is never thicker than 1.2x its own half-height
-    # and rounds over across that half-height, so the body is a full rounded slab and spikes stay thin blades
-    Lw = cv2.GaussianBlur(cv2.dilate(dt, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (51, 51))), (0, 0), 6)
-    B = np.minimum(hwx, 1.2 * Lw / PPM + 0.0004) * prof(dt / np.maximum(0.8 * Lw, 4))
-    B = cv2.GaussianBlur(B.astype(np.float32), (0, 0), 2.0)
+    # faceted: from the silhouette the half-width climbs at a fixed slope (a flat chamfer) to the turntable's
+    # width, then stays flat - so spikes stay thin blades with a ridge and the body is a flat-sided slab
+    Lw = cv2.GaussianBlur(cv2.dilate(dt, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 41))), (0, 0), 8)
+    B = np.minimum(hwx, 0.0022 + 0.6 * Lw / PPM).astype(np.float32)
+    B = cv2.GaussianBlur(B, (0, 0), 3)
     black = pick(lambda n: body_parts(n) and mat[n] == BLACK)
     bone = pick(lambda n: body_parts(n) and mat[n] == BONE)
     glow = pick(lambda n: body_parts(n) and mat[n] == GLOW)
@@ -253,14 +304,21 @@ def export(parts, out, sight_y=0.142):
     for n, v in BONE_PEAK.items():
         peak[cv2.dilate(parts[n], np.ones((25, 25), np.uint8)) > 0] = v
     peak = cv2.GaussianBlur(peak, (0, 0), 6)
-    T = np.minimum(0.0015 + (peak - 0.0015) * np.clip(dtb / 16, 0, 1), 0.0015 + 0.25 * dtb / PPM)
-    under = cv2.GaussianBlur(bm.astype(np.float32), (0, 0), 3)      # the body dips a little under its armour
+    T = np.minimum(peak, 0.0012 + 0.00025 * dtb)
+    under = cv2.GaussianBlur((bm | hand_all).astype(np.float32), (0, 0), 3)      # the body dips a little under its armour
     gm = cv2.dilate(glow, k5)
     res = {'groups': {
-        'black': {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(black | bone, k5) & (1 - cv2.erode(glow, np.ones((3, 3), np.uint8))), B - 0.002 * under, step=14)},
-        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + T, soft=2.5)},
-        'glow': {'mat': GLOW, 'polys': sculpt(None, gm, np.maximum(B - 0.0012, 0.0005))},
+        'black': {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(black | bone | hand_all, k5) & (1 - cv2.erode(glow, np.ones((3, 3), np.uint8))), B, step=20, bands=())},
+        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + 0.003, soft=2.5, step=20, bands=())},
+        'glow': {'mat': GLOW, 'polys': sculpt(None, gm, np.maximum(B - 0.0012, 0.0005), step=20, bands=())},
     }}
+    for k, hp in HAND.items():
+        d = cv2.distanceTransform(hands[k], cv2.DIST_L2, 5)
+        h = B + 0.0015 * hp['layer'] + 0.0035
+        res['groups']['h_' + k] = {'mat': BONE, 'polys': sculpt(None, hands[k], h.astype(np.float32), eps=1.0, soft=0.8, step=20, bands=())}
+    for k, g in res['groups'].items():      # flat slabs, edges bevelled: black wide and rounded, bone crisp
+        g['ang'] = 35
+        g['bev'], g['segs'] = {'black': (.0025, 2), 'glow': (0, 1)}.get(k, (.0015, 2))
     # magazine: its own little body
     Um = cv2.dilate(pick(lambda n: n in ('mag', 'mag_low')), k5)
     dm = cv2.distanceTransform(Um, cv2.DIST_L2, 5)
