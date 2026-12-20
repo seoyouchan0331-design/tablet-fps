@@ -1,3 +1,5 @@
+import { MAUL } from '../weapons/maul.js';
+
 /**
  * Compact player state for the party network: an array of integers instead
  * of a keyed object with 16-digit floats. Sent 20 times a second per player,
@@ -81,6 +83,18 @@ export function maulState(ctx) {
   const st = m?.netState?.();
   if (!st) return { mh: '', pa };
   return { mh: st, mx: m.pos.x, my: m.pos.y, mz: m.pos.z, pa };
+}
+
+/** VOLTMAUL in hand: damage taken is scaled by this. w is the weapon id, mh the hammer state ('' = in hand). */
+export function maulArmor(w, mh) {
+  return w === 'maul' && !mh ? MAUL.armor : 1;
+}
+
+/** The same for me: hammer drawn (not the knife) and in my hand. */
+export function myMaulArmor(ctx) {
+  if (ctx.peek('melee')?.active) return 1;
+  const wp = ctx.peek('weapons');
+  return wp?.activeId === 'maul' && wp.maul?.inHand ? MAUL.armor : 1;
 }
 
 /** A received hammer + guard (checked: it came off the network). */

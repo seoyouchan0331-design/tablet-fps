@@ -45,3 +45,14 @@ test('grapple anchor rides along while on the rope', async () => {
   assert.equal(unpackState(packState(base)).g, false);
   assert.deepEqual(grappleIn({ g: true, gx: 'x', gy: 1, gz: 1 }), { g: false });
 });
+
+test('VOLTMAUL in hand takes 30% less damage', async () => {
+  const { maulArmor, myMaulArmor } = await import('../src/party/wire.js');
+  assert.equal(maulArmor('maul', ''), 0.7);
+  assert.equal(maulArmor('maul', 'f'), 1);
+  assert.equal(maulArmor('rifle', ''), 1);
+  const ctx = (w, melee) => ({ peek: (id) => (id === 'weapons' ? w : id === 'melee' ? { active: melee } : null) });
+  assert.equal(myMaulArmor(ctx({ activeId: 'maul', maul: { inHand: true } })), 0.7);
+  assert.equal(myMaulArmor(ctx({ activeId: 'maul', maul: { inHand: false } })), 1);
+  assert.equal(myMaulArmor(ctx({ activeId: 'maul', maul: { inHand: true } }, true)), 1);
+});

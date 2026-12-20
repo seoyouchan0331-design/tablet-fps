@@ -19,7 +19,7 @@
 import { HpLog } from '../weapons/twin.js';
 import { guardFaces } from '../weapons/blade.js';
 import { KIT_MOVES } from '../weapons/abilities.js';
-import { grappleState, grappleIn, maulState, maulIn } from '../party/wire.js';
+import { grappleState, grappleIn, maulState, maulIn, maulArmor, myMaulArmor } from '../party/wire.js';
 import * as THREE from 'three';
 import { MSG } from '../net/protocol.js';
 import { makeRoomCode, isRoomCode, isPartyCode, normaliseRoomCode } from '../net/roomcode.js';
@@ -774,7 +774,7 @@ export class MatchSystem {
     if (!res.ok) return;
     if (!this._hits.take(c.shooter, c.seq, maxHits)) return; // shot already used up
     if (this._hostParry(c.target, c.from)) return;
-    const base = Math.min(Number(c.amount) || 0, def?.damage ?? 40);
+    const base = Math.round(Math.min(Number(c.amount) || 0, def?.damage ?? 40) * this._armor(c.target));
     const r = applyDamage(this.hp[c.target], base, c.part, def);
     this.hp[c.target] = r.hp;
     const body = { victim: c.target, amount: r.amount, headshot: c.part === 'head', killed: r.killed, hp: { ...this.hp }, from: c.from, weapon: c.weapon };
@@ -793,6 +793,12 @@ export class MatchSystem {
   }
 
   /** Host: the target's guard (KAGEBLADE parry, VOLTMAUL spin) faces the shot: blocked. */
+  /** Host: what `target`'s damage is scaled by (VOLTMAUL held with the hammer in hand takes less). */
+  _armor(target) {
+    if (target === this.role) return myMaulArmor(this.ctx);
+    return this._otherAt?.armor ?? 1;
+  }
+
   _hostParry(target, from) {
     let up = false, pos = null, yaw = 0;
     if (target === this.role) {
@@ -828,7 +834,7 @@ export class MatchSystem {
     const p = Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite) ? pos : [0, 0, 0];
     this._send(MSG.KNOCKWALL, { p });
     this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(p).clone() });
-    const r = applyDamage(this.hp[victim], w.dmg, 'body');
+    const r = applyDamage(this.hp[victim], Math.round(w.dmg * this._armor(victim)), 'body');
     this.hp[victim] = r.hp;
     const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: p, weapon: 'punch' };
     this._send(MSG.HP, body);
@@ -853,7 +859,7 @@ export class MatchSystem {
     const dmg = blastDamage(e.kind, blastDist(e.kind, q, b));
     if (dmg < 1) return;
     if (!this.ctx.peek('physics').lineOfSight(this._v1.set(b.x, b.y + 0.2, b.z), this._v2.set(chest.x, chest.y, chest.z))) return;
-    const r = applyDamage(this.hp[victim], dmg, 'body');
+    const r = applyDamage(this.hp[victim], Math.round(dmg * this._armor(victim)), 'body');
     this.hp[victim] = r.hp;
     const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from: [b.x, b.y, b.z], weapon: blastWeapon(e.kind) };
     this._send(MSG.HP, body);
@@ -923,7 +929,7 @@ export class MatchSystem {
   /** Host: damage from no bullet (a blast, a beam): HP, both sides told, maybe the round. */
   _hostHurt(victim, amount, from, weapon) {
     if (!this.alive[victim]) return;
-    const r = applyDamage(this.hp[victim], amount, 'body');
+    const r = applyDamage(this.hp[victim], weapon === 'fall' ? amount : Math.round(amount * this._armor(victim)), 'body');
     this.hp[victim] = r.hp;
     const body = { victim, amount: r.amount, headshot: false, killed: r.killed, hp: { ...this.hp }, from, weapon };
     this._send(MSG.HP, body);
@@ -1111,7 +1117,7 @@ export class MatchSystem {
         break;
       case MSG.STATE: {
         const now = this.ctx.time.raw;
-        if (Number.isFinite(m.x) && Number.isFinite(m.z)) this._otherAt = { x: m.x, y: m.y, z: m.z, yaw: Number.isFinite(m.yaw) ? m.yaw : 0, guard: m.pa ? performance.now() / 1000 : this._otherAt?.guard ?? -1 };
+        if (Number.isFinite(m.x) && Number.isFinite(m.z)) this._otherAt = { x: m.x, y: m.y, z: m.z, yaw: Number.isFinite(m.yaw) ? m.yaw : 0, guard: m.pa ? performance.now() / 1000 : this._otherAt?.guard ?? -1, armor: maulArmor(m.w, m.mh) };
         // Sender timestamps keep 30 Hz snapshots evenly spaced even when Wi-Fi
         // delivers them in bursts (receive time would collapse a burst to one).
         const t = this.clock && Number.isFinite(m.t) ? this.clock.map(m.t, now) : now;

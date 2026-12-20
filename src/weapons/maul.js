@@ -21,6 +21,8 @@
  *               shockwave (60 centre, 20 at 5 m, knocked up) and sky bolts
  *               fall on up to 4 enemies within 16 m in sight (70 each)
  *   it comes back by itself after 8 s
+ *   ARMOR       with the hammer in hand you take 30% less damage (host side:
+ *               party/wire.js maulArmor; the state packet's mh is '' in hand)
  *
  * Every hit is an ability claim (abilities.js MAUL_ABILITIES): the host checks
  * reach and caps the damage like a ROCKET PUNCH's.
@@ -40,6 +42,7 @@ export const MAUL = {
   zapRange: 12, zapTick: 0.2, zap: 8,
   lockHold: 0.22, lockGap: 0.16, lockMax: 3, lockRange: 25, lockCos: 0.87, releaseT: 0.04,
   seek: 55, seekSpeed: 34, seekPer: 1.3, seekReach: 0.75,
+  armor: 0.7, // damage taken while the hammer is in hand (30% less)
 };
 
 /** What the host checks each claim against (reach from the claimer's eye, a cap, hits per trigger pull). */

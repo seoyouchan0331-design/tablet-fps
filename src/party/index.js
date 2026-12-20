@@ -34,7 +34,7 @@ import { Demolition, bombSites } from './bomb.js';
 import { BombPlay } from './bombplay.js';
 import { guardFaces, bladeHeal, BLADE } from '../weapons/blade.js';
 import { KIT_MOVES } from '../weapons/abilities.js';
-import { packState, unpackState, grappleState, grappleIn, maulState, maulIn } from './wire.js';
+import { packState, unpackState, grappleState, grappleIn, maulState, maulIn, maulArmor, myMaulArmor } from './wire.js';
 import { blastDamage, blastDist, blastWeapon, BLAST_KINDS } from '../weapons/grenades.js';
 import { PACK } from '../world/healthpacks.js';
 import { PowerHost } from '../weapons/orbital-host.js';
@@ -872,6 +872,14 @@ export class PartySystem {
     this.ctx.events.emit('impact:wallslam', { point: this._v1.fromArray(m.p).clone() });
   }
 
+  /** Host: what `target`'s damage is scaled by (VOLTMAUL held with the hammer in hand takes less). */
+  _armor(target) {
+    if (target === this.me) return myMaulArmor(this.ctx);
+    if (this._bots?.has(target)) return 1;
+    const st = this._latest.get(target) ?? this._seen.get(target);
+    return st ? maulArmor(st.w, st.mh) : 1;
+  }
+
   /** Host: `target` has a guard up (KAGEBLADE parry, VOLTMAUL spin) facing `from`: the hit is blocked. */
   _hostParry(shooter, target, from) {
     let up = false, pos = null, yaw = 0;
@@ -913,6 +921,7 @@ export class PartySystem {
   /** Accepted damage (a player's claim or a bot's shot) -> HP, broadcast, maybe a kill. */
   _hostDamage(shooter, target, base, part, from, weapon) {
     if (shooter !== target && this._hostParry(shooter, target, from)) return;
+    if (shooter !== target) base = Math.round(base * this._armor(target));
     const def = typeof weapon === 'string' && weapon !== 'knife' ? this.ctx.peek('weapons')?.states?.get(weapon)?.def : null;
     const r = applyDamage(this.hp[target] ?? MAX_HP, base, part, def);
     this.hp[target] = r.hp;
