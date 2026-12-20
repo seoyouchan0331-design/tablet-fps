@@ -176,11 +176,11 @@ SKINS.get('rifle').push({
 // black hunter's body, bone plates, red glow.
 const PREYSIGHT = {
   body: { color: 0x18171b, rough: 0.5, metal: 0.35, edge: 0.06 },
-  accent: { color: 0xd8d3ca, rough: 0.45, metal: 0.1, edge: 0.25 },
+  accent: { color: 0xbab4ab, rough: 0.35, metal: 0.3, edge: 0.3 },
   metal: { color: 0x4a4a50, rough: 0.35, metal: 0.9, edge: 0.15 },
   dark: { color: 0x101012, rough: 0.5, metal: 0.3, edge: 0.04 },
   grip: { color: 0x151417, rough: 0.8, metal: 0.0, edge: 0.03 },
-  glow: { color: 0xff0a1e, rough: 0.4, metal: 0.0, glow: 2.6 },
+  glow: { color: 0xe8001a, rough: 0.4, metal: 0.0, glow: 1.2 },
 };
 SKINS.get('sniper').push({ id: 'preysight', label: 'PREYSIGHT', rarity: 'legend', model: 'preysight', parts: PREYSIGHT, dev: true });
 

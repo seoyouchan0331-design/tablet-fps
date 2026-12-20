@@ -4,6 +4,7 @@ more seed points placed by hand (sheet pixels) with its name and material; a mar
 part out to the drawn ink lines, so the outlines follow the artist's edges and the material is never
 guessed from brightness.
   python3 -I tools/blender/preysight_parts.py <overlay.png> [parts.npz]
+writes ref/preysight_parts.json (polygons per part) for guns.py's sniper_preysight.
 """
 import sys
 import cv2, numpy as np
@@ -147,8 +148,60 @@ def overlay(im, parts, out):
     cv2.imwrite(out, o)
 
 
+# sheet px -> game metres (same mapping as preysight_trace.py: trigger at z -0.0055, bore row at y 0.075)
+PPM, TX, BORE = 3899.0, 2970, 484
+def to_game(x, y):
+    return [round(-0.0055 + (x - TX) / PPM, 5), round(0.075 + (BORE - y) / PPM, 5)]
+
+# the scope tube is turned (guns.py builds it as a lathe from SCOPE_PROFILE), so its black sections are not
+# exported as plates; its bone fins, glows and spikes are, raised with it so its axis meets the rig's sight line
+SCOPE_TUBE = {'sc_hood', 'sc_tube', 'sc_dial', 'sc_tube2', 'sc_bell', 'sc_lens'}
+SCOPE_RAISE = {'sc_b1', 'sc_b2', 'sc_line', 'sc_glow', 'sc_turret', 'sc_spike1', 'sc_spike2'}
+SCOPE_AXIS = 260                      # sheet row of the scope's axis
+# (sheet x, radius px) along the tube, front to back, read off the sheet by hand
+SCOPE_PROFILE = [(1660, 0), (1660, 60), (1648, 64), (1648, 88), (1662, 92), (1790, 92), (1800, 80), (1950, 72), (1960, 48),
+                 (2000, 48), (2000, 70), (2060, 70), (2060, 78), (2100, 78), (2100, 70), (2180, 70), (2180, 76), (2220, 76),
+                 (2220, 70), (2270, 70), (2270, 72), (2360, 72), (2360, 66), (2500, 66), (2510, 72), (2790, 92), (2800, 80), (2800, 0)]
+SCOPE_DIAL = (2310, 265, 48)          # the turret knob on its side: centre x, y, radius px
+
+
+def export(parts, out, sight_y=0.142):
+    """Each part as clean polygons in game space: [z, y] outer rings with their holes. The mask is grown 2 px
+    (neighbours overlap a little, so no light shows between plates), softened and simplified, so the outline
+    is the artist's ink line without pixel steps."""
+    import json
+    dy = sight_y - (0.075 + (BORE - SCOPE_AXIS) / PPM)
+    res = {'parts': {}, 'scope': {'axisY': sight_y, 'profile': [[to_game(x, 0)[0], r / PPM] for x, r in SCOPE_PROFILE],
+                                  'dial': [to_game(SCOPE_DIAL[0], 0)[0], to_game(0, SCOPE_DIAL[1])[1] + dy, SCOPE_DIAL[2] / PPM]},
+           'scopeRaise': dy}
+    k = np.ones((5, 5), np.uint8)
+    for name, m in parts.items():
+        mat = SEEDS[name][0]
+        if mat == HOLE or name in SCOPE_TUBE:
+            continue
+        g = cv2.GaussianBlur(cv2.dilate(m * 255, k), (0, 0), 1.6)
+        cs, hi = cv2.findContours((g > 127).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+        polys = []
+        lift = dy if name in SCOPE_RAISE else 0.0
+        conv = lambda c: [[z, round(y + lift, 5)] for z, y in (to_game(*p[0]) for p in cv2.approxPolyDP(c, 1.8, True))]
+        for i, c in enumerate(cs):
+            if hi[0][i][3] != -1 or cv2.contourArea(c) < 150:
+                continue
+            holes = []
+            j = hi[0][i][2]
+            while j != -1:
+                if cv2.contourArea(cs[j]) >= 120:
+                    holes.append(conv(cs[j]))
+                j = hi[0][j][0]
+            polys.append({'outer': conv(c), 'holes': holes})
+        if polys:
+            res['parts'][name] = {'mat': mat, 'polys': polys}
+    json.dump(res, open(out, 'w'), separators=(',', ':'))
+
+
 if __name__ == '__main__':
     im, parts = split()
     overlay(im, parts, sys.argv[1])
     if len(sys.argv) > 2:
         np.savez_compressed(sys.argv[2], **parts)
+    export(parts, __file__.rsplit('/', 1)[0] + '/ref/preysight_parts.json')

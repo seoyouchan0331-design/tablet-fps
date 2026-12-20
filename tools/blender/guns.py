@@ -352,6 +352,8 @@ def finish(o):
         vs = [me.vertices[v].co for v in p.vertices]
         per = sum((vs[i] - vs[(i + 1) % len(vs)]).length for i in range(len(vs)))
         vals[p.index] = 1 if lim and 2 * p.area / max(per, 1e-9) < lim else 0
+        if o.get('capx') and abs(p.normal.x) > 0.98:   # a traced plate's flat face, triangulated: never a chamfer
+            vals[p.index] = 0
     for i in o.get('flag', []):   # faces a builder marked by hand (blade knife edges)
         vals[i] = 1
     flag.data.foreach_set('value', vals)
@@ -2219,36 +2221,103 @@ def fist():
     return parts
 
 # ------------------------------------------------------------- PREYSIGHT --
-def pillow(pc):
-    """One traced chamfer-pillow piece (preysight_trace.py): its face on +x, the mirror on -x, the rim closed."""
-    v = pc['v']; n = len(v)
-    verts = [B(h, y, z) for z, y, h in v] + [B(-h, y, z) for z, y, h in v]
-    faces = [list(t) for t in pc['t']] + [[a + n, c + n, b + n] for a, b, c in pc['t']]
-    for loop in pc['loops']:
-        for i in range(len(loop)):
-            a, b = loop[i], loop[(i + 1) % len(loop)]
-            faces.append([a, b, b + n, a + n])
-    o = mesh_obj('pillow', verts, faces)
-    bm = bmesh.new(); bm.from_mesh(o.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(o.data); bm.free()
-    o['smooth'] = 38
-    return tag(o, pc['mat'], bevel=0)
+def prism(polys, mat, hw, ch, scale=None):
+    """Clean cut plates from traced polygons ([z, y] outer rings with holes): flat faces at +-hw (times scale(z, y)
+    where the piece tapers - kept linear, so every face stays a plane), side walls along the outline, a chamfer
+    ch wide all round. Holes go right through."""
+    from mathutils import geometry as G, Vector
+    out = []
+    for pg in polys:
+        rings = [pg['outer']] + pg['holes']
+        pts, loops = [], []
+        for r in rings:
+            loops.append(list(range(len(pts), len(pts) + len(r))))
+            pts += [tuple(p) for p in r]
+        vs, _, fs, _, _, _ = G.delaunay_2d_cdt([Vector(p) for p in pts], [], loops, 2, 1e-7, True)
+        m = len(vs)
+        H = [hw * (scale(p[0], p[1]) if scale else 1.0) for p in vs]
+        v = [B(h, p[1], p[0]) for p, h in zip(vs, H)] + [B(-h, p[1], p[0]) for p, h in zip(vs, H)]
+        f = [list(t) for t in fs] + [[m + i for i in t][::-1] for t in fs]
+        use = {}
+        for t in fs:                  # walls on the boundary: edges only one triangle uses
+            for k in range(len(t)):
+                a, b = t[k], t[(k + 1) % len(t)]
+                use[(min(a, b), max(a, b))] = use.get((min(a, b), max(a, b)), 0) + 1
+        for t in fs:
+            for k in range(len(t)):
+                a, b = t[k], t[(k + 1) % len(t)]
+                if use[(min(a, b), max(a, b))] == 1:
+                    f.append([b, a, m + a, m + b])
+        o = tag(mesh_obj('prism', v, f), mat, bevel=ch, segs=1, angle=30)
+        o['smooth'] = 20
+        o['capx'] = 1
+        out.append(o)
+    return out
+
+
+# PREYSIGHT: half-widths (m) per traced part, read off the turntable: bone plates stand proud of the black
+# body, glow windows sit 2-3 mm down in it, spikes and blades are thin
+PS_HW = {'brk_top': .013, 'brk_bot': .0128, 'brk_win': .0105, 'brk_plate': .016, 'brk_low': .015, 'spk1': .005,
+         'collar': .015, 'spk2': .005, 'spk3': .005, 'brk_dia': .0154, 'barrel': .0095,
+         'fe_cres': .023, 'fe_spike': .006, 'forend': .020, 'under_fe': .0215, 'fe_belly': .019, 'fe_blade_lo': .022,
+         'fe_b2': .0225, 'fe_b3': .024, 'fe_slot': .0205, 'fe_glow': .0175, 'fe_b4': .0245, 'fe_b6': .022,
+         'seam1': .0275, 'seam2': .0278, 'body': .027, 'skull': .034, 'eye': .0305, 'jaw_glow': .0285,
+         'top_blade': .006, 'top_blade2': .005, 'rcv_glow': .0273, 'mag': .018, 'mag_low': .0192,
+         'guard': .010, 'trigger': .003, 'grip': .017, 'stock': .021, 'stk_low': .0195, 'stk_spike': .005,
+         'stk_plate': .0245, 'stk_glow': .0214, 'butt': .0182, 'rail': .010, 'sc_b1': .0195, 'sc_b2': .0205,
+         'sc_line': .0192, 'sc_glow': .0212, 'sc_turret': .0218, 'sc_spike1': .004, 'sc_spike2': .004}
+PS_MAT = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
+PS_CH = {'black': 0.0022, 'bone': 0.0018, 'glow': 0.0006}
+
 
 def sniper_preysight():
-    """PREYSIGHT, from its concept side view (tools/blender/ref/preysight_side.png) and turntable widths.
-    preysight_trace.py turns the silhouette into a black core, bone plates and glow seams, each a
-    chamfer pillow (exact outline, thin rim, 45-degree chamfer, flat face capped per zone); here they are
-    mirrored and closed. Same rig as the sniper."""
-    T = json.load(open(os.path.join(HERE, 'ref', 'preysight.json')))
-    body = [pillow(pc) for pc in T['pieces']]
+    """PREYSIGHT, from its concept side view (tools/blender/ref/preysight_side.png): preysight_parts.py splits the
+    sheet into hand-seeded parts (bone, black, glow) and exports each outline; here every part is a clean cut
+    plate at its own thickness, the scope a turned tube. Same rig as the sniper."""
+    T = json.load(open(os.path.join(HERE, 'ref', 'preysight_parts.json')))
+    P = T['parts']
+    n = RIG['sniper']['nodes']
+    # the stock narrows toward its foot (68 -> 28 px end-on), the forend toward the muzzle
+    stock = lambda z, y: 0.45 + 0.55 * min(max((y + 0.08) / 0.25, 0.0), 1.0)
+    fore = lambda z, y: 1.0 - 0.25 * min(max((-0.18 - z) / 0.26, 0.0), 1.0)
+    taper = {k: stock for k in ('stock', 'stk_low', 'stk_plate', 'stk_glow', 'butt')}
+    taper.update({k: fore for k in P if k.startswith('fe_') or k in ('forend', 'under_fe')})
+    moving = {'mag', 'mag_low', 'trigger'}
+    body = []
+    for name, pt in P.items():
+        if name in moving:
+            continue
+        body += prism(pt['polys'], PS_MAT[pt['mat']], PS_HW[name], PS_CH[pt['mat']], taper.get(name))
+    # scope: a turned tube on the rig's sight line, glass in its hood, a turret knob each side
+    sc = T['scope']
+    ay = sc['axisY']
+    prof = [(z, r) for z, r in sc['profile'] if r > 0]
+    body.append(lathe(prof, 'lp_body', ay, seg=16, bevel=0.0008))
+    z0 = prof[0][0]
+    body.append(lathe([(z0 - 0.0012, 0.0148), (z0 + 0.0002, 0.0148)], 'lp_glow', ay, seg=16, bevel=0))
+    dz, dy, dr = sc['dial']
+    body.append(rod_x('lp_body', dr, -0.0215, 0.0215, y=dy, z=dz, seg=16, bevel=0.0008))
+    # posts from the rail up to the raised tube
+    for z in (-0.23, -0.15):
+        body.append(box('lp_body', 0.012, 0.012, 0.016, y=ay - 0.022, z=z, bevel=0.001))
     parts = {'body': assemble('body', body)}
+    # magazine (frame: magSeat) and trigger (frame: triggerPivot), traced like the rest
+    sp, srx = n['magSeat']['pos'], n['magSeat']['rot'][0]
+    cr, sr = math.cos(srx), math.sin(srx)
+    seat = lambda q: [(q[0] - sp[2]) * cr - (q[1] - sp[1]) * sr, (q[1] - sp[1]) * cr + (q[0] - sp[2]) * sr]
+    local = lambda polys, f: [{'outer': [f(q) for q in pg['outer']], 'holes': [[f(q) for q in h] for h in pg['holes']]} for pg in polys]
+    mag = []
+    for name in ('mag', 'mag_low'):
+        mag += prism(local(P[name]['polys'], seat), PS_MAT[P[name]['mat']], PS_HW[name], PS_CH[P[name]['mat']])
+    parts['magazine'] = assemble('magazine', mag)
+    tp = n['triggerPivot']['pos']
+    parts.update(ar_moving(charging=False))
+    bpy.data.objects.remove(parts['trigger'])
+    parts['trigger'] = assemble('trigger', prism(local(P['trigger']['polys'], lambda q: [q[0] - tp[2], q[1] - tp[1]]),
+                                                 'lp_body', PS_HW['trigger'], 0.0008))
     parts['boltHandle'] = assemble('boltHandle', [rod('lp_dark', 0.0085, -0.013, 0.037, seg=12, bevel=0.001),
                                                   box('lp_body', 0.034, 0.006, 0.008, x=0.03, y=-0.008, rz=-0.5, bevel=0.001),
                                                   ball('lp_accent_sniper', 0.0088, x=0.046, y=-0.018)])
-    parts['magazine'] = assemble('magazine', [side([[0.024, 0.006], [0.024, -0.05], [-0.034, -0.05], [-0.034, 0.006]], 0.022, 'lp_body', bevel=0.002)])
-    parts.update(ar_moving(charging=False))
     bpy.data.objects.remove(parts['bolt'])
     parts['bolt'] = assemble('bolt', [rod('lp_dark', 0.0085, -0.1, 0.0, y=0.0, seg=12, bevel=0.001)])
     return parts
