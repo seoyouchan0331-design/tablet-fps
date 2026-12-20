@@ -2301,7 +2301,7 @@ def sniper_preysight():
                 o = side(orient(p['pts'], True), 2 * p['hw2'], GM[p['mat']], bevel=0.0005, segs=1)
                 for h in p['holes']:
                     cut(o, side(orient(h, True), 2 * p['hw2'] + 0.02, 'x'))
-                out.append(o)
+                out.append(hug(o, p))
         flat_sheet(S, body)
         if 'mag' in S:
             flat_sheet(S['mag'], mag)

@@ -495,10 +495,13 @@ def style_export(parts, mat, hands, body_parts, scope):
     over = (yy < ax - scope['r'][None, :] - 2).astype(np.uint8)
     for k in ('bone', 'glow', 'spike'):
         scope[k] = scope[k] * (1 - over)
-    for p in poly(scope['bone'], 3, 200):
-        plates.append({'mat': 'bone', 'pts': p['pts'], 'cx': rr(p['x']) * 0.95 + .0018, 'solid': 1, 'tube': rr(p['x']) * 0.95})
-    for p in poly(scope['glow'], 2.5, 80):
-        plates.append({'mat': 'glow', 'pts': p['pts'], 'cx': rr(p['x']) * 0.95 + .0006, 'solid': 1, 'tube': rr(p['x']) * 0.95})
+    # every colour region of the sheet's scope (grey/light claws, red windows) wraps the turned tube
+    scm = pick(lambda n: n in SCOPE or n.startswith('sc_'))
+    for k, (mname, lift, steps) in LAYERS.items():
+        m = np.roll(((cls == k) & (scm > 0)).astype(np.uint8), -scope['lift'], axis=0) * (1 - over)
+        for p in poly(m, 1.5, 60, 80):
+            r = rr(p['x']) * 0.95
+            plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': r + lift + .0008, 'cx': r + lift + .0008, 'tube': r})
     for p in poly(scope['spike'], 3, 150):
         plates.append({'mat': 'black', 'pts': p['pts'], 'cx': 0, 't': .003, 'e': .0008, 'd': .0025})
     return {'core': sec, 'plates': plates, 'mag': {'core': msec, 'plates': mplates}, 'scope': 1, 'axisY': 0.142}
