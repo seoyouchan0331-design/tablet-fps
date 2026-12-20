@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildWorldMaul } from '../weapons/models/maul-model.js';
 import { markGlow } from '../render/glow.js';
+import { ThunderFx } from './thunder.js';
 
 /**
  * VOLTMAUL and KAGEBLADE effects (weapons/maul.js and blade.js do the moves).
@@ -10,9 +11,10 @@ import { markGlow } from '../render/glow.js';
  *  bolts    jagged lightning from a pool of thin additive segments that
  *           flicker and fade: hand zaps, chain jumps, hit sparks, idle arcs on
  *           a charged or stuck hammer
- *  skybolt  a ring on the ground while it is called (0.5 s), then a column of
- *           lightning out of the sky, a flash, a shock ring, thunder
- *  quake    THUNDERFALL: a white flash, ground cracks thrown out to 4 m, rings
+ *  skybolt  THUNDERFALL's bolts: a leader feeling its way down while it is
+ *           called, then a column of lightning, a flash, a ground burst
+ *  quake    THUNDERFALL's landing (fx/thunder.js: the storm sky, the call, the
+ *           dive, the impact; no ring meshes anywhere in it)
  *  blade    a red crescent ahead of the eye on each slash, red sparks on a
  *           cut, a white-gold burst when a guard blocks something
  */
@@ -21,7 +23,7 @@ const CYAN = 0x8ff6ff;
 const WHITE = 0xeafcff;
 const RED = 0xff2a3a;
 const GOLD = 0xffe6a0;
-const SEGS = 900;
+const SEGS = 1400;
 const RINGS = 8;
 const TRAIL = 14;
 
@@ -51,6 +53,7 @@ export class StormFx {
     this._rings = [];
     this._marks = []; // skybolts on their way: { pos, t, delay, radius, ring }
     this._remoteHammers = new Map();
+    this.thunder = new ThunderFx(ctx, this);
     this._arcT = 0;
     this._trail = [];
     this._trailN = 0;
@@ -68,12 +71,19 @@ export class StormFx {
       ev.on('maul:throw', (e) => this._throw(e)),
       ev.on('maul:bolt-mark', (e) => this._mark(e.pos, e.delay, e.radius, true)),
       ev.on('maul:quake', (e) => this._quake(e.pos, e.radius, true)),
+      ev.on('maul:ult', (e) => e?.pos && this.thunder.begin(e.pos, true)),
+      ev.on('maul:hang', () => {
+        // into the raised hammer's head: a point up and right on screen, 0.8 m out
+        const cam = this.ctx.camera;
+        if (cam) this.thunder.call(this.thunder.headPoint(new THREE.Vector3()), true);
+      }),
+      ev.on('maul:dive', (e) => e?.ult && this.thunder.dive()),
       ev.on('maul:charge', () => this._chargeBurst()),
       ev.on('blade:slash', (e) => this._slash(e)),
       ev.on('blade:hit', (e) => this._sparks(e.point, e.power ? GOLD : RED, e.power ? 12 : 7, 0.45)),
       ev.on('guard:spark', (e) => !e.me && this._block(e.at)), // my own block: the blade's sparks in view (fx/blade.js)
       ev.on('ability:remote', (e) => this._remote(e)),
-      ev.on('maul:reset', () => (this._trailN = 0)),
+      ev.on('maul:reset', () => { this._trailN = 0; this.thunder.reset(); }),
     ];
   }
 
@@ -294,8 +304,8 @@ export class StormFx {
   _mark(pos, delay, radius, mine) {
     if (!pos) return;
     const at = mine ? pos : pos.clone(); // mine: the kit moves it (THUNDERFALL's bolts follow their target)
-    const ring = this._ring(at, radius, radius, delay + 0.05, CYAN, { mark: true });
-    this._marks.push({ pos: at, t: 0, delay, radius, ring, mine });
+    this.thunder.leader(at, delay);
+    this._marks.push({ pos: at, t: 0, delay, radius, ring: null, mine });
   }
 
   _strike(m) {
@@ -313,8 +323,7 @@ export class StormFx {
       _b.set(p.x + Math.cos(ang) * m.radius * (0.6 + this._rand() * 0.4), p.y + 0.08, p.z + Math.sin(ang) * m.radius * (0.6 + this._rand() * 0.4));
       this.bolt(_a.set(p.x, p.y + 0.08, p.z).clone(), _b.clone(), { color: CYAN, life: 0.4, width: 0.05, jag: 0.2 });
     }
-    this._ring(p, 0.3, m.radius * 1.6, 0.45, WHITE);
-    this._ring(p, 0.2, m.radius, 0.3, CYAN);
+    this.thunder.strike(p);
     this.fx?.lights?.flash(p.x, p.y + 2, p.z, 0.7, 0.95, 1, 9, 0.35, 2, 26, 3);
     const me = this.ctx.peek('player')?.position;
     if (me) {
@@ -324,30 +333,11 @@ export class StormFx {
     this.ctx.events.emit('storm:strike', { at: p });
   }
 
-  /** THUNDERFALL: cracks out over the ground, a white flash, rings */
+  /** THUNDERFALL's landing (mine or someone's): fx/thunder.js */
   _quake(pos, radius, mine) {
     if (!pos) return;
     this.stats.quakes++;
-    const p = pos;
-    for (let i = 0; i < 9; i++) {
-      const ang = (i / 9) * Math.PI * 2 + this._rand() * 0.5;
-      const len = radius * (0.55 + this._rand() * 0.45);
-      _a.set(p.x, p.y + 0.06, p.z);
-      _b.set(p.x + Math.cos(ang) * len, p.y + 0.06, p.z + Math.sin(ang) * len);
-      this.bolt(_a.clone(), _b.clone(), { color: CYAN, life: 0.55, width: 0.06, jag: 0.16, branches: 1, flick: false });
-    }
-    for (let i = 0; i < 4; i++) {
-      _b.set(p.x + (this._rand() - 0.5) * 2, p.y + 1.5 + this._rand() * 2, p.z + (this._rand() - 0.5) * 2);
-      this.bolt(_a.set(p.x, p.y + 0.1, p.z).clone(), _b.clone(), { color: WHITE, life: 0.25, width: 0.04, jag: 0.2 });
-    }
-    this._ring(p, 0.4, radius * 1.25, 0.5, WHITE);
-    this._ring(p, 0.2, radius * 0.8, 0.35, CYAN);
-    this.fx?.lights?.flash(p.x, p.y + 1, p.z, 0.75, 0.95, 1, 7, 0.3, 2, 16, 3);
-    const me = this.ctx.peek('player')?.position;
-    if (me) {
-      const d = me.distanceTo(p);
-      if (mine || d < 14) this.ctx.peek('player')?.addTrauma?.(mine ? 0.6 : 0.4 * (1 - d / 14));
-    }
+    this.thunder.impact(pos, radius, mine);
   }
 
   _slash(e) {
@@ -385,9 +375,20 @@ export class StormFx {
     if (!av?.position) return;
     this.stats.remote++;
     const p = av.position;
-    if (e.id === 'quake') return this._quake(p.clone(), 4, false);
+    if (e.id === 'quake') return this._quake(p.clone(), 5, false);
+    if (e.id === 'mult') return this.thunder.begin(p, false);
+    if (e.id === 'bolt') {
+      // THUNDERFALL's sky bolts: the nearest ones around the caster, one per strike
+      const used = (this._boltUsed ??= new Map());
+      let u = used.get(av);
+      if (!u || this.thunder._now - u.t > 3) used.set(av, (u = { t: this.thunder._now, list: [] }));
+      const to = this._nearAround(p, av, u.list);
+      if (!to) return;
+      u.list.push(to.ref);
+      return this._strike({ pos: to.pos.clone(), radius: 3.5 });
+    }
     if (e.id === 'slash' || e.id === 'lunge') return this._sparks(_a.set(p.x, p.y + 1.2, p.z).clone(), RED, 4, 0.6);
-    if (e.id !== 'bolt' && e.id !== 'zap') return;
+    if (e.id !== 'zap') return;
     // along their aim
     const yaw = s?.yaw ?? 0, pitch = s?.pitch ?? 0;
     _d.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -396,16 +397,29 @@ export class StormFx {
     const physics = this.ctx.peek('physics');
     const h = physics?.raycast?.(_a, _d, range, physics.MASK?.BULLET);
     _b.copy(_a).addScaledVector(_d, h?.hit ? h.distance : range);
-    if (e.id === 'zap') return this._zap({ from: _a.clone(), to: _b.clone(), hit: !!h?.actor });
-    // a SKYBOLT lands on the ground under where they aimed
-    const g = physics?.raycast?.(_c.copy(_b).addScaledVector(_up, 0.5), _DOWN, 40, physics.MASK?.WORLD);
-    if (g?.hit) _b.copy(g.point);
-    this._mark(_b.clone(), 0.5, 3.5, false);
+    this._zap({ from: _a.clone(), to: _b.clone(), hit: !!h?.actor });
+  }
+
+  /** the nearest body within 16 m of `p` other than `self` and those in `skip` (me, the duel, party players) */
+  _nearAround(p, self, skip) {
+    let best = null, bd = 16;
+    const look = (ref, pos) => {
+      if (!pos || ref === self || skip.includes(ref)) return;
+      const d = pos.distanceTo(p);
+      if (d < bd) { bd = d; best = { ref, pos }; }
+    };
+    const pl = this.ctx.peek('player');
+    if (pl && !pl.dead) look(pl, pl.position);
+    const opp = this.ctx.peek('opponent');
+    if (opp?.duel?.avatar?.root?.visible) look(opp.duel.avatar, opp.duel.avatar.position);
+    if (opp?.party) for (const r of opp.party.values()) if (r?.avatar?.root?.visible) look(r.avatar, r.avatar.position);
+    return best;
   }
 
   /* -------------------------------------------------------------- update -- */
 
   update(dt) {
+    this.thunder.update(dt);
     const kit = this.ctx.peek('weapons')?.maul;
     const out = kit && kit.state !== 'hand';
     const opp = this.ctx.peek('opponent');
@@ -629,6 +643,7 @@ export class StormFx {
   }
 
   dispose() {
+    this.thunder.dispose();
     for (const off of this._off) off?.();
   }
 }

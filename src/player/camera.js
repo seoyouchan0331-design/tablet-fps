@@ -72,6 +72,7 @@ export class CameraRig {
     this.fov = this.baseFov;
     this.fovMove = 1;
     this.fovAds = 1;
+    this.fovHoldWant = this.fovHoldK = this.fovKickK = 0;
 
     // ---- slide -----------------------------------------------------------
     this.slideBlend = 0;
@@ -110,6 +111,7 @@ export class CameraRig {
     this.slideBlend = 0;
     this.fovMove = 1;
     this.fovAds = 1;
+    this.fovHoldWant = this.fovHoldK = this.fovKickK = 0;
   }
 
   /* ==================================================================== */
@@ -142,6 +144,16 @@ export class CameraRig {
 
   addTrauma(a) {
     this.trauma = clamp01(this.trauma + a);
+  }
+
+  /** a widening of the view that springs back (a heavy landing): +k of the FOV */
+  fovKick(k) {
+    this.fovKickK = Math.max(this.fovKickK ?? 0, k);
+  }
+
+  /** a widening held until set back to 0 (a dive): eased toward +k */
+  fovHold(k) {
+    this.fovHoldWant = k;
   }
 
   onLand(speed) {
@@ -316,7 +328,10 @@ export class CameraRig {
     const scope = this.ctx.peek('weapons')?.current?.scopeFov;
     this.fovAds = approach(this.fovAds, lerp(1, scope ?? cfg.adsFovScale, ads), F.adsTau, dt);
     this.baseFov = cfg.fov;
-    this.fov = this.baseFov * this.fovMove * this.fovAds;
+    // skill moves: a held widening (eased) and a kick that springs back
+    this.fovHoldK = approach(this.fovHoldK ?? 0, this.fovHoldWant ?? 0, 0.12, dt);
+    this.fovKickK = (this.fovKickK ?? 0) * Math.exp(-dt / 0.2);
+    this.fov = this.baseFov * this.fovMove * this.fovAds * (1 + this.fovHoldK + this.fovKickK);
 
     // ---- publish the kick channel for the viewmodel ----------------------
     this.viewKick.pitch = this.recoilPitch.value + this.kickPitch.value;

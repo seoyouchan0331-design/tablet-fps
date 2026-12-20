@@ -131,13 +131,41 @@ export function buildMaulClips(nodes, def) {
     parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
     events: [],
   });
+  // THUNDERFALL: the hammer goes up to the sky and shakes with the charge (held
+  // through the rise and the hang), then is cocked over the shoulder for the
+  // dive; the landing plays `slam`, which starts from that cocked pose
+  const RU = 1.4;
+  const R = { p: v3(0.05, 0.27, 0.0), r: v3(1.62, 0.1, 0.3) };
+  const ultRaise = new Clip('ultRaise', RU, {
+    weapon: [
+      { t: 0, ...rest },
+      { t: 0.16, p: v3(0.055, 0.3, 0.01), r: v3(1.7, 0.1, 0.32), ease: 'out' },
+      { t: 0.3, ...R, ease: 'smooth' },
+      ...[0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.94, 1.02].map((t, i) => ({
+        t, p: v3(R.p[0] + (i % 2 ? 0.004 : -0.004), R.p[1] + (i % 3 ? 0.003 : -0.003), R.p[2]), r: v3(R.r[0] + (i % 2 ? 0.02 : -0.02), R.r[1], R.r[2] + (i % 2 ? -0.015 : 0.015)),
+      })),
+      { t: RU, ...R },
+    ],
+    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    events: [],
+  });
+  const DU = 2;
+  const ultDive = new Clip('ultDive', DU, {
+    weapon: [
+      { t: 0, ...R },
+      { t: 0.12, p: v3(0, 0.14, 0.04), r: v3(1.1, 0, 0.1), ease: 'out' },
+      { t: DU, p: v3(0, 0.15, 0.05), r: v3(1.15, 0, 0.1) },
+    ],
+    parts: [{ t: 0, mag: 0, magVisible: 1, rpose: G }],
+    events: [],
+  });
   const base = common(def, (I) => [
     { t: 0.15 * I, p: v3(-0.06, 0.08, 0.02), r: v3(0.3, 0.6, 0.4), ease: 'out' },
     { t: 0.45 * I, p: v3(-0.06, 0.08, 0.02), r: v3(0.35, 0.7, 0.45) },
     { t: 0.6 * I, p: v3(-0.03, 0.06, 0), r: v3(0.2, -0.5, 0.1), ease: 'smooth' },
     { t: 0.82 * I, p: v3(-0.03, 0.06, 0), r: v3(0.25, -0.55, 0.12) },
   ]);
-  return { ...base, throw: throwClip, catch: catchClip, spin, zap, slam };
+  return { ...base, throw: throwClip, catch: catchClip, spin, zap, slam, ultRaise, ultDive };
 }
 
 export function buildBladeClips(nodes, def) {

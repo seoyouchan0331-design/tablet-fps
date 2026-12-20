@@ -136,6 +136,7 @@ export class DuelAudioSystem {
       ctx.events.on('maul:hit', (e) => this.running && this._kit('mhit', e?.pos ?? null)),
       ctx.events.on('maul:chain', (e) => this.running && this._kit('chain', e?.to ?? null)),
       ctx.events.on('storm:strike', (e) => this.running && this._kit('strike', e?.at ?? null)),
+      ctx.events.on('thunder:call', (e) => this.running && this._kit('call', e?.mine ? null : e?.at ?? null)),
       ctx.events.on('guard:spark', (e) => this.running && this._kit('block', e?.me ? null : e?.at ?? null)),
       ctx.events.on('blade:kdash-end', () => this.running && this._kit('cutburst', null)),
       ctx.events.on('blade:cut', (e) => this.running && !e?.big && this._kit(e?.step === 2 ? 'swing3' : 'swing', null)),
@@ -425,9 +426,23 @@ export class DuelAudioSystem {
         play('laser_hum', 0.4, 2.0, 50);
         break;
       case 'quake':
-        play('boom_low', 1.5, 0.75, 50);
-        play(this._n % 2 ? 'boom_crunch' : 'boom_crunch2', 1.2, 0.8, 50);
-        play('laser_impact', 1.1, 1.0, 50);
+        // THUNDERFALL lands: the crack, the crunch of the floor, then thunder rolling off
+        play('boom_low', 1.7, 0.62, 60);
+        play(this._n % 2 ? 'boom_crunch' : 'boom_crunch2', 1.4, 0.7, 60);
+        play('laser_impact', 1.2, 0.85, 60);
+        setTimeout(() => this.running && play('boom_low', 0.9, 0.42, 70), 380);
+        setTimeout(() => this.running && play('boom_crunch2', 0.45, 0.38, 70), 900);
+        break;
+      case 'mult':
+        // the storm gathers: a low growl under everything
+        play('boom_low', 0.9, 0.38, 70);
+        play('laser_hum', 0.45, 0.42, 50);
+        break;
+      case 'call':
+        // the bolt into the hammer: a sharp crack over a deep boom
+        play('laser_impact', 1.1, 0.75, 70);
+        play('boom_crunch2', 1.0, 0.62, 70);
+        play('boom_low', 1.0, 0.5, 70);
         break;
       case 'zap':
         play('laser_impact', 0.14, 2.2, 20);

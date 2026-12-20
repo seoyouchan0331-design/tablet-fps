@@ -12,7 +12,8 @@
  *               45 to everyone on the way
  *   SKILL 2 (T) out of hand: ride the lightning to it (it stops where it is)
  *               and catch it. In hand: a short flight along the look (5 s)
- *   ULT (G)     THUNDERFALL: up, then down like a meteor; the landing is a
+ *   ULT (G)     THUNDERFALL: up, a beat in the air under the storm, then down
+ *               like a meteor; the landing is a
  *               shockwave (60 centre, 20 at 5 m, knocked up) and sky bolts
  *               fall on up to 4 enemies within 16 m in sight (70 each)
  *   it comes back by itself after 8 s
@@ -30,7 +31,7 @@ export const MAUL = {
   pullMax: 28, pullAccel: 90, pullRelease: 1.7, holdT: 0.22,
   spinMin: 0.4, flySpeed: 21, flyUp: 6.5, flyCd: 5,
   slamDown: 30, slamRadius: 5, slamMax: 60, slamMin: 20, slamCd: 6, slamUp: 7.5, slamPush: 6,
-  boltDelay: 0.55, boltRadius: 3.5, bolt: 70, boltRange: 16, boltCount: 4, boltGap: 0.18, ultUp: 13,
+  boltDelay: 0.55, boltRadius: 3.5, bolt: 70, boltRange: 16, boltCount: 4, boltGap: 0.18, ultUp: 15, ultHang: 0.24, ultDown: 36,
   chargeT: 5, chain: 25, chainRange: 7, chainCount: 2, chainBig: 35, chainBigRange: 10, chainBigCount: 4, chainGap: 0.07,
   zapRange: 12, zapTick: 0.2, zap: 8,
 };
@@ -241,8 +242,11 @@ export class MaulKit {
     mv.launch(v.x * 0.5, MAUL.ultUp, v.z * 0.5);
     this._rising = true;
     this._riseT = 0;
+    this._hangT = -1;
     this._ultLanding = true;
-    this.ctx.events.emit('maul:ult', {});
+    this._emitFire('mult', 'THUNDERFALL');
+    const p = mv.position;
+    this.ctx.events.emit('maul:ult', { pos: new THREE.Vector3(p.x, p.y, p.z) });
   }
 
   /* ------------------------------------------------------------ actions */
@@ -313,10 +317,11 @@ export class MaulKit {
 
   _dive(mv) {
     const v = mv.velocity;
-    mv.launch(v.x * 0.4, -MAUL.slamDown, v.z * 0.4);
+    const ult = this._ultLanding;
+    mv.launch(v.x * 0.4, -(ult ? MAUL.ultDown : MAUL.slamDown), v.z * 0.4);
     this.diving = true;
     this.slamLeft = MAUL.slamCd;
-    this.ctx.events.emit('maul:dive', {});
+    this.ctx.events.emit('maul:dive', { ult });
   }
 
   /** this landing is the hammer's doing (a dive, a flight): the player takes no fall damage */
@@ -482,14 +487,22 @@ export class MaulKit {
       this.bolts.splice(i, 1);
       this._strike(b.pos);
     }
-    // THUNDERFALL: the rise turns into the dive at the top
+    // THUNDERFALL: the rise, a beat of hang at the top (the call), then the dive
     if (this._rising) {
       this._riseT += dt;
       const mv = pl?.movement;
       if (!mv || pl.dead) this._rising = false;
-      else if (this._riseT > 0.12 && (mv.velocity.y <= 1 || this._riseT > 0.6)) {
-        this._rising = false;
-        this._dive(mv);
+      else if (this._hangT >= 0) {
+        this._hangT += dt;
+        const v = mv.velocity;
+        v.set(v.x * Math.exp(-dt * 6), 0.35, v.z * Math.exp(-dt * 6)); // held in the air
+        if (this._hangT >= MAUL.ultHang) {
+          this._rising = false;
+          this._dive(mv);
+        }
+      } else if (this._riseT > 0.12 && (mv.velocity.y <= 1.5 || this._riseT > 0.6)) {
+        this._hangT = 0;
+        this.ctx.events.emit('maul:hang', {});
       }
     }
   }
