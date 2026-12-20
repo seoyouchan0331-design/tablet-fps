@@ -165,6 +165,21 @@ SCOPE_PROFILE = [(1660, 0), (1660, 60), (1648, 64), (1648, 88), (1662, 92), (179
 SCOPE_DIAL = (2310, 265, 48)          # the turret knob on its side: centre x, y, radius px
 
 
+KNIFE = {'spk1', 'spk2', 'spk3', 'top_blade', 'top_blade2', 'stk_spike', 'fe_spike', 'sc_spike1', 'sc_spike2', 'guard'}
+FLAT = {'barrel', 'rail', 'trigger', 'mag', 'mag_low'}
+
+
+def carve_px(name, mat):
+    """How far in from the outline a part's top face starts (sheet px; 0 = a flat plate)."""
+    if mat == GLOW or name in FLAT:
+        return 0
+    if name in KNIFE:
+        return 14
+    if name in ('sc_b1', 'sc_b2'):
+        return 10
+    return 30 if mat == BLACK else 22
+
+
 def export(parts, out, sight_y=0.142):
     """Each part as clean polygons in game space: [z, y] outer rings with their holes. The mask is grown 2 px
     (neighbours overlap a little, so no light shows between plates), softened and simplified, so the outline
@@ -183,17 +198,35 @@ def export(parts, out, sight_y=0.142):
         cs, hi = cv2.findContours((g > 127).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
         polys = []
         lift = dy if name in SCOPE_RAISE else 0.0
-        conv = lambda c: [[z, round(y + lift, 5)] for z, y in (to_game(*p[0]) for p in cv2.approxPolyDP(c, 1.8, True))]
+        mm = (g > 127).astype(np.uint8)
+        W = carve_px(name, mat)
+        ics, ihi = [], None
+        if W:
+            dt = cv2.distanceTransform(mm, cv2.DIST_L2, 5)
+            ics, ihi = cv2.findContours((cv2.GaussianBlur((dt >= W).astype(np.uint8) * 255, (0, 0), 1.5) > 127).astype(np.uint8),
+                                        cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+        conv = lambda c, e=1.8: [[z, round(y + lift, 5)] for z, y in (to_game(*p[0]) for p in cv2.approxPolyDP(c, e, True))]
         for i, c in enumerate(cs):
             if hi[0][i][3] != -1 or cv2.contourArea(c) < 150:
                 continue
-            holes = []
+            holes, hole_ids = [], []
             j = hi[0][i][2]
             while j != -1:
                 if cv2.contourArea(cs[j]) >= 120:
-                    holes.append(conv(cs[j]))
+                    holes.append(conv(cs[j])); hole_ids.append(j)
                 j = hi[0][j][0]
-            polys.append({'outer': conv(c), 'holes': holes})
+            # the top face: the part shrunk by its carve width - guns.py raises it and joins it to the outline
+            # with one even slope, a wide chamfer all round (narrow parts come to a knife edge)
+            inner = []
+            if W:
+                for kk, ic in enumerate(ics):
+                    if cv2.contourArea(ic) < 60:
+                        continue
+                    q = ic[0][0]
+                    if cv2.pointPolygonTest(c, (float(q[0]), float(q[1])), False) > 0 and \
+                            not any(cv2.pointPolygonTest(cs[h], (float(q[0]), float(q[1])), False) >= 0 for h in hole_ids if ihi[0][kk][3] == -1):
+                        inner.append(conv(ic, 1.5))
+            polys.append({'outer': conv(c), 'holes': holes, 'inner': inner})
         if polys:
             res['parts'][name] = {'mat': mat, 'polys': polys}
     json.dump(res, open(out, 'w'), separators=(',', ':'))

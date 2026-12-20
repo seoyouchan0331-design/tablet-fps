@@ -2221,10 +2221,13 @@ def fist():
     return parts
 
 # ------------------------------------------------------------- PREYSIGHT --
-def prism(polys, mat, hw, ch, scale=None):
+def prism(polys, mat, hw, ch, scale=None, rim=None):
     """Clean cut plates from traced polygons ([z, y] outer rings with holes): flat faces at +-hw (times scale(z, y)
     where the piece tapers - kept linear, so every face stays a plane), side walls along the outline, a chamfer
-    ch wide all round. Holes go right through."""
+    ch wide all round. Holes go right through. With rim (a fraction of hw) the plate is carved instead: its
+    outline stands at rim*hw and one even slope runs up to its top face at hw (the polygon's 'inner' rings: the
+    part shrunk by its carve width), a wide chamfer all round; where the part is too narrow for a top face it
+    comes to a knife edge."""
     from mathutils import geometry as G, Vector
     out = []
     for pg in polys:
@@ -2233,9 +2236,31 @@ def prism(polys, mat, hw, ch, scale=None):
         for r in rings:
             loops.append(list(range(len(pts), len(pts) + len(r))))
             pts += [tuple(p) for p in r]
-        vs, _, fs, _, _, _ = G.delaunay_2d_cdt([Vector(p) for p in pts], [], loops, 2, 1e-7, True)
+        hs = [rim if rim is not None else 1.0] * len(pts)
+        inner = pg.get('inner', []) if rim is not None else []
+        ipts, iloops = [], []
+        for r in inner:              # the top face's rings close the slope band (even-odd: inside them is left out)
+            iloops.append(list(range(len(ipts), len(ipts) + len(r))))
+            ipts += [tuple(p) for p in r]
+        k0 = len(pts)
+        loops += [[k0 + i for i in lp] for lp in iloops]
+        pts += ipts; hs += [1.0] * len(ipts)
+        vs, _, fs, vo, _, _ = G.delaunay_2d_cdt([Vector(p) for p in pts], [], loops, 2, 1e-7, True)
+        vs = [tuple(p) for p in vs]
+        hv = [max([hs[k] for k in o if k < len(hs)] or [hs[0]]) for o in vo]
+        fs = [list(t) for t in fs]
+        if ipts:                     # the top face itself, welded to the band along its rings
+            tv, _, tf, _, _, _ = G.delaunay_2d_cdt([Vector(p) for p in ipts], [], iloops, 2, 1e-7, True)
+            key = {(round(p[0], 7), round(p[1], 7)): i for i, p in enumerate(vs)}
+            remap = []
+            for p in tv:
+                kk = (round(p[0], 7), round(p[1], 7))
+                if kk not in key:
+                    key[kk] = len(vs); vs.append((p[0], p[1])); hv.append(1.0)
+                remap.append(key[kk])
+            fs += [[remap[i] for i in t] for t in tf]
         m = len(vs)
-        H = [hw * (scale(p[0], p[1]) if scale else 1.0) for p in vs]
+        H = [hw * h * (scale(p[0], p[1]) if scale else 1.0) for p, h in zip(vs, hv)]
         v = [B(h, p[1], p[0]) for p, h in zip(vs, H)] + [B(-h, p[1], p[0]) for p, h in zip(vs, H)]
         f = [list(t) for t in fs] + [[m + i for i in t][::-1] for t in fs]
         use = {}
@@ -2257,16 +2282,22 @@ def prism(polys, mat, hw, ch, scale=None):
 
 # PREYSIGHT: half-widths (m) per traced part, read off the turntable: bone plates stand proud of the black
 # body, glow windows sit 2-3 mm down in it, spikes and blades are thin
-PS_HW = {'brk_top': .013, 'brk_bot': .0128, 'brk_win': .0105, 'brk_plate': .016, 'brk_low': .015, 'spk1': .005,
-         'collar': .015, 'spk2': .005, 'spk3': .005, 'brk_dia': .0154, 'barrel': .0095,
+PS_HW = {'brk_top': .013, 'brk_bot': .0128, 'brk_win': .0098, 'brk_plate': .016, 'brk_low': .015, 'spk1': .005,
+         'collar': .015, 'spk2': .005, 'spk3': .005, 'brk_dia': .0113, 'barrel': .0095,
          'fe_cres': .023, 'fe_spike': .006, 'forend': .020, 'under_fe': .0215, 'fe_belly': .019, 'fe_blade_lo': .022,
-         'fe_b2': .0225, 'fe_b3': .024, 'fe_slot': .0205, 'fe_glow': .0175, 'fe_b4': .0245, 'fe_b6': .022,
-         'seam1': .0275, 'seam2': .0278, 'body': .027, 'skull': .034, 'eye': .0305, 'jaw_glow': .0285,
-         'top_blade': .006, 'top_blade2': .005, 'rcv_glow': .0273, 'mag': .018, 'mag_low': .0192,
+         'fe_b2': .0225, 'fe_b3': .024, 'fe_slot': .0205, 'fe_glow': .0150, 'fe_b4': .0245, 'fe_b6': .022,
+         'seam1': .0200, 'seam2': .0202, 'body': .027, 'skull': .034, 'eye': .0180, 'jaw_glow': .0190,
+         'top_blade': .006, 'top_blade2': .005, 'rcv_glow': .0200, 'mag': .018, 'mag_low': .0192,
          'guard': .010, 'trigger': .003, 'grip': .017, 'stock': .021, 'stk_low': .0195, 'stk_spike': .005,
-         'stk_plate': .0245, 'stk_glow': .0214, 'butt': .0182, 'rail': .010, 'sc_b1': .0195, 'sc_b2': .0205,
+         'stk_plate': .0245, 'stk_glow': .0156, 'butt': .0182, 'rail': .010, 'sc_b1': .0195, 'sc_b2': .0205,
          'sc_line': .0192, 'sc_glow': .0212, 'sc_turret': .0218, 'sc_spike1': .004, 'sc_spike2': .004}
 PS_MAT = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
+# carving: the outline stands at this fraction of the half-width, the top face (preysight_parts.py's carve
+# width in) at full height. Black parts get a low wide chamfer, bone plates a steep one, free spikes and blades
+# a knife edge; glow stays flat, down in the black around it
+PS_CARVE = {'black': 0.72, 'bone': 0.55}
+PS_KNIFE = {'spk1', 'spk2', 'spk3', 'top_blade', 'top_blade2', 'stk_spike', 'fe_spike', 'sc_spike1', 'sc_spike2', 'guard'}
+PS_FLAT = {'barrel', 'rail', 'trigger', 'mag', 'mag_low'}
 PS_CH = {'black': 0.0022, 'bone': 0.0018, 'glow': 0.0006}
 
 
@@ -2287,7 +2318,14 @@ def sniper_preysight():
     for name, pt in P.items():
         if name in moving:
             continue
-        body += prism(pt['polys'], PS_MAT[pt['mat']], PS_HW[name], PS_CH[pt['mat']], taper.get(name))
+        rim = PS_CARVE.get(pt['mat'])
+        if name in PS_KNIFE:
+            rim = 0.3
+        elif name in ('sc_b1', 'sc_b2'):
+            rim = 0.85
+        if name in PS_FLAT:
+            rim = None
+        body += prism(pt['polys'], PS_MAT[pt['mat']], PS_HW[name], PS_CH[pt['mat']], taper.get(name), rim=rim)
     # scope: a turned tube on the rig's sight line, glass in its hood, a turret knob each side
     sc = T['scope']
     ay = sc['axisY']
