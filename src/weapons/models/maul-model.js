@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three';
 import { Assembly, box, rodZ } from '../geometry.js';
+import KATANA from './katana.js';
 
 /** the pistol grip's rake (rad) and the point on its axis the hand closes round */
 export const GRIP_RAKE = -0.32;
@@ -100,36 +101,27 @@ export function maulPart(name = 'lp-maul') {
 export const BLADE_LEN = 0.66;
 export const GUARD_Y = 0.1;
 
-/** KAGEBLADE: one part, always in hand. */
+/**
+ * KAGEBLADE: one part, always in hand. The model is tools/blender/katana.py
+ * (katana.js, in this handle frame): a black ridge-line blade with a red
+ * temper line, a copper collar, a lobed guard with crescent cut-outs, a cord-
+ * wrapped handle over red ray-skin, a pommel cap and a red tassel.
+ */
+const KATANA_SMOOTH = new Set(['cord', 'accent', 'metal']);
 export function bladeBody(name = 'lp-blade') {
   const a = new Assembly(name);
-  // handle: a long dark wrap with orange diamonds peeking through, a dark cap
-  put(a, rodY(0.0135, 0.0135, 0.23, 8), 'lp_dark', { y: -0.015 });
-  for (let i = 0; i < 6; i++) put(a, box(0.02, 0.012, 0.02, 0.001), 'lp_accent', { y: -0.11 + i * 0.036, ry: Math.PI / 4 });
-  put(a, rodY(0.016, 0.014, 0.02, 8), 'lp_metal', { y: -0.135 });
-  // the little bell on its cord under the pommel
-  put(a, box(0.003, 0.03, 0.003, 0), 'lp_accent', { y: -0.16, z: 0.004 });
-  put(a, new THREE.SphereGeometry(0.011, 8, 6), 'lp_copper', { y: -0.18, z: 0.004 });
-  // collar and a square guard with rounded corners
-  put(a, rodY(0.016, 0.016, 0.016, 8), 'lp_copper', { y: GUARD_Y - 0.012 });
-  put(a, box(0.074, 0.01, 0.06, 0.004), 'lp_metal', { y: GUARD_Y });
-  // the blade: a long, slightly curved wedge, black with a red edge line along the front
-  const segs = 8;
-  for (let i = 0; i < segs; i++) {
-    const u0 = i / segs, u1 = (i + 1) / segs;
-    const len = BLADE_LEN / segs;
-    const y = GUARD_Y + 0.008 + (u0 + u1) * 0.5 * BLADE_LEN;
-    const curve = (u) => 0.045 * u * u; // sweeps back toward the tip
-    const z = curve((u0 + u1) / 2);
-    const w = 0.03 * (1 - 0.45 * u1) + 0.004;
-    const tilt = Math.atan2(curve(u1) - curve(u0), len);
-    put(a, box(0.006, len * 1.02, w, 0.0008), 'lp_body', { y, z, rx: tilt });
-    put(a, box(0.0035, len * 1.02, 0.004, 0), 'lp_glow', { y, z: z - w / 2 - 0.0005, rx: tilt });
+  for (const [part, d] of Object.entries(KATANA)) {
+    let g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(d.positions, 3));
+    g.setIndex(d.indices);
+    if (!KATANA_SMOOTH.has(part)) {
+      const flat = g.toNonIndexed(); // hard edges: the blade's ridge, the guard's rim
+      g.dispose();
+      g = flat;
+    }
+    g.computeVertexNormals();
+    put(a, g, d.mat);
   }
-  // the tip: a short point
-  const tip = new THREE.ConeGeometry(0.012, 0.05, 4);
-  tip.scale(0.4, 1, 1);
-  put(a, tip, 'lp_body', { y: GUARD_Y + BLADE_LEN + 0.03, z: 0.045 - 0.006 });
   return a;
 }
 
