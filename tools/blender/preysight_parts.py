@@ -388,19 +388,51 @@ def export(parts, out, sight_y=0.142):
     g2 = lambda pf: [[to_game(x, 0)[0], r / PPM] for x, r in pf]
     res['scope'] = {'axisY': sight_y, 'hood': g2(SCOPE_HOOD), 'tube': g2(SCOPE_TUBE), 'bell': g2(SCOPE_BELL),
                     'dial': [to_game(SCOPE_DIAL[0], 0)[0], to_game(0, SCOPE_DIAL[1])[1] + dy, SCOPE_DIAL[2] / PPM]}
-    res['style'] = style_export(parts, mat, hands, body_parts)
+    res['style'] = style_export(parts, mat, hands, body_parts, {'bone': scb, 'glow': scg, 'spike': scs, 'r': rx[0], 'lift': lift})
     json.dump(res, open(out, 'w'), separators=(',', ':'))
 
 
 # the house style (like GILDED): a black core of a few extruded sections, bone as knife-edged blades on its
 # sides or standing out as fins, glow as thin inlays - every outline simplified to clean straight runs
-CORE_SECTIONS = [(0, 520, .012), (500, 2380, .017), (2360, 3180, .021), (3160, 4080, .017)]
+CORE_SECTIONS = [(0, 520, .012), (520, 2380, .017), (2380, 3180, .021), (3180, 4080, .017)]
+FIN_HW = .0035
+MAG_HW = .012
+# sheet class: (material, lift over the surface it lies on, terraces (erode px, extra lift))
+LAYERS = {2: ('grey', .0010, ()), 3: ('bone', .0016, ((9, .0015), (20, .0013))), 5: ('dred', .0003, ()), 4: ('glow', .0007, ())}
 
 
-def style_export(parts, mat, hands, body_parts):
+def classes(parts):
+    """the side view's material per pixel, read off the sheet: black body, grey metal (bone parts in shadow),
+    light bone, glow, deep red. Which parts are bone comes from the seeds; light vs grey and the red from colour"""
+    im = cv2.imread(SRC)
+    f = cv2.GaussianBlur(im, (0, 0), 1.2).astype(np.float32)
+    V = f.mean(2)
+    rd = f[..., 2] - np.maximum(f[..., 1], f[..., 0])
+    known = np.any([parts[n] > 0 for n in parts if n != 'holes'], axis=0)
+    bg = ~known | (parts['holes'] > 0)
+    glow = (rd > 60) & (f[..., 2] > 150)
+    glow = cv2.morphologyEx(glow.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+    dred = (rd > 35) & (f[..., 2] > 70) & ~glow
+    isb = np.any([parts[n] > 0 for n in parts if SEEDS[n][0] == BONE], axis=0)
+    cls = np.ones(V.shape, np.uint8)
+    cls[isb & (V >= 50)] = 2
+    cls[isb & (V >= 150)] = 3
+    cls[dred] = 5
+    cls[glow] = 4
+    cls[bg] = 0
+    st = np.stack([cv2.GaussianBlur((cls == k).astype(np.float32), (0, 0), 1.5) for k in range(6)])
+    return st.argmax(0).astype(np.uint8)
+
+
+GRIP_HW = .014
+
+
+def style_export(parts, mat, hands, body_parts, scope):
+    """the side view exactly as drawn: the silhouette is a black core (a few flat-sided sections, thin fins where
+    it narrows), every colour region of the sheet a flat plate on it, light bone stepped up in terraces"""
     H, W = parts['body'].shape
     pick = lambda f: np.any([parts[n] > 0 for n in parts if f(n)], axis=0).astype(np.uint8)
-    def poly(m, eps, min_area=250):
+    def poly(m, eps, min_area=250, hole_area=600):
         cs, hi = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
         out = []
         for i, c in enumerate(cs):
@@ -409,51 +441,67 @@ def style_export(parts, mat, hands, body_parts):
             holes = []
             j = hi[0][i][2]
             while j != -1:
-                if cv2.contourArea(cs[j]) >= 600:
+                if cv2.contourArea(cs[j]) >= hole_area:
                     holes.append([to_game(*p[0]) for p in cv2.approxPolyDP(cs[j], eps, True)])
                 j = hi[0][j][0]
             pts = [to_game(*p[0]) for p in cv2.approxPolyDP(c, eps, True)]
             if len(pts) >= 3:
-                cx = float(c[:, 0, 0].mean())
-                out.append({'pts': pts, 'holes': holes, 'x': cx})
+                out.append({'pts': pts, 'holes': holes, 'x': float(c[:, 0, 0].mean())})
         return out
-    U = pick(lambda n: body_parts(n)) | np.any(list(hands.values()), axis=0).astype(np.uint8)
-    U = cv2.morphologyEx(U, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    core = cv2.morphologyEx(U, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
+    cls = classes(parts)
+    magm = cv2.dilate(pick(lambda n: n in ('mag', 'mag_low')), np.ones((3, 3), np.uint8))
+    excl = cv2.dilate(pick(lambda n: n in SCOPE or n.startswith('sc_') or n in ('rail', 'trigger', 'barrel')),
+                      np.ones((3, 3), np.uint8)) | magm
     xs = np.arange(W)[None, :]
-    sec = []
-    for x0, x1, hw in CORE_SECTIONS:
-        m = core * ((xs >= x0) & (xs < x1)).astype(np.uint8)
-        for p in poly(m, 6):
-            sec.append({'pts': p['pts'], 'holes': p['holes'], 'hw': hw})
-    def hw_at(x):
-        return max([hw for x0, x1, hw in CORE_SECTIONS if x0 <= x < x1] or [.015])
-    plates = []
-    # thin black parts that don't fit the core: fins through the middle
-    fins = pick(lambda n: body_parts(n) and mat[n] == BLACK) & (1 - cv2.dilate(core, np.ones((3, 3), np.uint8)))
-    for p in poly(fins, 4, 300):
-        plates.append({'mat': 'black', 'pts': p['pts'], 'cx': 0, 't': .0035, 'e': .0008, 'd': .003})
-    # bone: on the core's sides where it lies on it, a fin where it stands out
-    corec = cv2.dilate(core, np.ones((9, 9), np.uint8))
-    for n in parts:
-        if not body_parts(n) or mat[n] != BONE:
-            continue
-        m = cv2.morphologyEx((parts[n] > 0).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-        for p in poly(m, 4, 300):
-            pm = np.zeros_like(m); cv2.fillPoly(pm, [np.round([[(q[0] + 0.0055) * PPM + 2970, BORE - (q[1] - 0.075) * PPM] for q in p['pts']]).astype(np.int32)], 1)
-            on = (pm & corec).sum() / max(pm.sum(), 1)
-            if on > 0.5:
-                plates.append({'mat': 'bone', 'pts': p['pts'], 'cx': hw_at(p['x']) + .0016, 'side': 1, 't': .0022, 'e': .0006, 'd': .0028})
-            else:
-                plates.append({'mat': 'bone', 'pts': p['pts'], 'cx': 0, 't': .0045, 'e': .0008, 'd': .004})
-    for k, hp in HAND.items():
-        for p in poly(hands[k], 2):
-            plates.append({'mat': 'bone', 'pts': p['pts'], 'holes': p['holes'], 'cx': hw_at(p['x']) + .0018 + .0022 * hp['layer'],
-                           'side': 1, 't': .0024, 'e': .0006, 'd': .0028})
-    # glow: thin inlays on the sides, just proud of the core
-    for p in poly(pick(lambda n: body_parts(n) and mat[n] == GLOW), 3, 120):
-        plates.append({'mat': 'glow', 'pts': p['pts'], 'cx': hw_at(p['x']) + .0004, 'side': 1, 't': .0006, 'e': .0004, 'd': .0006})
-    return {'core': sec, 'plates': plates}
+    yy = np.arange(H)[:, None]
+    def region(sil, hwmap_fn):
+        sil = cv2.morphologyEx(sil, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        core = cv2.morphologyEx(sil, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
+        hwm = hwmap_fn(core)
+        hwm[(sil > 0) & (core == 0)] = FIN_HW
+        sec, plates = [], []
+        for v in sorted(set(np.unique(hwm)) - {0}):
+            for p in poly((hwm == v).astype(np.uint8), 2.0, 150, 300):
+                sec.append({'pts': p['pts'], 'holes': p['holes'], 'hw': float(v), 'bev': .003 if v > .01 else .0012})
+        # colour regions on each width zone; light bone in up to three terraces (the skull's relief)
+        for k, (mname, lift, steps) in LAYERS.items():
+            mk = ((cls == k) & (sil > 0)).astype(np.uint8)
+            for v in sorted(set(np.unique(hwm)) - {0}):
+                m = mk & (hwm == v)
+                if m.sum() < 60:
+                    continue
+                for p in poly(m, 1.5, 60, 80):
+                    plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': float(v) + lift, 'solid': 1})
+                up = lift
+                for er, dz in steps:
+                    me = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1)))
+                    up += dz
+                    for p in poly(me, 1.5, 150, 80):
+                        plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': float(v) + up, 'solid': 1})
+        return sec, plates
+    def body_hw(core):
+        hwm = np.zeros((H, W), np.float32)
+        for x0, x1, hw in CORE_SECTIONS:
+            hwm[(core > 0) & (xs >= x0) & (xs < x1)] = hw
+        hwm[(core > 0) & (xs > 2950) & (xs < 3450) & (yy > 690)] = GRIP_HW
+        return hwm
+    sec, plates = region(((cls > 0) & (excl == 0)).astype(np.uint8), body_hw)
+    msec, mplates = region(((cls > 0) & (magm > 0)).astype(np.uint8), lambda core: (core > 0).astype(np.float32) * MAG_HW)
+    # scope: claws as solid plates through the tube, glow on it, spikes standing up
+    rr = lambda x: float(scope['r'][min(max(int(x), 0), W - 1)]) / PPM
+    # nothing rises over the tube (it would block the view on the way into the scope)
+    yy = np.arange(H)[:, None]
+    ax = SCOPE_AXIS - scope['lift']
+    over = (yy < ax - scope['r'][None, :] - 2).astype(np.uint8)
+    for k in ('bone', 'glow', 'spike'):
+        scope[k] = scope[k] * (1 - over)
+    for p in poly(scope['bone'], 3, 200):
+        plates.append({'mat': 'bone', 'pts': p['pts'], 'cx': rr(p['x']) * 0.95 + .0018, 'solid': 1, 'tube': rr(p['x']) * 0.95})
+    for p in poly(scope['glow'], 2.5, 80):
+        plates.append({'mat': 'glow', 'pts': p['pts'], 'cx': rr(p['x']) * 0.95 + .0006, 'solid': 1, 'tube': rr(p['x']) * 0.95})
+    for p in poly(scope['spike'], 3, 150):
+        plates.append({'mat': 'black', 'pts': p['pts'], 'cx': 0, 't': .003, 'e': .0008, 'd': .0025})
+    return {'core': sec, 'plates': plates, 'mag': {'core': msec, 'plates': mplates}, 'scope': 1, 'axisY': 0.142}
 
 
 if __name__ == '__main__':

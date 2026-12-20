@@ -2277,20 +2277,63 @@ def sniper_preysight():
         def orient(pts, ccw):
             a = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
             return pts if (a > 0) == ccw else pts[::-1]
-        for s in S['core']:
-            o = side(orient(s['pts'], True), 2 * s['hw'], 'lp_body', bevel=0.003, segs=2)
-            for h in s['holes']:
-                cut(o, side(orient(h, True), 2 * s['hw'] + 0.03, 'x'))
-            body.append(o)
-        GM = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
+        GM = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow', 'grey': 'lp_metal', 'dred': 'lp_dark'}
+        def hug(o, p):
+            # a scope piece wraps the round tube: its width follows the tube's curve
+            if 'tube' not in p:
+                return o
+            r = p['tube'] + (p['cx'] - p['tube'])
+            for vv in o.data.vertices:
+                dy = vv.co.z - S['axisY']
+                lim = max(math.sqrt(max(r * r - dy * dy, 0.0)), 0.0006)
+                vv.co.x = math.copysign(min(abs(vv.co.x), lim), vv.co.x)
+            return o
+        def flat_sheet(D, out):
+            for s in D['core']:
+                o = side(orient(s['pts'], True), 2 * s['hw'], 'lp_body', bevel=s.get('bev', 0.003), segs=2)
+                for h in s['holes']:
+                    cut(o, side(orient(h, True), 2 * s['hw'] + 0.03, 'x'))
+                out.append(o)
+            for p in D['plates']:
+                if 'hw2' not in p:
+                    continue
+                # a colour region of the sheet: a flat plate through the body, a hair proud of what it lies on
+                o = side(orient(p['pts'], True), 2 * p['hw2'], GM[p['mat']], bevel=0.0005, segs=1)
+                for h in p['holes']:
+                    cut(o, side(orient(h, True), 2 * p['hw2'] + 0.02, 'x'))
+                out.append(o)
+        flat_sheet(S, body)
+        if 'mag' in S:
+            flat_sheet(S['mag'], mag)
         for p in S['plates']:
-            for sx in ((-1, 1) if p.get('side') else (1,)):
-                o = blade(orient(p['pts'], False), GM[p['mat']], cx=sx * p['cx'], t=p['t'], e=p['e'], d=p['d'])
+            pts = orient(p['pts'], False)
+            if 'hw2' in p:
+                continue
+            if p.get('solid'):
+                # filled through the core: rim sunk just under the surface, spine standing proud
+                c = p['cx']
+                if p['mat'] == 'glow':
+                    # a lit crack: deep red all over, a hot core inset from its rim, standing a little proud
+                    o = side(orient(p['pts'], True), 2 * c, 'lp_dark', bevel=0.0004)
+                    body.append(o)
+                    k = _inset(pts, 0.0009)
+                    a0 = sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))
+                    a1 = sum(k[i][0] * k[i - 1][1] - k[i - 1][0] * k[i][1] for i in range(len(k)))
+                    if a0 * a1 > 0 and abs(a1) > 0.25 * abs(a0):
+                        body.append(hug(side(orient(k, True), 2 * c + 0.0012, 'lp_glow', bevel=0.0005), p))
+                    hug(o, p)
+                    continue
+                # a plain prism, its edges bevelled (a knife-edged blade folds over itself on these winding outlines)
+                o = side(orient(p['pts'], True), 2 * (c + 0.0022), GM[p['mat']], bevel=0.0016, segs=2)
                 for h in p.get('holes', []):
-                    cut(o, side(orient(h, True), 0.01, 'x', cx=sx * p['cx']))
+                    cut(o, side(orient(h, True), 2 * c + 0.02, 'x'))
+                body.append(hug(o, p))
+                continue
+            for sx in ((-1, 1) if p.get('side') else (1,)):
+                o = blade(pts, GM[p['mat']], cx=sx * p['cx'], t=p['t'], e=p['e'], d=p['d'])
                 body.append(o)
     for name, g in T['groups'].items():
-        if S and (name in ('black', 'bone', 'glow') or name.startswith('h_')):
+        if S and (name in ('black', 'bone', 'glow') or name.startswith('h_') or (S.get('scope') and name.startswith('sc_')) or ('mag' in S and name.startswith('mag_'))):
             continue
         (mag if g.get('moving') else body).extend(sculpted(g['polys'], MAT[g['mat']], ang=g.get('ang', 48), bev=g.get('bev', 0), segs=g.get('segs', 1)))
     z0, z1, by, br = T['barrel']
@@ -2305,9 +2348,11 @@ def sniper_preysight():
         o['smooth'] = 30
         body.append(o)
     zf, rl = sc['hood'][0]
-    lens = lathe([(zf - 0.0008, rl * 0.82), (zf + 0.0004, rl * 0.82)], 'lp_glow', ay, seg=24, bevel=0)
-    lens['smooth'] = 60
-    body.append(lens)
+    # the lens: a deep red glass with a hot core, like an eye
+    for mat_, r_, z_ in (('lp_dark', 0.9, 0.0004), ('lp_glow', 0.58, -0.0004)):
+        lens = lathe([(zf - 0.0008 + z_, rl * r_), (zf + z_, rl * r_)], mat_, ay, seg=24, bevel=0)
+        lens['smooth'] = 60
+        body.append(lens)
     # turret knob each side, a red cross on its cap
     dz, dy, dr = sc['dial']
     body.append(rod_x('lp_body', dr, -0.0205, 0.0205, y=dy, z=dz, seg=16, bevel=0.0008))
@@ -2331,11 +2376,11 @@ def sniper_preysight():
     bpy.data.objects.remove(parts['trigger'])
     parts['trigger'] = assemble('trigger', [side([[q[0] - tp[2], q[1] - tp[1]] for q in pg['outer']], 0.006, 'lp_body', bevel=0.0008)
                                             for pg in T['flat']['trigger']])
-    parts['boltHandle'] = assemble('boltHandle', [rod('lp_dark', 0.0085, -0.013, 0.037, seg=12, bevel=0.001),
+    parts['boltHandle'] = assemble('boltHandle', [rod('lp_body', 0.0085, -0.013, 0.037, seg=12, bevel=0.001),
                                                   box('lp_body', 0.034, 0.006, 0.008, x=0.03, y=-0.008, rz=-0.5, bevel=0.001),
                                                   ball('lp_accent_sniper', 0.0088, x=0.046, y=-0.018)])
     bpy.data.objects.remove(parts['bolt'])
-    parts['bolt'] = assemble('bolt', [rod('lp_dark', 0.0085, -0.1, 0.0, y=0.0, seg=12, bevel=0.001)])
+    parts['bolt'] = assemble('bolt', [rod('lp_body', 0.0085, -0.1, 0.0, y=0.0, seg=12, bevel=0.001)])
     return parts
 
 
