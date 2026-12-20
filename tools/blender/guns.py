@@ -2272,7 +2272,26 @@ def sniper_preysight():
     n = RIG['sniper']['nodes']
     MAT = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
     body, mag = [], []
+    S = T.get('style')
+    if S:   # the house style: extruded black core, knife-edged bone blades, glow inlays
+        def orient(pts, ccw):
+            a = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+            return pts if (a > 0) == ccw else pts[::-1]
+        for s in S['core']:
+            o = side(orient(s['pts'], True), 2 * s['hw'], 'lp_body', bevel=0.003, segs=2)
+            for h in s['holes']:
+                cut(o, side(orient(h, True), 2 * s['hw'] + 0.03, 'x'))
+            body.append(o)
+        GM = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
+        for p in S['plates']:
+            for sx in ((-1, 1) if p.get('side') else (1,)):
+                o = blade(orient(p['pts'], False), GM[p['mat']], cx=sx * p['cx'], t=p['t'], e=p['e'], d=p['d'])
+                for h in p.get('holes', []):
+                    cut(o, side(orient(h, True), 0.01, 'x', cx=sx * p['cx']))
+                body.append(o)
     for name, g in T['groups'].items():
+        if S and (name in ('black', 'bone', 'glow') or name.startswith('h_')):
+            continue
         (mag if g.get('moving') else body).extend(sculpted(g['polys'], MAT[g['mat']], ang=g.get('ang', 48), bev=g.get('bev', 0), segs=g.get('segs', 1)))
     z0, z1, by, br = T['barrel']
     body.append(front(octagon(1.9 * br, 2.1 * br, by, k=0.36), z0, z1, 'lp_body', bevel=0.0007))   # an angular barrel, as in the turntable
