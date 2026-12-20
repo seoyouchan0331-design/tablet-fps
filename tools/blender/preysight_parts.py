@@ -1,0 +1,138 @@
+"""
+PREYSIGHT parts, split by hand: every part of the concept side view (ref/preysight_side.png) gets one or
+more seed points placed by hand (sheet pixels) with its name and material; a marker watershed grows each
+part out to the drawn ink lines, so the outlines follow the artist's edges and the material is never
+guessed from brightness.
+  python3 -I tools/blender/preysight_parts.py <overlay.png> [parts.npz]
+"""
+import sys
+import cv2, numpy as np
+
+SRC = __file__.rsplit('/', 1)[0] + '/ref/preysight_side.png'
+BONE, BLACK, GLOW, HOLE = 'bone', 'black', 'glow', 'hole'
+WINDOWS = {'brk_win', 'fe_glow', 'sc_lens', 'eye'}   # lit glass: whole, reflections and all
+
+# name: (material, [(x, y), ...])
+SEEDS = {
+    # ---- muzzle brake ----
+    'brk_top':   (BLACK, [(95, 460), (60, 450)]),
+    'brk_bot':   (BLACK, [(220, 550), (150, 570)]),
+    'brk_win':   (GLOW,  [(170, 497), (300, 490), (385, 488)]),
+    'brk_plate': (BONE,  [(320, 425), (470, 445), (515, 470), (640, 490)]),
+    'brk_low':   (BONE,  [(370, 590), (520, 560)]),
+    'spk1':      (BLACK, [(450, 380), (420, 395)]),
+    'collar':    (BLACK, [(540, 425), (495, 530), (600, 520)]),
+    'spk2':      (BONE,  [(680, 410)]),
+    'spk3':      (BONE,  [(675, 580), (640, 565)]),
+    'brk_dia':   (GLOW,  [(740, 487), (700, 484)]),
+    # ---- barrel, forend ----
+    'barrel':    (BLACK, [(890, 480), (1000, 490), (1100, 480), (1300, 445)]),
+    'fe_cres':   (BONE,  [(1440, 460), (1300, 420), (1300, 545)]),
+    'fe_spike':  (BLACK, [(1030, 625), (950, 618), (1110, 660), (1160, 625), (1230, 690), (1260, 715)]),
+    'forend':    (BLACK, [(1480, 610), (1580, 410), (1680, 385), (1800, 420), (2100, 410), (2100, 630)]),
+    'fe_b2':     (BONE,  [(1580, 580)]),
+    'fe_b3':     (BONE,  [(1730, 570), (1840, 560)]),
+    'fe_glow':   (GLOW,  [(1660, 500), (1710, 505), (1750, 512), (1780, 500), (1820, 495), (1880, 490), (1930, 500)]),
+    'fe_b4':     (BONE,  [(2050, 480), (2130, 480), (2180, 470)]),
+    'fe_b5':     (BONE,  [(1980, 565)]),
+    'fe_b6':     (BONE,  [(2240, 680), (2280, 700)]),
+    'seam1':     (GLOW,  [(2350, 535), (2420, 550)]),
+    'seam2':     (GLOW,  [(2380, 650), (2500, 750)]),
+    'mag':       (BLACK, [(2450, 810), (2400, 750)]),
+    # ---- receiver, skull ----
+    'skull':     (BONE,  [(2520, 440), (2500, 580), (2650, 410), (2680, 550), (2800, 460), (2800, 540)]),
+    'eye':       (GLOW,  [(2650, 500)]),
+    'jaw_glow':  (GLOW,  [(2625, 630)]),
+    'body':      (BLACK, [(2600, 630), (2750, 700), (3200, 520), (2900, 470), (3050, 560), (2300, 470), (2450, 600)]),
+    'top_blade': (BONE,  [(3000, 380), (3120, 350), (2850, 410)]),
+    'top_blade2':(BONE,  [(2900, 357), (2860, 372)]),
+    'rcv_glow':  (GLOW,  [(2950, 515), (2990, 630)]),
+    # ---- trigger guard, grip ----
+    'guard':     (BONE,  [(2800, 730), (2900, 780), (3000, 730), (3050, 630), (3120, 630), (3020, 920), (3150, 1000), (3320, 880)]),
+    'trigger':   (BLACK, [(2980, 660)]),
+    'grip':      (BLACK, [(3170, 800)]),
+    # ---- stock ----
+    'stock':     (BLACK, [(3400, 630), (3400, 410), (3750, 700), (3700, 600), (3620, 730)]),
+    'stk_spike': (BONE,  [(3550, 330), (3530, 340)]),
+    'stk_plate': (BONE,  [(3780, 450), (3660, 430), (3690, 520)]),
+    'stk_glow':  (GLOW,  [(3620, 560), (3660, 650), (3860, 650), (3850, 740), (3730, 680)]),
+    'butt':      (BLACK, [(3950, 550), (3900, 950)]),
+    # ---- scope ----
+    'scope':     (BLACK, [(1814, 229), (1664, 171), (2014, 257), (2171, 257), (2571, 271), (2429, 230)]),
+    'sc_lens':   (GLOW,  [(1736, 250)]),
+    'sc_line':   (GLOW,  [(1850, 287)]),
+    'sc_b1':     (BONE,  [(1936, 279), (1971, 193)]),
+    'sc_turret': (GLOW,  [(2314, 264)]),
+    'sc_spike1': (BLACK, [(2429, 157)]),
+    'sc_b2':     (BONE,  [(2679, 236), (2607, 250)]),
+    'sc_spike2': (BLACK, [(2740, 175)]),
+    'sc_glow':   (GLOW,  [(2654, 289)]),
+    'rail':      (BLACK, [(2171, 350)]),
+    # ---- see-through holes ----
+    'holes':     (HOLE,  [(2220, 600), (2890, 670), (3300, 620), (3000, 820), (2920, 800), (3080, 940), (3150, 455), (3500, 550)]),
+}
+
+
+def split():
+    im = cv2.imread(SRC)
+    f = im.astype(np.float32)
+    V = f.mean(2)
+    Gr = np.hypot(cv2.Sobel(V, cv2.CV_32F, 1, 0), cv2.Sobel(V, cv2.CV_32F, 0, 1))
+    bgc = ((np.abs(V - 185) < 14) & (Gr < 40) & (np.abs(f[..., 2] - f[..., 1]) < 12)).astype(np.uint8)
+    n, lab = cv2.connectedComponents(bgc)
+    border = set(np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])) - {0}
+    bg = np.isin(lab, list(border))
+    markers = np.zeros(V.shape, np.int32)
+    markers[cv2.erode(bg.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0] = 1
+    names = list(SEEDS)
+    for i, name in enumerate(names):
+        for x, y in SEEDS[name][1]:
+            cv2.circle(markers, (x, y), 5, i + 2, -1)
+    ws = cv2.watershed(cv2.bilateralFilter(im, 7, 40, 7), markers.copy())
+    # glow is the one material colour tells apart for sure: keep a glow part only where the sheet is red,
+    # the rest goes to the nearest black/bone part
+    red = (((f[..., 2] - np.maximum(f[..., 1], f[..., 0])) > 30) & (f[..., 2] > 90)).astype(np.uint8)
+    red = cv2.dilate(red, np.ones((3, 3), np.uint8))
+    lost = np.zeros(V.shape, bool)
+    for i, name in enumerate(names):
+        if SEEDS[name][0] == GLOW and name not in WINDOWS:
+            g = ws == i + 2
+            lost |= g & (red == 0)
+            ws[g & (red == 0)] = 0
+    solid = np.isin(ws, [i + 2 for i, nm in enumerate(names) if SEEDS[nm][0] in (BLACK, BONE)])
+    src = np.where(solid, 0, 1).astype(np.uint8)
+    _, near = cv2.distanceTransformWithLabels(src, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    idx = np.zeros(near.max() + 1, np.int32)
+    idx[near[solid]] = ws[solid]
+    ws[lost] = idx[near[lost]]
+    parts = {}
+    for i, name in enumerate(names):
+        m = (ws == i + 2).astype(np.uint8)
+        m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        parts[name] = m
+    return im, parts
+
+
+def overlay(im, parts, out):
+    COL = {BONE: (235, 235, 235), GLOW: (40, 40, 255), HOLE: (255, 200, 0)}
+    rng = np.random.default_rng(3)
+    o = im.copy()
+    fill = np.zeros_like(im)
+    for name, m in parts.items():
+        mat = SEEDS[name][0]
+        c = COL.get(mat) or tuple(int(v) for v in rng.integers(40, 110, 3))
+        fill[m > 0] = c
+    o = cv2.addWeighted(im, 0.35, fill, 0.65, 0)
+    for name, m in parts.items():
+        cs, _ = cv2.findContours(m, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(o, cs, -1, (0, 255, 255) if SEEDS[name][0] == BONE else (0, 200, 0), 2)
+        for x, y in SEEDS[name][1][:1]:
+            cv2.putText(o, name, (x - 20, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 255), 2)
+    cv2.imwrite(out, o)
+
+
+if __name__ == '__main__':
+    im, parts = split()
+    overlay(im, parts, sys.argv[1])
+    if len(sys.argv) > 2:
+        np.savez_compressed(sys.argv[2], **parts)
