@@ -2218,8 +2218,44 @@ def fist():
     parts['slide'] = assemble('slide', plate)
     return parts
 
+# ------------------------------------------------------------- PREYSIGHT --
+def pillow(pc):
+    """One traced chamfer-pillow piece (preysight_trace.py): its face on +x, the mirror on -x, the rim closed."""
+    v = pc['v']; n = len(v)
+    verts = [B(h, y, z) for z, y, h in v] + [B(-h, y, z) for z, y, h in v]
+    faces = [list(t) for t in pc['t']] + [[a + n, c + n, b + n] for a, b, c in pc['t']]
+    for loop in pc['loops']:
+        for i in range(len(loop)):
+            a, b = loop[i], loop[(i + 1) % len(loop)]
+            faces.append([a, b, b + n, a + n])
+    o = mesh_obj('pillow', verts, faces)
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data); bm.free()
+    o['smooth'] = 38
+    return tag(o, pc['mat'], bevel=0)
+
+def sniper_preysight():
+    """PREYSIGHT, from its concept side view (tools/blender/ref/preysight_side.png) and turntable widths.
+    preysight_trace.py turns the silhouette into a black core, bone plates and glow seams, each a
+    chamfer pillow (exact outline, thin rim, 45-degree chamfer, flat face capped per zone); here they are
+    mirrored and closed. Same rig as the sniper."""
+    T = json.load(open(os.path.join(HERE, 'ref', 'preysight.json')))
+    body = [pillow(pc) for pc in T['pieces']]
+    parts = {'body': assemble('body', body)}
+    parts['boltHandle'] = assemble('boltHandle', [rod('lp_dark', 0.0085, -0.013, 0.037, seg=12, bevel=0.001),
+                                                  box('lp_body', 0.034, 0.006, 0.008, x=0.03, y=-0.008, rz=-0.5, bevel=0.001),
+                                                  ball('lp_accent_sniper', 0.0088, x=0.046, y=-0.018)])
+    parts['magazine'] = assemble('magazine', [side([[0.024, 0.006], [0.024, -0.05], [-0.034, -0.05], [-0.034, 0.006]], 0.022, 'lp_body', bevel=0.002)])
+    parts.update(ar_moving(charging=False))
+    bpy.data.objects.remove(parts['bolt'])
+    parts['bolt'] = assemble('bolt', [rod('lp_dark', 0.0085, -0.1, 0.0, y=0.0, seg=12, bevel=0.001)])
+    return parts
+
+
 BUILDERS = {'rifle': rifle, 'smg': smg, 'pistol': pistol, 'shotgun': shotgun, 'sniper': sniper, 'rifle@gilded': rifle_gilded,
-            'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded,
+            'shotgun@gilded': shotgun_gilded, 'sniper@gilded': sniper_gilded, 'sniper@preysight': sniper_preysight,
             'rifle@hellfire': rifle_hellfire, 'lmg': lmg, 'kick': kick, 'rail': rail, 'beam': beam, 'hook': hook, 'twin': twin, 'fist': fist}
 
 # ------------------------------------------------------------- uv + bake --
