@@ -153,82 +153,151 @@ PPM, TX, BORE = 3899.0, 2970, 484
 def to_game(x, y):
     return [round(-0.0055 + (x - TX) / PPM, 5), round(0.075 + (BORE - y) / PPM, 5)]
 
-# the scope tube is turned (guns.py builds it as a lathe from SCOPE_PROFILE), so its black sections are not
-# exported as plates; its bone fins, glows and spikes are, raised with it so its axis meets the rig's sight line
-SCOPE_TUBE = {'sc_hood', 'sc_tube', 'sc_dial', 'sc_tube2', 'sc_bell', 'sc_lens'}
-SCOPE_RAISE = {'sc_b1', 'sc_b2', 'sc_line', 'sc_glow', 'sc_turret', 'sc_spike1', 'sc_spike2'}
+# the scope is turned (guns.py builds it as lathes from these profiles: an eight-sided hood and rear bell, a
+# round tube between), raised so its axis meets the rig's sight line; its bone claws, glows and spikes follow
+SCOPE = {'sc_hood', 'sc_tube', 'sc_dial', 'sc_tube2', 'sc_bell', 'sc_lens'}
 SCOPE_AXIS = 260                      # sheet row of the scope's axis
-# (sheet x, radius px) along the tube, front to back, read off the sheet by hand
-SCOPE_PROFILE = [(1660, 0), (1660, 60), (1648, 64), (1648, 88), (1662, 92), (1790, 92), (1800, 80), (1950, 72), (1960, 48),
-                 (2000, 48), (2000, 70), (2060, 70), (2060, 78), (2100, 78), (2100, 70), (2180, 70), (2180, 76), (2220, 76),
-                 (2220, 70), (2270, 70), (2270, 72), (2360, 72), (2360, 66), (2500, 66), (2510, 72), (2790, 92), (2800, 80), (2800, 0)]
+# (sheet x, radius px), front to back, read off the sheet and the turntable by hand
+SCOPE_HOOD = [(1660, 70), (1648, 70), (1648, 90), (1662, 94), (1790, 94), (1800, 76)]
+SCOPE_TUBE = [(1800, 76), (1950, 72), (1960, 50), (2000, 50), (2000, 70), (2060, 70), (2060, 78), (2100, 78), (2100, 70),
+              (2180, 70), (2180, 76), (2220, 76), (2220, 70), (2270, 70), (2270, 72), (2360, 72), (2360, 66), (2505, 66)]
+SCOPE_BELL = [(2500, 70), (2512, 76), (2780, 92), (2800, 84), (2800, 60)]
 SCOPE_DIAL = (2310, 265, 48)          # the turret knob on its side: centre x, y, radius px
+BODY_SKIP = SCOPE | {'barrel', 'rail', 'trigger', 'mag', 'mag_low'}
+# half-width of the black body along the sheet (x px, m), from the turntable; the stock thins toward its foot
+HW_X = [(0, .011), (300, .014), (700, .014), (800, .010), (1150, .014), (1500, .016), (2300, .020), (2650, .026),
+        (2950, .024), (3150, .017), (3350, .018), (3800, .019), (4080, .017)]
+BONE_PEAK = {'skull': .008, 'fe_cres': .0055, 'stk_plate': .0055}
 
 
-KNIFE = {'spk1', 'spk2', 'spk3', 'top_blade', 'top_blade2', 'stk_spike', 'fe_spike', 'sc_spike1', 'sc_spike2', 'guard'}
-FLAT = {'barrel', 'rail', 'trigger', 'mag', 'mag_low'}
+def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4):
+    """One material group as polygons with a height (half-width, m) at every vertex: the outline, its holes, and a
+    grid of points inside, so guns.py can mesh a smooth curved surface instead of a flat plate."""
+    g = cv2.GaussianBlur(mask * 255, (0, 0), soft)
+    mm = (g > 127).astype(np.uint8)
+    cs, hi = cv2.findContours(mm, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    din = cv2.distanceTransform(mm, cv2.DIST_L2, 5)
+    H, W = mask.shape
+    def at(x, y):
+        x, y = min(max(int(round(x)), 0), W - 1), min(max(int(round(y)), 0), H - 1)
+        return round(float(height[y, x]), 5)
+    def ring(c):
+        return [to_game(x, y) + [at(x, y)] for x, y in (p[0] for p in cv2.approxPolyDP(c, eps, True))]
+    out = []
+    for i, c in enumerate(cs):
+        if hi[0][i][3] != -1 or cv2.contourArea(c) < 150:
+            continue
+        holes, hids = [], []
+        j = hi[0][i][2]
+        while j != -1:
+            if cv2.contourArea(cs[j]) >= 80:
+                holes.append(ring(cs[j])); hids.append(j)
+            j = hi[0][j][0]
+        x0, y0, w, h = cv2.boundingRect(c)
+        pts = []
+        for y in range((y0 // step) * step, y0 + h, step):
+            for x in range((x0 // step) * step + (step // 2 if (y // step) % 2 else 0), x0 + w, step):
+                if 0 <= x < W and 0 <= y < H and din[y, x] >= 42 and cv2.pointPolygonTest(c, (float(x), float(y)), False) > 0 \
+                        and not any(cv2.pointPolygonTest(cs[k], (float(x), float(y)), False) >= 0 for k in hids):
+                    pts.append(to_game(x, y) + [at(x, y)])
+        # two even bands of points just inside the edge, so the rounded shoulder meshes smoothly
+        for lvl in (5, 13, 24, 36):
+            bc, _ = cv2.findContours((din >= lvl).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+            for q in bc:
+                for x, y in (p[0] for p in cv2.approxPolyDP(q, 2.5, True)):
+                    if cv2.pointPolygonTest(c, (float(x), float(y)), False) > 0 and \
+                            not any(cv2.pointPolygonTest(cs[k], (float(x), float(y)), False) >= 0 for k in hids):
+                        pts.append(to_game(x, y) + [at(x, y)])
+        out.append({'outer': ring(c), 'holes': holes, 'pts': pts})
+    return out
 
 
-def carve_px(name, mat):
-    """How far in from the outline a part's top face starts (sheet px; 0 = a flat plate)."""
-    if mat == GLOW or name in FLAT:
-        return 0
-    if name in KNIFE:
-        return 14
-    if name in ('sc_b1', 'sc_b2'):
-        return 10
-    return 30 if mat == BLACK else 22
+def prof(t, rim=0.18):
+    """the body's shoulder: rim at the edge, rounding up to full width at t = 1"""
+    t = np.clip(t, 0, 1)
+    return rim + (1 - rim) * (1 - (1 - t) ** 2)
 
 
 def export(parts, out, sight_y=0.142):
-    """Each part as clean polygons in game space: [z, y] outer rings with their holes. The mask is grown 2 px
-    (neighbours overlap a little, so no light shows between plates), softened and simplified, so the outline
-    is the artist's ink line without pixel steps."""
+    """The gun as sculpted groups in game space. The black body is one continuous mass: its half-width rises from
+    the silhouette with a rounded shoulder (never thicker than its local width allows, so spikes stay thin) to the
+    turntable's width at each place. Bone plates ride on it as armour, thicker toward their middle; glow sits in
+    a shallow groove. Moving parts and the scope are kept apart for guns.py."""
     import json
+    H, W = parts['body'].shape
+    mat = {n: SEEDS[n][0] for n in parts}
+    pick = lambda f: np.any([parts[n] > 0 for n in parts if f(n)], axis=0).astype(np.uint8)
+    k5 = np.ones((5, 5), np.uint8)
+    body_parts = lambda n: n not in BODY_SKIP and not n.startswith('sc_') and mat[n] != HOLE
+    U = cv2.dilate(pick(lambda n: body_parts(n) or n == 'barrel'), k5)
+    U = (cv2.GaussianBlur(U * 255, (0, 0), 3) > 127).astype(np.uint8)
+    dt = cv2.distanceTransform(U, cv2.DIST_L2, 5)
+    xs = np.arange(W)
+    hwx = np.interp(xs, [a for a, _ in HW_X], [b for _, b in HW_X])[None, :].repeat(H, 0)
+    yy = np.arange(H)[:, None].repeat(W, 1)
+    stock = (xs[None, :] > 3300)
+    hwx = np.where(stock, hwx * (1 - 0.5 * np.clip((yy - 450) / 600, 0, 1)), hwx)
+    hwx = cv2.GaussianBlur(hwx.astype(np.float32), (0, 0), 25)
+    # local width: the deepest point of the shape nearby. A part is never thicker than 1.2x its own half-height
+    # and rounds over across that half-height, so the body is a full rounded slab and spikes stay thin blades
+    Lw = cv2.GaussianBlur(cv2.dilate(dt, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (51, 51))), (0, 0), 6)
+    B = np.minimum(hwx, 1.2 * Lw / PPM + 0.0004) * prof(dt / np.maximum(0.8 * Lw, 4))
+    B = cv2.GaussianBlur(B.astype(np.float32), (0, 0), 2.0)
+    black = pick(lambda n: body_parts(n) and mat[n] == BLACK)
+    bone = pick(lambda n: body_parts(n) and mat[n] == BONE)
+    glow = pick(lambda n: body_parts(n) and mat[n] == GLOW)
+    # bone: armour on the body, an edge 0.8 mm proud, thickening inward (never more than a quarter of its width)
+    bm = cv2.dilate(bone, k5)
+    dtb = cv2.distanceTransform(bm, cv2.DIST_L2, 5)
+    peak = np.full((H, W), .0045, np.float32)
+    for n, v in BONE_PEAK.items():
+        peak[cv2.dilate(parts[n], np.ones((25, 25), np.uint8)) > 0] = v
+    peak = cv2.GaussianBlur(peak, (0, 0), 6)
+    T = np.minimum(0.0015 + (peak - 0.0015) * np.clip(dtb / 16, 0, 1), 0.0015 + 0.25 * dtb / PPM)
+    under = cv2.GaussianBlur(bm.astype(np.float32), (0, 0), 3)      # the body dips a little under its armour
+    gm = cv2.dilate(glow, k5)
+    res = {'groups': {
+        'black': {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(black | bone, k5) & (1 - cv2.erode(glow, np.ones((3, 3), np.uint8))), B - 0.002 * under, step=14)},
+        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + T, soft=2.5)},
+        'glow': {'mat': GLOW, 'polys': sculpt(None, gm, np.maximum(B - 0.0012, 0.0005))},
+    }}
+    # magazine: its own little body
+    Um = cv2.dilate(pick(lambda n: n in ('mag', 'mag_low')), k5)
+    dm = cv2.distanceTransform(Um, cv2.DIST_L2, 5)
+    Bm = (0.017 * prof(dm / 30)).astype(np.float32)
+    res['groups']['mag_black'] = {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(parts['mag'], k5), Bm), 'moving': 'magazine'}
+    ml = cv2.dilate(parts['mag_low'], k5)
+    res['groups']['mag_bone'] = {'mat': BONE, 'polys': sculpt(None, ml, Bm + np.minimum(0.003, 0.0008 + 0.25 * cv2.distanceTransform(ml, cv2.DIST_L2, 5) / PPM)), 'moving': 'magazine'}
+    # scope: claws and glows hug the turned tube (radius r(x) about its axis), spikes stand up as thin blades
     dy = sight_y - (0.075 + (BORE - SCOPE_AXIS) / PPM)
-    res = {'parts': {}, 'scope': {'axisY': sight_y, 'profile': [[to_game(x, 0)[0], r / PPM] for x, r in SCOPE_PROFILE],
-                                  'dial': [to_game(SCOPE_DIAL[0], 0)[0], to_game(0, SCOPE_DIAL[1])[1] + dy, SCOPE_DIAL[2] / PPM]},
-           'scopeRaise': dy}
-    k = np.ones((5, 5), np.uint8)
-    for name, m in parts.items():
-        mat = SEEDS[name][0]
-        if mat == HOLE or name in SCOPE_TUBE:
-            continue
-        g = cv2.GaussianBlur(cv2.dilate(m * 255, k), (0, 0), 1.6)
-        cs, hi = cv2.findContours((g > 127).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-        polys = []
-        lift = dy if name in SCOPE_RAISE else 0.0
-        mm = (g > 127).astype(np.uint8)
-        W = carve_px(name, mat)
-        ics, ihi = [], None
-        if W:
-            dt = cv2.distanceTransform(mm, cv2.DIST_L2, 5)
-            ics, ihi = cv2.findContours((cv2.GaussianBlur((dt >= W).astype(np.uint8) * 255, (0, 0), 1.5) > 127).astype(np.uint8),
-                                        cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-        conv = lambda c, e=1.8: [[z, round(y + lift, 5)] for z, y in (to_game(*p[0]) for p in cv2.approxPolyDP(c, e, True))]
-        for i, c in enumerate(cs):
-            if hi[0][i][3] != -1 or cv2.contourArea(c) < 150:
-                continue
-            holes, hole_ids = [], []
-            j = hi[0][i][2]
-            while j != -1:
-                if cv2.contourArea(cs[j]) >= 120:
-                    holes.append(conv(cs[j])); hole_ids.append(j)
-                j = hi[0][j][0]
-            # the top face: the part shrunk by its carve width - guns.py raises it and joins it to the outline
-            # with one even slope, a wide chamfer all round (narrow parts come to a knife edge)
-            inner = []
-            if W:
-                for kk, ic in enumerate(ics):
-                    if cv2.contourArea(ic) < 60:
-                        continue
-                    q = ic[0][0]
-                    if cv2.pointPolygonTest(c, (float(q[0]), float(q[1])), False) > 0 and \
-                            not any(cv2.pointPolygonTest(cs[h], (float(q[0]), float(q[1])), False) >= 0 for h in hole_ids if ihi[0][kk][3] == -1):
-                        inner.append(conv(ic, 1.5))
-            polys.append({'outer': conv(c), 'holes': holes, 'inner': inner})
-        if polys:
-            res['parts'][name] = {'mat': mat, 'polys': polys}
+    prof_x = sorted({p for p in SCOPE_HOOD + SCOPE_TUBE + SCOPE_BELL})
+    rx = np.interp(xs, [a for a, _ in prof_x], [b for _, b in prof_x])[None, :].repeat(H, 0)
+    surf = np.sqrt(np.clip((0.95 * rx) ** 2 - (yy - SCOPE_AXIS) ** 2, 0, None)) / PPM
+    lift = int(round(dy * PPM))
+    def raised(m):                     # the scope's pieces move up with it (in sheet px)
+        return np.roll(m, -lift, axis=0)
+    scb = raised(cv2.dilate(pick(lambda n: n in ('sc_b1', 'sc_b2')), k5))
+    surf_r = raised(surf.astype(np.float32))
+    dsb = cv2.distanceTransform(scb, cv2.DIST_L2, 5)
+    res['groups']['sc_bone'] = {'mat': BONE, 'polys': sculpt(None, scb, surf_r + np.minimum(0.0035, 0.0008 + 0.3 * dsb / PPM), eps=2.6, soft=3.5)}
+    scg = raised(cv2.dilate(pick(lambda n: n in ('sc_line', 'sc_glow')), np.ones((3, 3), np.uint8)))
+    res['groups']['sc_glow'] = {'mat': GLOW, 'polys': sculpt(None, scg, surf_r + 0.0006)}
+    scs = raised(cv2.dilate(pick(lambda n: n in ('sc_spike1', 'sc_spike2')), k5))
+    res['groups']['sc_black'] = {'mat': BLACK, 'polys': sculpt(None, scs, np.minimum(0.004, 0.6 * cv2.distanceTransform(scs, cv2.DIST_L2, 5) / PPM + 0.0004).astype(np.float32))}
+    # flat cut pieces (rail, trigger) and the round barrel
+    flat = {}
+    for n in ('rail', 'trigger'):
+        flat[n] = [{'outer': [r[:2] for r in pg['outer']], 'holes': [[q[:2] for q in h] for h in pg['holes']]}
+                   for pg in sculpt(None, cv2.dilate(parts[n], np.ones((3, 3), np.uint8)), B)]
+    ys_, xs_ = np.nonzero(parts['barrel'])
+    res['flat'] = flat
+    cols = [np.nonzero(parts['barrel'][:, x])[0] for x in range(xs_.min() + 20, xs_.max() - 20, 10)]
+    hh = np.median([c.max() - c.min() for c in cols if len(c)]) / 2
+    yc = np.median([(c.max() + c.min()) / 2 for c in cols if len(c)])
+    res['barrel'] = [to_game(xs_.min(), 0)[0], to_game(xs_.max() + 40, 0)[0], to_game(0, yc)[1], hh / PPM]
+    g2 = lambda pf: [[to_game(x, 0)[0], r / PPM] for x, r in pf]
+    res['scope'] = {'axisY': sight_y, 'hood': g2(SCOPE_HOOD), 'tube': g2(SCOPE_TUBE), 'bell': g2(SCOPE_BELL),
+                    'dial': [to_game(SCOPE_DIAL[0], 0)[0], to_game(0, SCOPE_DIAL[1])[1] + dy, SCOPE_DIAL[2] / PPM]}
     json.dump(res, open(out, 'w'), separators=(',', ':'))
 
 

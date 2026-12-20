@@ -2221,13 +2221,9 @@ def fist():
     return parts
 
 # ------------------------------------------------------------- PREYSIGHT --
-def prism(polys, mat, hw, ch, scale=None, rim=None):
-    """Clean cut plates from traced polygons ([z, y] outer rings with holes): flat faces at +-hw (times scale(z, y)
-    where the piece tapers - kept linear, so every face stays a plane), side walls along the outline, a chamfer
-    ch wide all round. Holes go right through. With rim (a fraction of hw) the plate is carved instead: its
-    outline stands at rim*hw and one even slope runs up to its top face at hw (the polygon's 'inner' rings: the
-    part shrunk by its carve width), a wide chamfer all round; where the part is too narrow for a top face it
-    comes to a knife edge."""
+def sculpted(polys, mat, smooth=0):
+    """A sculpted group from preysight_parts.py: outline, holes and inner points each carry a half-width; the
+    surface is meshed through them and mirrored, so it curves the way the heights say (smooth-shaded)."""
     from mathutils import geometry as G, Vector
     out = []
     for pg in polys:
@@ -2235,124 +2231,87 @@ def prism(polys, mat, hw, ch, scale=None, rim=None):
         pts, loops = [], []
         for r in rings:
             loops.append(list(range(len(pts), len(pts) + len(r))))
-            pts += [tuple(p) for p in r]
-        hs = [rim if rim is not None else 1.0] * len(pts)
-        inner = pg.get('inner', []) if rim is not None else []
-        ipts, iloops = [], []
-        for r in inner:              # the top face's rings close the slope band (even-odd: inside them is left out)
-            iloops.append(list(range(len(ipts), len(ipts) + len(r))))
-            ipts += [tuple(p) for p in r]
-        k0 = len(pts)
-        loops += [[k0 + i for i in lp] for lp in iloops]
-        pts += ipts; hs += [1.0] * len(ipts)
-        vs, _, fs, vo, _, _ = G.delaunay_2d_cdt([Vector(p) for p in pts], [], loops, 2, 1e-7, True)
-        vs = [tuple(p) for p in vs]
-        hv = [max([hs[k] for k in o if k < len(hs)] or [hs[0]]) for o in vo]
-        fs = [list(t) for t in fs]
-        if ipts:                     # the top face itself, welded to the band along its rings
-            tv, _, tf, _, _, _ = G.delaunay_2d_cdt([Vector(p) for p in ipts], [], iloops, 2, 1e-7, True)
-            key = {(round(p[0], 7), round(p[1], 7)): i for i, p in enumerate(vs)}
-            remap = []
-            for p in tv:
-                kk = (round(p[0], 7), round(p[1], 7))
-                if kk not in key:
-                    key[kk] = len(vs); vs.append((p[0], p[1])); hv.append(1.0)
-                remap.append(key[kk])
-            fs += [[remap[i] for i in t] for t in tf]
+            pts += r
+        nr = len(pts)
+        pts += pg['pts']
+        vs, _, fs, vo, _, _ = G.delaunay_2d_cdt([Vector(p[:2]) for p in pts], [], loops, 2, 1e-7, True)
+        hv = [max([pts[k][2] for k in o if k < len(pts)] or [pts[0][2]]) for o in vo]
         m = len(vs)
-        H = [hw * h * (scale(p[0], p[1]) if scale else 1.0) for p, h in zip(vs, hv)]
-        v = [B(h, p[1], p[0]) for p, h in zip(vs, H)] + [B(-h, p[1], p[0]) for p, h in zip(vs, H)]
-        f = [list(t) for t in fs] + [[m + i for i in t][::-1] for t in fs]
         use = {}
-        for t in fs:                  # walls on the boundary: edges only one triangle uses
-            for k in range(len(t)):
-                a, b = t[k], t[(k + 1) % len(t)]
-                use[(min(a, b), max(a, b))] = use.get((min(a, b), max(a, b)), 0) + 1
         for t in fs:
-            for k in range(len(t)):
-                a, b = t[k], t[(k + 1) % len(t)]
-                if use[(min(a, b), max(a, b))] == 1:
+            for k in range(3):
+                e = tuple(sorted((t[k], t[(k + 1) % 3])))
+                use[e] = use.get(e, 0) + 1
+        # even out the sampled heights: a few passes of averaging with neighbours, the outline held
+        nb = [set() for _ in range(m)]
+        for a, b in use:
+            nb[a].add(b); nb[b].add(a)
+        edge = {i for e, c in use.items() if c == 1 for i in e}
+        for _ in range(smooth):
+            hv = [h if i in edge or not nb[i] else 0.5 * h + 0.5 * sum(hv[j] for j in nb[i]) / len(nb[i]) for i, h in enumerate(hv)]
+        v = [B(h, p[1], p[0]) for p, h in zip(vs, hv)] + [B(-h, p[1], p[0]) for p, h in zip(vs, hv)]
+        f = [list(t) for t in fs] + [[m + i for i in t][::-1] for t in fs]
+        for t in fs:
+            for k in range(3):
+                a, b = t[k], t[(k + 1) % 3]
+                if use[tuple(sorted((a, b)))] == 1:
                     f.append([b, a, m + a, m + b])
-        o = tag(mesh_obj('prism', v, f), mat, bevel=ch, segs=1, angle=30)
-        o['smooth'] = 20
+        o = tag(mesh_obj('sculpt', v, f), mat, bevel=0)
+        o['smooth'] = 48
         o['capx'] = 1
         out.append(o)
     return out
 
 
-# PREYSIGHT: half-widths (m) per traced part, read off the turntable: bone plates stand proud of the black
-# body, glow windows sit 2-3 mm down in it, spikes and blades are thin
-PS_HW = {'brk_top': .013, 'brk_bot': .0128, 'brk_win': .0098, 'brk_plate': .016, 'brk_low': .015, 'spk1': .005,
-         'collar': .015, 'spk2': .005, 'spk3': .005, 'brk_dia': .0113, 'barrel': .0095,
-         'fe_cres': .023, 'fe_spike': .006, 'forend': .020, 'under_fe': .0215, 'fe_belly': .019, 'fe_blade_lo': .022,
-         'fe_b2': .0225, 'fe_b3': .024, 'fe_slot': .0205, 'fe_glow': .0150, 'fe_b4': .0245, 'fe_b6': .022,
-         'seam1': .0200, 'seam2': .0202, 'body': .027, 'skull': .034, 'eye': .0180, 'jaw_glow': .0190,
-         'top_blade': .006, 'top_blade2': .005, 'rcv_glow': .0200, 'mag': .018, 'mag_low': .0192,
-         'guard': .010, 'trigger': .003, 'grip': .017, 'stock': .021, 'stk_low': .0195, 'stk_spike': .005,
-         'stk_plate': .0245, 'stk_glow': .0156, 'butt': .0182, 'rail': .010, 'sc_b1': .0195, 'sc_b2': .0205,
-         'sc_line': .0192, 'sc_glow': .0212, 'sc_turret': .0218, 'sc_spike1': .004, 'sc_spike2': .004}
-PS_MAT = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
-# carving: the outline stands at this fraction of the half-width, the top face (preysight_parts.py's carve
-# width in) at full height. Black parts get a low wide chamfer, bone plates a steep one, free spikes and blades
-# a knife edge; glow stays flat, down in the black around it
-PS_CARVE = {'black': 0.72, 'bone': 0.55}
-PS_KNIFE = {'spk1', 'spk2', 'spk3', 'top_blade', 'top_blade2', 'stk_spike', 'fe_spike', 'sc_spike1', 'sc_spike2', 'guard'}
-PS_FLAT = {'barrel', 'rail', 'trigger', 'mag', 'mag_low'}
-PS_CH = {'black': 0.0022, 'bone': 0.0018, 'glow': 0.0006}
-
-
 def sniper_preysight():
-    """PREYSIGHT, from its concept side view (tools/blender/ref/preysight_side.png): preysight_parts.py splits the
-    sheet into hand-seeded parts (bone, black, glow) and exports each outline; here every part is a clean cut
-    plate at its own thickness, the scope a turned tube. Same rig as the sniper."""
+    """PREYSIGHT, from its concept side view (tools/blender/ref/preysight_side.png) and turntable: preysight_parts.py
+    splits the sheet into hand-seeded parts and sculpts them - one rounded black body, bone armour on it, glow in
+    grooves - and here they are meshed. The scope is turned: eight-sided hood and bell, round tube. Same rig as
+    the sniper."""
     T = json.load(open(os.path.join(HERE, 'ref', 'preysight_parts.json')))
-    P = T['parts']
     n = RIG['sniper']['nodes']
-    # the stock narrows toward its foot (68 -> 28 px end-on), the forend toward the muzzle
-    stock = lambda z, y: 0.45 + 0.55 * min(max((y + 0.08) / 0.25, 0.0), 1.0)
-    fore = lambda z, y: 1.0 - 0.25 * min(max((-0.18 - z) / 0.26, 0.0), 1.0)
-    taper = {k: stock for k in ('stock', 'stk_low', 'stk_plate', 'stk_glow', 'butt')}
-    taper.update({k: fore for k in P if k.startswith('fe_') or k in ('forend', 'under_fe')})
-    moving = {'mag', 'mag_low', 'trigger'}
-    body = []
-    for name, pt in P.items():
-        if name in moving:
-            continue
-        rim = PS_CARVE.get(pt['mat'])
-        if name in PS_KNIFE:
-            rim = 0.3
-        elif name in ('sc_b1', 'sc_b2'):
-            rim = 0.85
-        if name in PS_FLAT:
-            rim = None
-        body += prism(pt['polys'], PS_MAT[pt['mat']], PS_HW[name], PS_CH[pt['mat']], taper.get(name), rim=rim)
-    # scope: a turned tube on the rig's sight line, glass in its hood, a turret knob each side
+    MAT = {'black': 'lp_body', 'bone': 'lp_accent_sniper', 'glow': 'lp_glow'}
+    body, mag = [], []
+    for name, g in T['groups'].items():
+        (mag if g.get('moving') else body).extend(sculpted(g['polys'], MAT[g['mat']]))
+    z0, z1, by, br = T['barrel']
+    body.append(rod('lp_body', br, z0, z1, y=by, seg=12, bevel=0.0008))
+    for pg in T['flat']['rail']:
+        body.append(side(pg['outer'], 0.02, 'lp_body', bevel=0.0012))
+    # scope: hood and rear bell eight-sided (flats on top), the tube round, a big lens in the hood
     sc = T['scope']
     ay = sc['axisY']
-    prof = [(z, r) for z, r in sc['profile'] if r > 0]
-    body.append(lathe(prof, 'lp_body', ay, seg=16, bevel=0.0008))
-    z0 = prof[0][0]
-    body.append(lathe([(z0 - 0.0012, 0.0148), (z0 + 0.0002, 0.0148)], 'lp_glow', ay, seg=16, bevel=0))
+    for key, seg in (('hood', 8), ('tube', 16), ('bell', 8)):
+        o = lathe([tuple(p) for p in sc[key]], 'lp_body', ay, seg=seg, bevel=0.0008)
+        o['smooth'] = 30
+        body.append(o)
+    zf, rl = sc['hood'][0]
+    lens = lathe([(zf - 0.0008, rl * 0.82), (zf + 0.0004, rl * 0.82)], 'lp_glow', ay, seg=24, bevel=0)
+    lens['smooth'] = 60
+    body.append(lens)
+    # turret knob each side, a red cross on its cap
     dz, dy, dr = sc['dial']
-    body.append(rod_x('lp_body', dr, -0.0215, 0.0215, y=dy, z=dz, seg=16, bevel=0.0008))
-    # posts from the rail up to the raised tube
+    body.append(rod_x('lp_body', dr, -0.0205, 0.0205, y=dy, z=dz, seg=16, bevel=0.0008))
+    for sx in (-1, 1):
+        body.append(box('lp_glow', 0.0012, dr * 1.1, dr * 0.22, x=sx * 0.0206, y=dy, z=dz, bevel=0))
+        body.append(box('lp_glow', 0.0012, dr * 0.22, dr * 1.1, x=sx * 0.0206, y=dy, z=dz, bevel=0))
     for z in (-0.23, -0.15):
         body.append(box('lp_body', 0.012, 0.012, 0.016, y=ay - 0.022, z=z, bevel=0.001))
     parts = {'body': assemble('body', body)}
-    # magazine (frame: magSeat) and trigger (frame: triggerPivot), traced like the rest
+    # magazine (frame: magSeat) and trigger (frame: triggerPivot)
     sp, srx = n['magSeat']['pos'], n['magSeat']['rot'][0]
     cr, sr = math.cos(srx), math.sin(srx)
-    seat = lambda q: [(q[0] - sp[2]) * cr - (q[1] - sp[1]) * sr, (q[1] - sp[1]) * cr + (q[0] - sp[2]) * sr]
-    local = lambda polys, f: [{'outer': [f(q) for q in pg['outer']], 'holes': [[f(q) for q in h] for h in pg['holes']]} for pg in polys]
-    mag = []
-    for name in ('mag', 'mag_low'):
-        mag += prism(local(P[name]['polys'], seat), PS_MAT[P[name]['mat']], PS_HW[name], PS_CH[P[name]['mat']])
+    for o in mag:
+        for vv in o.data.vertices:
+            gx, gy, gz = vv.co.x, vv.co.z, -vv.co.y
+            ly, lz = gy - sp[1], gz - sp[2]
+            vv.co = B(gx, ly * cr + lz * sr, lz * cr - ly * sr)
     parts['magazine'] = assemble('magazine', mag)
     tp = n['triggerPivot']['pos']
     parts.update(ar_moving(charging=False))
     bpy.data.objects.remove(parts['trigger'])
-    parts['trigger'] = assemble('trigger', prism(local(P['trigger']['polys'], lambda q: [q[0] - tp[2], q[1] - tp[1]]),
-                                                 'lp_body', PS_HW['trigger'], 0.0008))
+    parts['trigger'] = assemble('trigger', [side([[q[0] - tp[2], q[1] - tp[1]] for q in pg['outer']], 0.006, 'lp_body', bevel=0.0008)
+                                            for pg in T['flat']['trigger']])
     parts['boltHandle'] = assemble('boltHandle', [rod('lp_dark', 0.0085, -0.013, 0.037, seg=12, bevel=0.001),
                                                   box('lp_body', 0.034, 0.006, 0.008, x=0.03, y=-0.008, rz=-0.5, bevel=0.001),
                                                   ball('lp_accent_sniper', 0.0088, x=0.046, y=-0.018)])
