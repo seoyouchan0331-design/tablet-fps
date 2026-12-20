@@ -219,11 +219,39 @@ def hand_mask(hp, shape):
     return m
 
 
-def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4, bands=(5, 13, 24, 36)):
+def circ_smooth(p, sig):
+    """gaussian smoothing along a closed ring of points (n, d)"""
+    r = max(1, int(3 * sig))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sig) ** 2)
+    k /= k.sum()
+    pp = np.concatenate([p[-r:], p, p[:r]])
+    return np.stack([np.convolve(pp[:, j], k, 'valid') for j in range(p.shape[1])], 1)
+
+
+def clean_outline(p, k=6):
+    n = len(p)
+    if n < 16:
+        return p
+    a = p[(np.arange(n) - k) % n] - p
+    b = p[(np.arange(n) + k) % n] - p
+    cos = (a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-9)
+    tip = np.nonzero(cos > -0.3)[0]                     # the edge turns sharper than ~107 degrees here
+    if len(tip):
+        d = np.abs(np.arange(n)[:, None] - tip[None, :])
+        d = np.minimum(d, n - d).min(1)
+    else:
+        d = np.full(n, 99)
+    w = np.clip(d / k, 0, 1)[:, None]
+    return circ_smooth(p, 1.0) * (1 - w) + circ_smooth(p, 3.5) * w
+
+
+def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4, bands=(5, 13, 24, 36), close=0):
     """One material group as polygons with a height (half-width, m) at every vertex: the outline, its holes, and a
     grid of points inside, so guns.py can mesh a smooth curved surface instead of a flat plate."""
     g = cv2.GaussianBlur(mask * 255, (0, 0), soft)
     mm = (g > 127).astype(np.uint8)
+    if close:   # no nicks in the edge
+        mm = cv2.morphologyEx(mm, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close, close)))
     cs, hi = cv2.findContours(mm, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
     din = cv2.distanceTransform(mm, cv2.DIST_L2, 5)
     H, W = mask.shape
@@ -231,7 +259,14 @@ def sculpt(m_all, mask, height, step=10, eps=1.8, soft=1.4, bands=(5, 13, 24, 36
         x, y = min(max(int(round(x)), 0), W - 1), min(max(int(round(y)), 0), H - 1)
         return round(float(height[y, x]), 5)
     def ring(c):
-        return [to_game(x, y) + [at(x, y)] for x, y in (p[0] for p in cv2.approxPolyDP(c, eps, True))]
+        # the pixel outline made clean: pixel steps smoothed away along the edge, tips (sharp turns) kept where
+        # they are, then the depth along the edge evened out so the rim doesn't wobble
+        q = clean_outline(c[:, 0, :].astype(np.float64))
+        q = cv2.approxPolyDP(q.astype(np.float32).reshape(-1, 1, 2), min(eps, 0.8), True)[:, 0, :]
+        hs = np.array([at(x, y) for x, y in q])
+        if len(hs) > 6:
+            hs = np.minimum(hs, circ_smooth(hs[:, None], 1.5)[:, 0] + 0.0003)
+        return [to_game(float(x), float(y)) + [round(float(h), 5)] for (x, y), h in zip(q, hs)]
     out = []
     for i, c in enumerate(cs):
         if hi[0][i][3] != -1 or cv2.contourArea(c) < 150:
@@ -308,7 +343,7 @@ def export(parts, out, sight_y=0.142):
     gm = cv2.dilate(glow, k5)
     res = {'groups': {
         'black': {'mat': BLACK, 'polys': sculpt(None, cv2.dilate(black | bone | hand_all, k5) & (1 - cv2.erode(glow, np.ones((3, 3), np.uint8))), B - 0.002 * under, step=14, bands=(4, 10, 18, 28, 38))},
-        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + T, soft=2.5, bands=(4, 10, 18, 28, 38))},
+        'bone': {'mat': BONE, 'polys': sculpt(None, bm, B + T, soft=2.5, bands=(4, 10, 18, 28, 38), close=7)},
         'glow': {'mat': GLOW, 'polys': sculpt(None, gm, np.maximum(B - 0.0012, 0.0005))},
     }}
     for k, hp in HAND.items():
