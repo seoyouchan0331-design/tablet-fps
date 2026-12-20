@@ -14,8 +14,10 @@
  *   SKILL 2 (T) KAGETSUKI: hold to draw it out (0.25..0.8 s), let go: a huge
  *               black-red crescent flies 34 m, through everyone (70..130)
  *   ULT (G)     MUEIKEN: focus. For up to 5 s every enemy in view gets a mark
- *               that grows (25 + 110 / s, up to 260). FIRE (or G, or time)
- *               draws: one flash, the blade is sheathed, every mark bursts
+ *               that grows (25 + 150 / s, up to 260). FIRE (or G, or time)
+ *               draws: one flash, the blade is sheathed, every mark bursts.
+ *               Not a sitting duck: shots from the front are turned away for
+ *               the whole focus + draw, you move at 90 %, GALE STEP still works
  *   PASSIVE     the host gives back 20 % of blade damage dealt, +30 on a kill
  *
  * The cuts are ability claims (abilities.js); the deflect is the host's call
@@ -30,7 +32,7 @@ export const BLADE = {
   gauge: 2, gaugeRegen: 1, gaugeDelay: 0.5, perfect: 0.22, reflect: 35, cone: 0.35,
   dashCharges: 3, dashRecharge: 3.5, dashDist: 9, dashTime: 0.16, dashCarry: 6, dash: 55, dashHalf: 1.5, dashRefund: 0.8, decoy: 0.7,
   moonMin: 0.25, moonFull: 0.8, moonLo: 70, moonHi: 130, moonRange: 50, moonSpeed: 56, moonHalf: 3.2, moonCd: 7,
-  focusT: 5, markBase: 25, markRate: 110, markMax: 260, ultRange: 40, ultMax: 8, ultView: 0.62, releaseT: 0.5,
+  focusT: 5, markBase: 25, markRate: 150, markMax: 260, ultRange: 40, ultMax: 8, ultView: 0.62, releaseT: 0.5,
   heal: 0.2, killHeal: 30,
 };
 
@@ -103,8 +105,9 @@ export class BladeKit {
   }
 
   /** the deflect is up (the host blocks what comes from ahead) */
+  /** a guard the host honours: the deflect stance, and the whole MUEIKEN (focus + draw) from the front */
   get guarding() {
-    return this.deflecting;
+    return this.deflecting || !!this.focus || !!this.release;
   }
 
   /** busy with a move that keeps the hands (no other attacks) */
@@ -165,6 +168,8 @@ export class BladeKit {
     if (this.focus) {
       if ((input.fire && !this._fireAtFocus) || pressed('ult')) this._draw();
       if (!input.fire) this._fireAtFocus = false;
+      // GALE STEP still works in the focus: step out of a line of fire, the marks keep growing
+      if (pressed('skill1') && this.charges > 0 && mv && !mv.galing && !mv.rewinding && !this.dashing) this.dash(mv);
       return;
     }
     if (this.release) return;
@@ -319,6 +324,11 @@ export class BladeKit {
   /** the host says the deflect turned a hit from `from` (their eye) */
   onParried(from) {
     this.stats.blocks++;
+    if (this.focus || this.release) {
+      // MUEIKEN: the blade turns the shot away for free, no counter
+      this.ctx.events.emit('blade:block', { from, perfect: false });
+      return;
+    }
     const perfect = this.deflectT <= BLADE.perfect;
     this.gauge = Math.max(0, this.gauge - 0.12); // each turned shot costs a little
     this.ctx.events.emit('blade:block', { from, perfect });
@@ -392,6 +402,7 @@ export class BladeKit {
       this._dashCuts(this._dashFrom, to);
       this.ctx.events.emit('blade:kdash-end', { a: this._dashFrom.clone(), b: to.clone() });
     }
+    if (this.focus) this._vm()?.play('focus'); // stepped mid-focus: back to the focus pose
   }
 
   _onKill() {
@@ -436,7 +447,7 @@ export class BladeKit {
     this.focus = { t: 0, marks: new Map() };
     this._vm()?.play('focus');
     const mv = this.ctx.peek('player')?.movement;
-    if (mv) mv.skillScale = 0.55;
+    if (mv) mv.skillScale = 0.9;
     this.ctx.events.emit('blade:focus', { on: true });
   }
 
