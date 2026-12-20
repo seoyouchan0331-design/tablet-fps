@@ -516,9 +516,13 @@ export class WeaponSystem {
     this._sheath.position.set(0, GUARD_Y + 0.01 + s * (BLADE_LEN + 0.12), 0);
   }
 
-  /** Full magazines and reserves for every weapon (start of a duel round). */
-  refillAll() {
-    this.ult = 0;
+  /**
+   * Full magazines and reserves for every weapon (a respawn, a duel round).
+   * The ultimate gauge is kept across deaths and rounds: only a new match
+   * (`newMatch`) empties it.
+   */
+  refillAll(newMatch = false) {
+    if (newMatch) this.ult = 0;
     this.grapple?.reset();
     this.maul?.refill();
     this.blade?.refill();

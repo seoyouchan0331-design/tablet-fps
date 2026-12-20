@@ -541,7 +541,7 @@ export class MatchSystem {
       this.alive = { host: true, guest: true };
       player?.respawn(spawns[this.role]);
       if (player?.health) player.health.regenEnabled = false;
-      ctx.peek('weapons')?.refillAll();
+      ctx.peek('weapons')?.refillAll(ev.round === 1);
       const nades = ctx.peek('grenades');
       if (nades) {
         nades.clear();

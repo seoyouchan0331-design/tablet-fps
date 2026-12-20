@@ -1323,7 +1323,7 @@ export class PartySystem {
     ctx.peek('grenades')?.refill();
     this._holder = undefined;
     this._paintHill(null);
-    ctx.peek('weapons')?.refillAll?.();
+    ctx.peek('weapons')?.refillAll?.(true); // a new match: the ultimate starts empty
     const player = ctx.peek('player');
     if (player?.health) player.health.regenEnabled = false;
     const opp = ctx.peek('opponent');
