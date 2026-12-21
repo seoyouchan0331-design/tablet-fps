@@ -407,6 +407,7 @@ REAR_CLAW = [(2556, 257), (2610, 224), (2656, 193), (2697, 182), (2747, 168), (2
              (2750, 200), (2720, 215), (2690, 230), (2650, 244), (2600, 254)]
 CORE_SECTIONS = [(0, 520, .012), (520, 2380, .017), (2380, 3180, .021), (3180, 4080, .017)]
 FIN_HW = .0035
+LEDGE = (.0042, .0032)   # the outer rim's ledge (width, drop) at the 17 mm section
 MAG_HW = .012
 # sheet class: (material, lift over the surface it lies on, terraces (erode px, extra lift))
 LAYERS = {2: ('grey', .0010, ()), 3: ('bone', .0016, ((9, .0015), (20, .0013))), 5: ('dred', .0003, ()), 4: ('glow', .0007, ())}
@@ -438,6 +439,7 @@ def classes(parts):
 GRIP_HW = .014
 
 
+
 def style_export(parts, mat, hands, body_parts, scope):
     """the side view exactly as drawn: the silhouette is a black core (a few flat-sided sections, thin fins where
     it narrows), every colour region of the sheet a flat plate on it, light bone stepped up in terraces"""
@@ -455,9 +457,10 @@ def style_export(parts, mat, hands, body_parts, scope):
                 if cv2.contourArea(cs[j]) >= hole_area:
                     holes.append([to_game(*p[0]) for p in cv2.approxPolyDP(cs[j], eps, True)])
                 j = hi[0][j][0]
-            pts = [to_game(*p[0]) for p in cv2.approxPolyDP(c, eps, True)]
+            ap = cv2.approxPolyDP(c, eps, True)
+            pts = [to_game(*p[0]) for p in ap]
             if len(pts) >= 3:
-                out.append({'pts': pts, 'holes': holes, 'x': float(c[:, 0, 0].mean())})
+                out.append({'pts': pts, 'holes': holes, 'x': float(c[:, 0, 0].mean()), 'pp': [tuple(p[0]) for p in ap]})
         return out
     cls = classes(parts)
     magm = cv2.dilate(pick(lambda n: n in ('mag', 'mag_low')), np.ones((3, 3), np.uint8))
@@ -471,9 +474,36 @@ def style_export(parts, mat, hands, body_parts, scope):
         hwm = hwmap_fn(core)
         hwm[(sil > 0) & (core == 0)] = FIN_HW
         sec, plates = [], []
+        # outer edges (onto anything thinner: the air, a fin, a narrower section) are cut back in a broad flat 45 deg
+        # facet, so the body reads as a cut shape rather than a slab; plates on those edges lie on the same facet
+        edge = {}
+        def dmap(v):
+            if v not in edge:
+                edge[v] = cv2.distanceTransform((hwm >= v - 1e-6).astype(np.uint8), cv2.DIST_L2, 3)
+            return edge[v]
+        def piece(m, base, v, rec):
+            """m at half-width base on zone v: one flat prism, or (when it reaches an outer edge) a rim a step lower
+            all round and the face inside it at full width - a cut ledge, flat planes only"""
+            eps, mn, ho = rec.pop('_eps', 1.5), rec.pop('_min', 60), rec.pop('_hole', 80)
+            key = 'hw' if 'hw' in rec else 'hw2'
+            layers = [(m, base)]
+            if v > FIN_HW + 1e-6 and m.sum() > 0:
+                k = min(1.0, float(v) / .017)
+                cpx, drop = LEDGE[0] * PPM * k, LEDGE[1] * k
+                d = dmap(v)
+                if d[m > 0].min() < cpx:
+                    face = cv2.morphologyEx((m & (d >= cpx)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+                    layers = [(m, base - drop), (face, base)]
+                    eps, mn = max(eps, 2.0), max(mn, 120)
+            out = []
+            for mm, h in layers:
+                for p in poly(mm, eps, mn, ho):
+                    out.append(dict(rec, pts=p['pts'], holes=p['holes'], **{key: float(h)}))
+            return out
         for v in sorted(set(np.unique(hwm)) - {0}):
-            for p in poly((hwm == v).astype(np.uint8), 2.0, 150, 300):
-                sec.append({'pts': p['pts'], 'holes': p['holes'], 'hw': float(v), 'bev': .003 if v > .01 else .0012})
+            m = cv2.morphologyEx((hwm == v).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+            for r in piece(m, float(v), v, {'hw': float(v), 'bev': .003 if v > .01 else .0012, '_eps': 2.0, '_min': 150, '_hole': 300}):
+                sec.append(r)
         # colour regions on each width zone; light bone in up to three terraces (the skull's relief)
         for k, (mname, lift, steps) in LAYERS.items():
             mk = ((cls == k) & (sil > 0)).astype(np.uint8)
@@ -481,14 +511,16 @@ def style_export(parts, mat, hands, body_parts, scope):
                 m = mk & (hwm == v)
                 if m.sum() < 60:
                     continue
-                for p in poly(m, 1.5, 60, 80):
-                    plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': float(v) + lift, 'solid': 1})
+                for r in piece(m, float(v) + lift, v, {'mat': mname, 'hw2': float(v) + lift, 'solid': 1}):
+                    plates.append(r)
                 up = lift
                 for er, dz in steps:
                     me = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1)))
                     up += dz
-                    for p in poly(me, 1.5, 150, 80):
-                        plates.append({'mat': mname, 'pts': p['pts'], 'holes': p['holes'], 'hw2': float(v) + up, 'solid': 1})
+                    if me.sum() < 60:
+                        continue
+                    for r in piece(me, float(v) + up, v, {'mat': mname, 'hw2': float(v) + up, 'solid': 1, '_min': 150}):
+                        plates.append(r)
         return sec, plates
     def body_hw(core):
         hwm = np.zeros((H, W), np.float32)

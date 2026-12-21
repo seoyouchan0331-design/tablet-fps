@@ -2318,9 +2318,9 @@ def sniper_preysight():
         if 'mag' in S:
             flat_sheet(S['mag'], mag)
         for p in S['plates']:
-            pts = orient(p['pts'], False)
             if 'hw2' in p:
                 continue
+            pts = orient(p['pts'], False)
             if p.get('solid'):
                 # filled through the core: rim sunk just under the surface, spine standing proud
                 c = p['cx']
